@@ -76,3 +76,19 @@ Pure logic (durations, time-to-invoice lines, renewal dates) is in `src/lib/hq/p
 - Reports, the VAT return and the threshold leave out year-end and VAT return journals. Payroll will come from a separate app.
 
 Pure logic (VAT boxes and quarters, Corporation Tax, closing journal, deadlines, HMRC headers and return body) is in `src/lib/hq/books.ts` and `src/lib/hq/hmrc.ts`, tested in `tests/hq-tax.test.ts`.
+
+## Search
+
+Press **Ctrl+K** (⌘K on a Mac) or **/** anywhere in HQ, or click the search box in the top bar (the magnifier on phones).
+
+- **Records from every module:** clients and contacts, leads, quotes, invoices, credit notes, payments, repeating invoices, bills and expenses, suppliers, accounts, bank lines, projects, tasks, contracts, the catalogue and (owner only) POS shop customers.
+- **Forgiving:** word starts, initials (`abs` finds *Alpha Beta Solutions*), small typos (`plumbng`) and accents. Names, emails, postcodes, company and VAT numbers, and phone numbers typed any way.
+- **Numbers and amounts:** part of a document number (`MPI-2026`, `K7Q3M`), or an amount (`1250`, `£1,250.50`) finds invoices, quotes, bills, payments and bank lines for exactly that sum, and invoices with that much left to pay.
+- **Through the client:** typing a client's name also brings up their invoices, quotes, projects and contracts.
+- **Pages and actions:** every page in the menu plus shortcuts such as *New invoice*, *Record an expense*, *Work out a VAT return*, *Overdue invoices* and *Aged debtors*. A client result has *New invoice* and *New quote* buttons; a supplier has *New bill*.
+- **One kind only:** start with a prefix such as `inv:`, `quote:`, `bill:`, `client:`, `project:`, `task:`, `bank:` or `account:`.
+- **Keyboard:** ↑↓ to move, Enter to open, Ctrl+Enter for a new tab, Esc to close. Recently opened results show when the box is empty; they are kept in memory only (nothing goes in browser storage) and are gone after a reload.
+
+Search follows the roles on the server (`/api/hq/search`, `src/lib/server/hq-search.ts`, permissions in `src/lib/hq/search-access.ts`): each kind needs the same permission as its page, and amounts and prices are only shown to roles that can see quotes, invoices or the books, so project staff never see them.
+
+The shop back office has the same search (`/api/admin/search`), limited to that business: products (name with typos, SKU, PLU, barcode), customers (name, email, phone, loyalty card), sales and refunds by receipt number or total, suppliers, purchase orders, offers, bills, accounts, staff and (owners) stores. The till's product search uses the same matching offline (`src/lib/pos/product-search.ts`).

@@ -39,7 +39,7 @@ export default async function Staff() {
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-3">
           {users.map((u) => (
-            <details key={u.id} className={`card ${u.active ? "" : "opacity-60"}`}>
+            <details key={u.id} id={`staff-${u.id}`} className={`card scroll-mt-6 ${u.active ? "" : "opacity-60"}`}>
               <summary className="flex cursor-pointer items-center justify-between">
                 <span><b>{u.name}</b> <span className="text-sm text-slate-500">{u.email}</span></span>
                 <span className="badge bg-slate-100 text-slate-700">{u.role.toLowerCase()}</span>
@@ -59,7 +59,7 @@ export default async function Staff() {
           ))}
         </div>
         <div className="space-y-4">
-          <div className="card"><h2 className="mb-3 font-semibold">Add staff member</h2><ActionForm action={saveStaff} className="space-y-3" submit="Add" reset>{fields()}</ActionForm></div>
+          <div id="new" className="card scroll-mt-6"><h2 className="mb-3 font-semibold">Add staff member</h2><ActionForm action={saveStaff} className="space-y-3" submit="Add" reset>{fields()}</ActionForm></div>
           <div className="card text-sm"><h2 className="mb-2 font-semibold">Roles</h2><ul className="space-y-1">{Object.entries(ROLE).map(([r, d]) => <li key={r}><b className="capitalize">{r.toLowerCase()}</b>: {d}</li>)}</ul></div>
         </div>
       </div>

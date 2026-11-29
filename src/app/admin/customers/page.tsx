@@ -31,7 +31,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
             ))}</tbody>
           </table>
         </div>
-        <div className="card h-fit">
+        <div id="new" className="card h-fit scroll-mt-6">
           <h2 className="mb-3 font-semibold">Add customer</h2>
           <form action={saveCustomer} className="space-y-2">
             <input name="name" className="input" placeholder="Name" required />

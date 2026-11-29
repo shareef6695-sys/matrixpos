@@ -65,7 +65,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
           </table>
         </div>
         {edit && (
-          <div className="card h-fit">
+          <div id="new" className="card h-fit scroll-mt-20">
             <h2 className="mb-3 font-semibold">New project</h2>
             <ActionForm action={saveProject} className="space-y-3" submit="Create project"><ProjectFields clients={clients} people={people} currencies={currencies()} defaultClient={client} money={money} /></ActionForm>
           </div>

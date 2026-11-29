@@ -58,7 +58,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
           </table>
         </div>
         {h.can("clients.edit") && (
-          <div className="card h-fit">
+          <div id="new" className="card h-fit scroll-mt-20">
             <h2 className="mb-3 font-semibold">Add a client</h2>
             <ActionForm action={saveClient} className="space-y-3" submit="Add client"><ClientFields list={currencies()} staff={people} /></ActionForm>
           </div>

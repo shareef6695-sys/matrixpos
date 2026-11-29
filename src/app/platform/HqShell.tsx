@@ -4,12 +4,14 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/Logo";
 import { logout } from "@/lib/server/actions/auth";
+import { openSearch, revealHash, SearchPalette, type SearchConfig } from "@/components/search/SearchPalette";
+import { SearchButton } from "@/components/search/SearchButton";
 
 export interface NavGroup { title: string | null; icon: IconName; items: { href: string; label: string; icon: IconName }[] }
 export type IconName = "home" | "leads" | "clients" | "quotes" | "invoices" | "currencies" | "catalogue" | "team" | "shops" | "recurring" | "bank" | "bills" | "suppliers" | "books" | "reports" | "projects" | "time" | "contracts";
 
 // Outline icons, 24x24, drawn with the current text colour.
-const ICONS: Record<IconName | "collapse" | "chevron" | "menu" | "close" | "logout", string> = {
+const ICONS: Record<IconName | "collapse" | "chevron" | "menu" | "close" | "logout" | "search", string> = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
   leads: "M3 4h18l-7 8.5V19l-4 2v-8.5z",
   clients: "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M22 19v-1a4 4 0 0 0-3-3.87M16 3.13a3.5 3.5 0 0 1 0 6.75",
@@ -33,6 +35,7 @@ const ICONS: Record<IconName | "collapse" | "chevron" | "menu" | "close" | "logo
   menu: "M4 6h16M4 12h16M4 18h16",
   logout: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3",
   close: "M6 6l12 12M18 6 6 18",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-3.5-3.5",
 };
 
 function Icon({ name, className = "h-5 w-5" }: { name: keyof typeof ICONS; className?: string }) {
@@ -44,13 +47,15 @@ function Icon({ name, className = "h-5 w-5" }: { name: keyof typeof ICONS; class
 }
 
 /** HQ's page frame: a left sidebar of modules that fold open to their sub-modules, collapsing to icons (remembered in a cookie), and a slide-out menu on phones. */
-export function HqShell({ groups, who, isOwner, initialCollapsed, children }: {
-  groups: NavGroup[]; who: string; isOwner: boolean; initialCollapsed: boolean; children: React.ReactNode;
+export function HqShell({ groups, who, isOwner, initialCollapsed, search, children }: {
+  groups: NavGroup[]; who: string; isOwner: boolean; initialCollapsed: boolean; search: SearchConfig; children: React.ReactNode;
 }) {
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
+  // A link to a section (#id) opens it, even when it's folded away.
+  useEffect(() => { if (location.hash) revealHash(location.hash); }, [path]);
 
   const toggle = () => {
     const next = !collapsed;
@@ -165,12 +170,13 @@ export function HqShell({ groups, who, isOwner, initialCollapsed, children }: {
         {footer(collapsed)}
       </aside>
       {collapsed && flyout}
+      <SearchPalette {...search} />
 
       {/* Phone and tablet top bar */}
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 print:hidden lg:hidden">
         <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100" aria-label="Open menu" aria-expanded={open}><Icon name="menu" className="h-6 w-6" /></button>
         <Link href="/platform/home" className="flex items-center gap-2"><Logo className="text-lg" /><span className="badge bg-violet-100 text-violet-800">HQ</span></Link>
-        <span className="w-9" />
+        <button type="button" onClick={openSearch} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100" aria-label="Search"><Icon name="search" className="h-6 w-6" /></button>
       </header>
 
       {/* Slide-out menu */}
@@ -189,6 +195,12 @@ export function HqShell({ groups, who, isOwner, initialCollapsed, children }: {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {/* Desktop top bar */}
+        <div className="sticky top-0 z-30 hidden border-b border-slate-200 bg-white/90 backdrop-blur print:hidden lg:block">
+          <div className="mx-auto flex w-full max-w-7xl items-center px-6 py-2.5">
+            <SearchButton label="Search clients, invoices, amounts, pages…" className="max-w-md" />
+          </div>
+        </div>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 print:p-0">{children}</main>
       </div>
     </div>
