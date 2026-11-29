@@ -21,7 +21,7 @@ export default async function Purchasing() {
       <PageHeader title="Suppliers & purchase orders" />
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <div className="space-y-6">
-          <div className="card">
+          <div id="new-order" className="card scroll-mt-6">
             <h2 className="mb-3 font-semibold">Create a purchase order</h2>
             {suppliers.length === 0 ? <p className="text-sm text-slate-500">Add a supplier first.</p> : (
               <form action={createPurchaseOrder} className="flex flex-wrap items-end gap-3">
@@ -44,7 +44,7 @@ export default async function Purchasing() {
           </div>
         </div>
         <div className="space-y-4">
-          <div className="card">
+          <div id="new-supplier" className="card scroll-mt-6">
             <h2 className="mb-3 font-semibold">Add supplier</h2>
             <form action={saveSupplier} className="space-y-2">
               <input name="name" className="input" placeholder="Name, e.g. Booker" required />
@@ -56,7 +56,7 @@ export default async function Purchasing() {
             </form>
           </div>
           {suppliers.map((x) => (
-            <details key={x.id} className="card">
+            <details key={x.id} id={`supplier-${x.id}`} className="card scroll-mt-6">
               <summary className="cursor-pointer font-medium">{x.name} <span className="text-xs text-slate-400">{x._count.products} products</span></summary>
               <form action={saveSupplier} className="mt-3 space-y-2">
                 <input type="hidden" name="id" value={x.id} />

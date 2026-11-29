@@ -53,7 +53,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
         })}
       </div>
       {edit && (
-        <div className="card max-w-2xl">
+        <div id="new" className="card max-w-2xl scroll-mt-20">
           <h2 className="mb-3 font-semibold">Add a lead</h2>
           <ActionForm action={saveLead} className="space-y-3" submit="Add lead" reset><LeadFields list={currencies()} staff={people} /></ActionForm>
         </div>

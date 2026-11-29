@@ -3,6 +3,9 @@ import { PoweredBy } from "@/components/PoweredBy";
 import { requireHq } from "@/lib/server/hq";
 import { ROLE_LABEL, type HqPermission } from "@/lib/hq/roles";
 import { HqShell, type IconName, type NavGroup } from "./HqShell";
+import { HQ_ACTIONS } from "@/lib/hq/commands";
+import { HQ_SCOPE_HINTS, type Command } from "@/lib/search";
+import { searchableKinds } from "@/lib/server/hq-search";
 
 export const metadata = { title: "Matrix HQ", robots: { index: false } };
 
@@ -51,8 +54,18 @@ export default async function PlatformLayout({ children }: { children: React.Rea
     .map((g) => ({ title: g.title, icon: g.icon, items: g.items.filter(([, , , p]) => h.can(p)).map(([href, label, icon]) => ({ href, label, icon })) }))
     .filter((g) => g.items.length);
   const collapsed = (await cookies()).get("hq_nav")?.value === "collapsed";
+  // What the search offers besides records: every page in the sidebar, then the actions and views the role allows.
+  const commands: Command[] = [
+    ...groups.flatMap((g) => g.items.map((i) => ({ section: "Pages" as const, label: i.label, href: i.href, keywords: g.title ?? undefined }))),
+    ...HQ_ACTIONS.filter((a) => h.can(a.perm)).map(({ perm: _, ...c }) => c),
+  ];
   return (
-    <HqShell groups={groups} who={`${h.name} · ${ROLE_LABEL[h.role].name}`} isOwner={h.role === "OWNER"} initialCollapsed={collapsed}>
+    <HqShell groups={groups} who={`${h.name} · ${ROLE_LABEL[h.role].name}`} isOwner={h.role === "OWNER"} initialCollapsed={collapsed}
+      search={{
+        commands, kinds: searchableKinds(h), userKey: h.userId, endpoint: "/api/hq/search", tone: "violet",
+        placeholder: "Search clients, invoices, amounts, pages…", scopeHints: HQ_SCOPE_HINTS,
+        examples: <>Type a name, email, postcode or phone; a number like <code className="rounded bg-slate-100 px-1">MPI-2026</code>; or an amount like <code className="rounded bg-slate-100 px-1">£1,250</code>. Small typos are fine.</>,
+      }}>
       {children}
       <footer className="pt-10 text-center print:hidden"><PoweredBy /></footer>
     </HqShell>

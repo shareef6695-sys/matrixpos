@@ -52,7 +52,7 @@ export default async function Suppliers() {
           })}
           {!suppliers.length && <p className="text-sm text-slate-500">No suppliers yet.</p>}
         </div>
-        {edit && <div className="card h-fit"><h2 className="mb-3 font-semibold">Add a supplier</h2><ActionForm action={saveSupplier} className="space-y-3" submit="Add supplier" reset><Fields list={list} /></ActionForm></div>}
+        {edit && <div id="new" className="card h-fit scroll-mt-20"><h2 className="mb-3 font-semibold">Add a supplier</h2><ActionForm action={saveSupplier} className="space-y-3" submit="Add supplier" reset><Fields list={list} /></ActionForm></div>}
       </div>
     </div>
   );

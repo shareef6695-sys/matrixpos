@@ -3,6 +3,7 @@ import { PoweredBy } from "@/components/PoweredBy";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { priceBasket, type CartLine } from "@/lib/pos/pricing";
 import { parseEmbeddedBarcode, parseScanInput } from "@/lib/pos/barcode";
+import { searchProducts } from "@/lib/pos/product-search";
 import { formatGBP, formatWeight, parseGBP } from "@/lib/pos/money";
 import { VAT_LETTERS } from "@/lib/pos/vat";
 import { Logo } from "@/components/Logo";
@@ -304,12 +305,13 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
     notify(`Item not found: ${code}`, true);
   }
 
+  const categoryNames = useMemo(() => Object.fromEntries(boot.categories.map((c) => [c.id, c.name])), [boot.categories]);
   const visibleProducts = useMemo(() => {
     const q = scan.trim().toLowerCase();
-    if (q.length >= 2 && /[a-z]/i.test(q)) return boot.products.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 40);
+    if (q.length >= 2 && /[a-z]/i.test(q)) return searchProducts(boot.products, q, categoryNames);
     if (category === "quick") return boot.products.filter((p) => p.quickKey);
     return boot.products.filter((p) => p.categoryId === category);
-  }, [scan, category, boot.products]);
+  }, [scan, category, boot.products, categoryNames]);
 
   const sel = lines.find((l) => l.lineId === selected) ?? null;
 
@@ -656,7 +658,7 @@ function MiscItemModal({ onClose, onDone }: { onClose: () => void; onDone: (name
 function PriceCheck({ products, index, onClose }: { products: TillProduct[]; index: { barcode: Map<string, { p: TillProduct }>; plu: Map<string, TillProduct> }; onClose: () => void }) {
   const [q, setQ] = useState("");
   const hit = index.barcode.get(q.trim())?.p ?? index.plu.get(q.trim());
-  const list = hit ? [hit] : q.length >= 2 ? products.filter((p) => p.name.toLowerCase().includes(q.toLowerCase())).slice(0, 10) : [];
+  const list = hit ? [hit] : searchProducts(products, q, {}, 10);
   return (
     <Modal title="Price check" onClose={onClose}>
       <input autoFocus className="input mb-3 h-12" placeholder="Scan or type" value={q} onChange={(e) => setQ(e.target.value)} />

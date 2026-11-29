@@ -46,10 +46,10 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
           </table>
           {bills.length === 0 && <p className="p-6 text-center text-sm text-slate-500">No bills yet.</p>}
         </div>
-        <BillForm today={londonDate()} prefill={prefill}
+        <div id="new" className="scroll-mt-6"><BillForm today={londonDate()} prefill={prefill}
           accounts={spendTo.map((a) => ({ id: a.id, label: `${a.code} ${a.name}`, stock: a.systemKey === "STOCK" }))}
           payFrom={accounts.filter((a) => a.isBank).map((a) => ({ id: a.id, label: a.name }))}
-          suppliers={suppliers.map((x) => ({ id: x.id, name: x.name }))} />
+          suppliers={suppliers.map((x) => ({ id: x.id, name: x.name }))} /></div>
       </div>
     </div>
   );

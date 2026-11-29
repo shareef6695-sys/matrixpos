@@ -10,6 +10,11 @@ import { isPlatformAdmin } from "@/lib/server/billing";
 import { acceptTerms } from "@/lib/server/actions/account";
 import { ResendVerification } from "./account/ResendVerification";
 import { LEGAL } from "@/lib/legal";
+import { SearchPalette } from "@/components/search/SearchPalette";
+import { SearchButton } from "@/components/search/SearchButton";
+import { SHOP_SCOPE_HINTS } from "@/lib/search";
+import { shopCommands } from "@/lib/shop-commands";
+import { shopKinds } from "@/lib/server/shop-search";
 
 export const metadata = { robots: { index: false } };
 
@@ -33,11 +38,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <PoweredBy className="mt-0.5 text-[11px]" />
           </Link>
           <div className="flex items-center gap-2 lg:hidden">
+            <SearchButton variant="icon" />
             <Link href="/till" className="btn-primary px-3 py-1.5 text-xs">Till</Link>
             <form action={logout}><button className="btn-secondary px-3 py-1.5 text-xs">Sign out</button></form>
           </div>
         </div>
         <div className="hidden px-4 pb-3 text-xs font-semibold text-slate-700 lg:block">{org?.name}</div>
+        <div className="hidden px-3 pb-3 lg:block"><SearchButton label="Search" /></div>
         <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto"><AdminNav role={s.role} platform={platform} /></div>
         <div className="hidden border-t border-slate-100 p-4 lg:block">
           <Link href="/till" className="btn-primary mb-3 w-full">Open till</Link>
@@ -70,6 +77,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         )}
         {children}
       </main>
+      <SearchPalette tone="brand" endpoint="/api/admin/search" userKey={s.userId} commands={shopCommands(s.role)} kinds={shopKinds(s)}
+        placeholder="Search products, barcodes, receipts, customers…" scopeHints={SHOP_SCOPE_HINTS} footnote="Only searches this business"
+        examples={<>Type a product name (typos are fine), scan or type a barcode or PLU, a receipt number like <code className="rounded bg-slate-100 px-1">LDN1-1-000123</code>, an amount like <code className="rounded bg-slate-100 px-1">£4.50</code>, or a customer&apos;s name, phone or loyalty card.</>} />
     </div>
   );
 }
