@@ -30,6 +30,7 @@ export default async function Products({ searchParams }: { searchParams: Promise
   return (
     <div>
       <PageHeader title="Products" sub={`${products.length} shown`} actions={<>
+        <Link href="/admin/labels" className="btn-secondary">Shelf labels</Link>
         <a href="/api/admin/export?type=products" className="btn-secondary">Export CSV</a>
         <Link href="/admin/products/import" className="btn-secondary">Import CSV</Link>
         <Link href="/admin/products/new" className="btn-primary">Add product</Link>

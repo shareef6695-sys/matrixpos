@@ -24,7 +24,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <div>
-      <PageHeader title="Stock" sub={`Stock value at cost: ${formatGBP(Math.round(value))}`} actions={<Link href="/admin/purchasing" className="btn-secondary">Reorder</Link>} />
+      <PageHeader title="Stock" sub={`Stock value at cost: ${formatGBP(Math.round(value))}`} actions={<>{stores.length > 1 && <Link href={`/admin/stock/transfer?from=${storeId}`} className="btn-secondary">Transfer stock</Link>}<Link href="/admin/labels?kind=stock" className="btn-secondary">Print labels</Link><Link href="/admin/purchasing" className="btn-secondary">Reorder</Link></>} />
       <div className="mb-4 flex flex-wrap gap-2">
         {stores.map((x) => <Link key={x.id} href={`/admin/stock?store=${x.id}${sp.low ? "&low=1" : ""}`} className={`badge px-3 py-1.5 text-sm ${x.id === storeId ? "bg-brand-700 text-white" : "bg-white ring-1 ring-slate-200"}`}>{x.name}</Link>)}
       </div>

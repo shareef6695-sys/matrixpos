@@ -18,6 +18,8 @@ export const SHOP_COMMANDS: ShopCommand[] = [
   { section: "Pages", label: "Settings", href: "/admin/settings", keywords: "features receipt vat", ownerOnly: true },
   { section: "Pages", label: "Plan & billing", href: "/admin/billing", keywords: "subscription payment invoice", ownerOnly: true },
   { section: "Pages", label: "My account", href: "/admin/account", keywords: "password two-step email" },
+  { section: "Pages", label: "Print labels", href: "/admin/labels", keywords: "barcode qr shelf edge sticker price label printer" },
+  { section: "Pages", label: "Transfer stock", href: "/admin/stock/transfer", keywords: "move send branch store transfer note" },
   { section: "Pages", label: "Low stock", href: "/admin/stock?low=1", keywords: "reorder running out" },
   { section: "Pages", label: "Bank & cash", href: "/admin/accounts/money", keywords: "banking transfer" },
   { section: "Pages", label: "VAT return", href: "/admin/accounts/reports?type=vat", keywords: "vat hmrc 9 box tax" },
