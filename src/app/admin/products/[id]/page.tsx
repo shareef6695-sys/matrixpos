@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
@@ -19,7 +20,7 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
   if (!p) notFound();
   return (
     <div>
-      <PageHeader title={p.name} />
+      <PageHeader title={p.name} actions={<Link href={`/admin/labels?product=${p.id}`} className="btn-secondary">Print labels</Link>} />
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
         <ProductForm product={{ ...p, barcodes: p.barcodes.map((b) => b.code) }} categories={categories} suppliers={suppliers} />
         <div className="space-y-6">

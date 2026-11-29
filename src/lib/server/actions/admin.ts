@@ -11,6 +11,7 @@ import type { FormState } from "./auth";
 import { eraseStaffMember } from "@/lib/server/account";
 import { overLimit, clampFeatures } from "@/lib/server/billing";
 import { sealSecret } from "@/lib/server/secret-box";
+import { ensureBarcodes } from "@/lib/server/labels";
 
 /** The public demo login is shared, so its staff logins and settings can't be changed. */
 async function demoBlocked(orgId: string) {
@@ -192,6 +193,8 @@ export async function updatePurchaseOrder(f: FormData) {
       }
       await tx.purchaseOrder.update({ where: { id }, data: { status: complete ? "RECEIVED" : "PARTIAL", receivedAt: complete ? new Date() : null } });
     });
+    // Anything that arrived without a barcode gets an in-store one, so its labels scan at the till.
+    await ensureBarcodes(s.orgId, po.lines.filter((l) => (parseInt(str(f, `recv_${l.id}`), 10) || 0) > 0).map((l) => l.productId));
   } else if (action === "cancel") {
     await db.purchaseOrder.update({ where: { id }, data: { status: "CANCELLED" } });
   }
