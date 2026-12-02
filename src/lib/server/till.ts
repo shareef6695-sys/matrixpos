@@ -6,6 +6,7 @@ import { compare, getDevice, getTillUser, orgAllowed } from "./auth";
 import { atLeast, verify, type ApprovalProof, type CashierProof, type Role } from "@/lib/session";
 import { checkSale, SaleCheckError } from "@/lib/pos/verify-sale";
 import { pricingFor } from "./pricing-snapshot";
+import { orgRegion } from "./region";
 import type { Prisma } from "@prisma/client";
 import { postSale } from "./accounting";
 import { UserError } from "./errors";
@@ -259,7 +260,8 @@ export async function recordSale(orgId: string, storeId: string, registerId: str
     }
 
     if (customer && settings?.enableLoyalty) {
-      const pts = Math.trunc((checked.totalPence / 100) * (settings.loyaltyPointsPerPound ?? 1));
+      // Points per whole unit of the currency (per £1, per 1 SAR...).
+      const pts = Math.trunc((checked.totalPence / 10 ** (await orgRegion(orgId)).decimals) * (settings.loyaltyPointsPerPound ?? 1));
       await tx.customer.updateMany({ where: { id: customer.id, organizationId: orgId }, data: { points: { increment: pts } } });
     }
     await postSale(tx, orgId, s.id);

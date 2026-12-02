@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/server/auth";
+import { orgRegion } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { PageHeader } from "@/components/admin";
 import { PromotionForm } from "./PromotionForm";
@@ -18,7 +19,7 @@ export default async function PromotionPage({ params }: { params: Promise<{ id: 
       <PageHeader title={promo ? promo.name : "New offer"} />
       <PromotionForm promo={promo ? { ...promo, startsAt: promo.startsAt?.toISOString().slice(0, 10) ?? "", endsAt: promo.endsAt?.toISOString().slice(0, 10) ?? "" } : null}
         products={products.map((p) => ({ id: p.id, name: p.name, price: p.pricePence, category: p.category?.name ?? "Other" }))}
-        weighed={weighed.map((p) => ({ id: p.id, name: p.name, price: p.pricePence, category: p.category?.name ?? "Other" }))} />
+        weighed={weighed.map((p) => ({ id: p.id, name: p.name, price: p.pricePence, category: p.category?.name ?? "Other" }))} region={await orgRegion(s.orgId)} />
     </div>
   );
 }

@@ -1,12 +1,13 @@
 import QRCode from "qrcode";
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { PageHeader } from "@/components/admin";
 import { SimpleForm } from "@/components/SimpleForm";
 import { changePassword, disableTotp } from "@/lib/server/actions/account";
 import { otpauthUrl } from "@/lib/server/totp";
 import { openSecret } from "@/lib/server/secret-box";
-import { fmtDate } from "@/lib/dates";
+
 import { TotpSetup } from "./TotpSetup";
 import { ResendVerification } from "./ResendVerification";
 
@@ -14,6 +15,7 @@ export const metadata = { title: "My account" };
 
 export default async function Account() {
   const s = await requireAdmin("MANAGER", { allowLocked: true });
+  const f = await orgFormat(s.orgId);
   const user = await db.user.findUniqueOrThrow({ where: { id: s.userId } });
   const pendingSecret = !user.totpEnabledAt && user.totpSecret ? openSecret(user.totpSecret) : null;
   const qr = pendingSecret && user.email ? await QRCode.toDataURL(otpauthUrl(pendingSecret, user.email), { margin: 1, width: 360 }) : null;
@@ -25,7 +27,7 @@ export default async function Account() {
         <p className="text-sm text-slate-600">
           {user.email}{" "}
           {user.emailVerifiedAt
-            ? <span className="badge ml-1 bg-emerald-100 text-emerald-800">Confirmed {fmtDate(user.emailVerifiedAt)}</span>
+            ? <span className="badge ml-1 bg-emerald-100 text-emerald-800">Confirmed {f.date(user.emailVerifiedAt)}</span>
             : <span className="badge ml-1 bg-amber-100 text-amber-800">Not confirmed</span>}
         </p>
         {!user.emailVerifiedAt && <div className="mt-3"><ResendVerification /></div>}
@@ -35,7 +37,7 @@ export default async function Account() {
         <p className="mb-4 text-sm text-slate-600">Ask for a code from your phone as well as your password when you sign in to the back office. Strongly recommended for owners.</p>
         {user.totpEnabledAt ? (
           <div className="space-y-3">
-            <p className="text-sm"><span className="badge bg-emerald-100 text-emerald-800">On</span> since {fmtDate(user.totpEnabledAt)}</p>
+            <p className="text-sm"><span className="badge bg-emerald-100 text-emerald-800">On</span> since {f.date(user.totpEnabledAt)}</p>
             <SimpleForm action={disableTotp} submit="Turn off two-step sign-in" className="flex flex-wrap items-start gap-2 [&>button]:w-auto [&>button]:py-2">
               <input name="password" type="password" className="input w-56" placeholder="Your password" autoComplete="current-password" required aria-label="Your password" />
             </SimpleForm>

@@ -16,6 +16,8 @@ export interface PricingData {
   promotions: PromotionRule[];
   /** Scale labels carry a price (EAN-13 starting 2). Such lines are priced by the label, not the price list. */
   embeddedPrice: boolean;
+  /** The business's VAT rates when the till was given this price list. Missing on older snapshots, which were all UK. */
+  rates?: Record<VatCode, number>;
 }
 
 export interface ClaimedLine {
@@ -55,6 +57,8 @@ export class SaleCheckError extends Error {}
 const no = (msg: string): never => { throw new SaleCheckError(msg); };
 
 /** A weight read from a scale label is rounded to the gram, so its price can be out by about a penny per £10/kg. */
+const ratesOf = (ctx: CheckContext) => ctx.pricing.rates ?? VAT_RATES;
+
 const weighedTolerance = (pricePerKg: number) => Math.max(1, Math.ceil(pricePerKg / 1000));
 
 export function checkSale(s: ClaimedSale, ctx: CheckContext): CheckedSale {
@@ -64,7 +68,7 @@ export function checkSale(s: ClaimedSale, ctx: CheckContext): CheckedSale {
   const totalPence = subtotalPence - discountPence;
   // VAT is worked out on the positive amounts and then signed, the same way the till does it.
   const sign = s.kind === "REFUND" ? -1 : 1;
-  const bands = vatSummary(r.lines.map((l) => ({ vatCode: l.vatCode, netPence: sign * l.netPence })));
+  const bands = vatSummary(r.lines.map((l) => ({ vatCode: l.vatCode, netPence: sign * l.netPence })), ratesOf(ctx));
   const vat = bands.map((b) => ({ vatCode: b.vatCode, vatRate: b.vatRate, grossPence: sign * b.grossPence, vatPence: sign * b.vatPence }));
   const vatPence = vat.reduce((a, b) => a + b.vatPence, 0);
 
@@ -115,7 +119,7 @@ function checkSaleLines(s: ClaimedSale, ctx: CheckContext) {
   });
 
   // What the shop's own offers take off each line. Anything more is a staff discount.
-  const priced = priceBasket(cart, promotions, new Date(s.createdAt));
+  const priced = priceBasket(cart, promotions, new Date(s.createdAt), ratesOf(ctx));
   const lines = s.lines.map((l, i) => {
     const server = priced.lines[i];
     if (l.discountPence < 0 || l.discountPence > server.grossPence) no(`${server.name}: invalid discount`);
@@ -124,7 +128,7 @@ function checkSaleLines(s: ClaimedSale, ctx: CheckContext) {
     return {
       productId: server.productId, name: server.name.slice(0, 200), quantity: l.quantity, unit: server.unit, unitPricePence: server.unitPricePence,
       grossPence: server.grossPence, discountPence: l.discountPence, netPence: server.grossPence - l.discountPence,
-      vatCode: server.vatCode, vatRate: VAT_RATES[server.vatCode], promotionName: l.promotionName?.slice(0, 200) ?? null,
+      vatCode: server.vatCode, vatRate: server.vatRate, promotionName: l.promotionName?.slice(0, 200) ?? null,
     };
   });
   return { lines };
@@ -165,7 +169,7 @@ function checkRefund(s: ClaimedSale, ctx: CheckContext) {
     now.set(key(l), n);
     return {
       productId: b.productId, name: b.name, quantity: l.quantity, unit: "EACH" as const, unitPricePence: l.unitPricePence,
-      grossPence: l.grossPence, discountPence: 0, netPence: l.grossPence, vatCode: b.vatCode, vatRate: VAT_RATES[b.vatCode], promotionName: null,
+      grossPence: l.grossPence, discountPence: 0, netPence: l.grossPence, vatCode: b.vatCode, vatRate: ratesOf(ctx)[b.vatCode], promotionName: null,
     };
   });
   for (const [k, n] of now) {

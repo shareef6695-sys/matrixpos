@@ -1,11 +1,11 @@
 "use client";
 import { useActionState, useState } from "react";
 import { moveMoney, manualJournal } from "@/lib/server/actions/accounts";
-import { parseGBP, formatGBP } from "@/lib/pos/money";
+import { currencyLabel, formatMoney, parseMoney, type Region } from "@/lib/region";
 
 type Opt = { id: string; label: string };
 
-export function MoveMoneyForm({ today, presets, accounts }: { today: string; presets: { label: string; from: string; to: string }[]; accounts: Opt[] }) {
+export function MoveMoneyForm({ today, presets, accounts, region }: { region: Region; today: string; presets: { label: string; from: string; to: string }[]; accounts: Opt[] }) {
   const [state, action, pending] = useActionState(moveMoney, undefined);
   const [p, setP] = useState(0);
   const preset = presets[p];
@@ -20,7 +20,7 @@ export function MoveMoneyForm({ today, presets, accounts }: { today: string; pre
         <div><label className="label">To</label><select name="toId" className="input" defaultValue={preset.to}><option value="">Choose…</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select></div>
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <div><label className="label">Amount £</label><input name="amount" className="input" inputMode="decimal" required /></div>
+        <div><label className="label">Amount {currencyLabel(region.currency)}</label><input name="amount" className="input" inputMode="decimal" required /></div>
         <div><label className="label">Date</label><input type="date" name="date" className="input" defaultValue={today} /></div>
         <div><label className="label">Reference</label><input name="reference" className="input" /></div>
       </div>
@@ -32,7 +32,9 @@ export function MoveMoneyForm({ today, presets, accounts }: { today: string; pre
   );
 }
 
-export function JournalForm({ today, accounts }: { today: string; accounts: Opt[] }) {
+export function JournalForm({ today, accounts, region }: { today: string; accounts: Opt[]; region: Region }) {
+  const parseGBP = (v: string) => parseMoney(v, region.currency);
+  const formatGBP = (n: number) => formatMoney(n, region.currency);
   const [state, action, pending] = useActionState(manualJournal, undefined);
   const [rows, setRows] = useState(Array.from({ length: 4 }, () => ({ dr: "", cr: "" })));
   const d = rows.reduce((a, r) => a + (parseGBP(r.dr) ?? 0), 0);
@@ -46,7 +48,7 @@ export function JournalForm({ today, accounts }: { today: string; accounts: Opt[
       </div>
       <input name="memo" className="input" placeholder="Description, e.g. Opening balances" />
       <table className="table">
-        <thead><tr><th>Account</th><th className="w-24">Debit £</th><th className="w-24">Credit £</th></tr></thead>
+        <thead><tr><th>Account</th><th className="w-24">Debit {currencyLabel(region.currency)}</th><th className="w-24">Credit {currencyLabel(region.currency)}</th></tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i}>

@@ -9,11 +9,11 @@ export const metadata = {
   alternates: { canonical: "/signup" },
 };
 
-export default async function SignupPage({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
-  const { plan } = await searchParams;
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ plan?: string; country?: string }> }) {
+  const { plan, country } = await searchParams;
   return (
     <AuthCard title="Create your shop" footer={<>Already have an account? <Link className="font-semibold text-brand-700" href="/login">Sign in</Link></>}>
-      <SignupForm plan={["STARTER", "BUSINESS", "ENTERPRISE"].includes(plan ?? "") ? plan : "BUSINESS"} vat={seller().chargeVat} />
+      <SignupForm plan={["STARTER", "BUSINESS", "ENTERPRISE"].includes(plan ?? "") ? plan : "BUSINESS"} vat={seller().chargeVat} initialCountry={country?.toUpperCase()} />
     </AuthCard>
   );
 }

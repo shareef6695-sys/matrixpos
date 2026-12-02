@@ -2,8 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import type { AdminSession } from "@/lib/session";
-import { formatGBP } from "@/lib/pos/money";
-import { fmtDate } from "@/lib/dates";
+import { orgFormat } from "./region";
 import { bestScore, digits, parseQuery, rankHits, SHOP_SCOPES, type SearchHit, type ShopKind } from "@/lib/search";
 
 /** Owners see everything; managers everything but the store list (as in the menu). Cashiers never reach the back office. */
@@ -23,6 +22,7 @@ export async function searchShop(s: AdminSession, raw: string): Promise<SearchHi
   const text = q.text;
   if (!text) return [];
   const org = s.orgId;
+  const f = await orgFormat(org);
   const allowed = shopKinds(s);
   const want = (k: ShopKind) => allowed.includes(k) && (!q.scope || q.scope.includes(k));
   const amt = q.amountMinor === null ? null : Math.abs(q.amountMinor);
@@ -71,7 +71,7 @@ export async function searchShop(s: AdminSession, raw: string): Promise<SearchHi
       if (sc < 0.3) continue;
       if (!p.active) sc *= 0.8;
       hits.push({ kind: "product", id: p.id, title: p.name, subtitle: [p.category?.name, p.sku ? `SKU ${p.sku}` : null, p.plu ? `PLU ${p.plu}` : null, bc ? `Barcode ${bc}` : null, p.active ? null : "Not on sale"].filter(Boolean).join(" · ") || undefined,
-        meta: `${formatGBP(p.pricePence)}${p.unit === "PER_KG" ? "/kg" : ""}`, href: `/admin/products/${p.id}`, score: sc,
+        meta: `${f.money(p.pricePence)}${p.unit === "PER_KG" ? "/kg" : ""}`, href: `/admin/products/${p.id}`, score: sc,
         actions: [{ label: "Stock", href: `/admin/stock?q=${encodeURIComponent(p.name)}` }] });
     }
   });
@@ -98,8 +98,8 @@ export async function searchShop(s: AdminSession, raw: string): Promise<SearchHi
     });
     for (const x of rows) {
       const exact = x.receiptNo.toUpperCase() === code.toUpperCase();
-      hits.push({ kind: "sale", id: x.id, title: `Receipt ${x.receiptNo}`, subtitle: [x.kind === "REFUND" ? "Refund" : "Sale", x.status !== "COMPLETED" ? title(x.status) : null, x.store.name, fmtDate(x.createdAt)].filter(Boolean).join(" · "),
-        meta: formatGBP(x.totalPence), href: `/admin/sales/${x.id}`, score: exact ? 1 : x.receiptNo.toUpperCase().endsWith(code.toUpperCase()) ? 0.9 : signed.includes(x.totalPence) ? 0.8 : 0.6 });
+      hits.push({ kind: "sale", id: x.id, title: `Receipt ${x.receiptNo}`, subtitle: [x.kind === "REFUND" ? "Refund" : "Sale", x.status !== "COMPLETED" ? title(x.status) : null, x.store.name, f.date(x.createdAt)].filter(Boolean).join(" · "),
+        meta: f.money(x.totalPence), href: `/admin/sales/${x.id}`, score: exact ? 1 : x.receiptNo.toUpperCase().endsWith(code.toUpperCase()) ? 0.9 : signed.includes(x.totalPence) ? 0.8 : 0.6 });
     }
   });
 
@@ -109,7 +109,7 @@ export async function searchShop(s: AdminSession, raw: string): Promise<SearchHi
       take: BIG, orderBy: { createdAt: "desc" }, select: { id: true, reference: true, status: true, supplierId: true, createdAt: true, store: { select: { name: true } } },
     });
     for (const o of rows) {
-      hits.push({ kind: "order", id: o.id, title: `Order ${o.reference}`, subtitle: [supplierName.get(o.supplierId), o.store.name, title(o.status), fmtDate(o.createdAt)].filter(Boolean).join(" · "), href: `/admin/purchasing/${o.id}`,
+      hits.push({ kind: "order", id: o.id, title: `Order ${o.reference}`, subtitle: [supplierName.get(o.supplierId), o.store.name, title(o.status), f.date(o.createdAt)].filter(Boolean).join(" · "), href: `/admin/purchasing/${o.id}`,
         score: Math.max(bestScore(text, [[o.reference, 1]]), (supplierScore.get(o.supplierId) ?? 0) * 0.75) });
     }
   });
@@ -121,7 +121,7 @@ export async function searchShop(s: AdminSession, raw: string): Promise<SearchHi
       if (sc < 0.3) continue;
       const ended = p.endsAt && p.endsAt < new Date();
       if (!p.active || ended) sc *= 0.8;
-      hits.push({ kind: "offer", id: p.id, title: p.name, subtitle: [title(p.type), !p.active ? "Off" : ended ? "Ended" : p.endsAt ? `until ${fmtDate(p.endsAt)}` : "On"].join(" · "), href: `/admin/promotions/${p.id}`, score: sc });
+      hits.push({ kind: "offer", id: p.id, title: p.name, subtitle: [title(p.type), !p.active ? "Off" : ended ? "Ended" : p.endsAt ? `until ${f.date(p.endsAt)}` : "On"].join(" · "), href: `/admin/promotions/${p.id}`, score: sc });
     }
   });
 
@@ -131,7 +131,7 @@ export async function searchShop(s: AdminSession, raw: string): Promise<SearchHi
       take: BIG, orderBy: { date: "desc" }, select: { id: true, payee: true, reference: true, grossPence: true, date: true, paidAt: true, supplierId: true },
     });
     for (const b of rows) {
-      hits.push({ kind: "posBill", id: b.id, title: b.payee + (b.reference ? ` · ${b.reference}` : ""), subtitle: [b.paidAt ? "Paid" : "Unpaid", fmtDate(b.date)].join(" · "), meta: formatGBP(b.grossPence), href: "/admin/accounts/bills",
+      hits.push({ kind: "posBill", id: b.id, title: b.payee + (b.reference ? ` · ${b.reference}` : ""), subtitle: [b.paidAt ? "Paid" : "Unpaid", f.date(b.date)].join(" · "), meta: f.money(b.grossPence), href: "/admin/accounts/bills",
         score: Math.max(bestScore(text, [[b.payee, 0.9], [b.reference, 0.9]]), b.supplierId ? (supplierScore.get(b.supplierId) ?? 0) * 0.7 : 0, amt !== null && b.grossPence === amt ? 0.85 : 0) });
     }
   });

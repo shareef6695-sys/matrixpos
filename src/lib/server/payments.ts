@@ -16,7 +16,8 @@ export type PaymentState = "PENDING" | "APPROVED" | "DECLINED" | "CANCELLED";
 export interface StartResult { ref: string }
 export interface StatusResult { state: PaymentState; reference?: string; message?: string }
 
-interface Ctx { settings: OrgSettings; register: Register }
+/** currency is the business's ISO code (GBP, SAR, AED); amounts are in its minor units. */
+interface Ctx { settings: OrgSettings; register: Register; currency: string; decimals: number }
 
 async function call(url: string, init: RequestInit) {
   const res = await fetch(url, { ...init, cache: "no-store" });
@@ -47,7 +48,7 @@ const stripe = {
   async start(ctx: Ctx, amountPence: number, saleId: string): Promise<StartResult> {
     const pi = await call("https://api.stripe.com/v1/payment_intents", {
       method: "POST", headers: stripe.headers(ctx),
-      body: new URLSearchParams({ amount: String(amountPence), currency: "gbp", "payment_method_types[]": "card_present", capture_method: "automatic", "metadata[sale_id]": saleId }),
+      body: new URLSearchParams({ amount: String(amountPence), currency: ctx.currency.toLowerCase(), "payment_method_types[]": "card_present", capture_method: "automatic", "metadata[sale_id]": saleId }),
     });
     await call(`https://api.stripe.com/v1/terminal/readers/${stripe.reader(ctx)}/process_payment_intent`, {
       method: "POST", headers: stripe.headers(ctx), body: new URLSearchParams({ payment_intent: pi.id }),
@@ -82,7 +83,7 @@ const sumup = {
     const b = sumup.base(ctx);
     const r = await call(`${b.url}/readers/${encodeURIComponent(b.reader)}/checkout`, {
       method: "POST", headers: b.headers,
-      body: JSON.stringify({ total_amount: { value: amountPence, currency: "GBP", minor_unit: 2 } }),
+      body: JSON.stringify({ total_amount: { value: amountPence, currency: ctx.currency, minor_unit: ctx.decimals } }),
     });
     return { ref: r?.data?.client_transaction_id };
   },
@@ -114,7 +115,7 @@ const dojo = {
   async start(ctx: Ctx, amountPence: number, saleId: string): Promise<StartResult> {
     const pi = await call("https://api.dojo.tech/payment-intents", {
       method: "POST", headers: dojo.headers(ctx),
-      body: JSON.stringify({ amount: { value: amountPence, currencyCode: "GBP" }, reference: saleId, captureMode: "Auto" }),
+      body: JSON.stringify({ amount: { value: amountPence, currencyCode: ctx.currency }, reference: saleId, captureMode: "Auto" }),
     });
     const session = await call("https://api.dojo.tech/terminal-sessions", {
       method: "POST", headers: dojo.headers(ctx),

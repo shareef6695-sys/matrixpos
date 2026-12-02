@@ -4,6 +4,7 @@ import { deviceContext, json } from "@/lib/server/till";
 import { apiRoute } from "@/lib/server/errors";
 import { pricingData, savePricing } from "@/lib/server/pricing-snapshot";
 import { TILL_MAX_AGE, sign } from "@/lib/session";
+import { regionFor } from "@/lib/region";
 
 /** Everything a till needs to sell offline: business details, settings, catalogue, offers. */
 export const GET = apiRoute("GET /api/till/bootstrap", async () => {
@@ -26,7 +27,8 @@ export const GET = apiRoute("GET /api/till/bootstrap", async () => {
   ]);
   const user = tillUser ? await db.user.findFirst({ where: { id: tillUser.till.userId, organizationId: orgId, active: true }, select: { id: true, name: true, role: true } }) : null;
   // The price list this till sells from. The server re-prices each sale against it (see lib/pos/verify-sale.ts).
-  const pricingId = await savePricing(orgId, pricingData(products, promotions, settings));
+  const region = regionFor(org!.country, org!.currency);
+  const pricingId = await savePricing(orgId, pricingData(products, promotions, settings, region.rates));
   // Sent back with each sale, so a sale synced later (even after sign-out) is tied to the cashier who made it.
   const cashierProof = user ? await sign({ kind: "cashier", userId: user.id, orgId, registerId: register.id, role: user.role }, TILL_MAX_AGE) : null;
   const shift = user ? await db.shift.findFirst({ where: { registerId: register.id, closedAt: null }, orderBy: { openedAt: "desc" } }) : null;
@@ -35,6 +37,7 @@ export const GET = apiRoute("GET /api/till/bootstrap", async () => {
   const s = settings!;
   return json({
     device: { storeId: register.storeId, registerId: register.id },
+    region,
     org: { name: org!.name, vatNumber: org!.vatNumber, receiptFooter: org!.receiptFooter, brandColor: org!.brandColor, companyNo: org!.companyNo },
     store: { name: register.store.name, code: register.store.code, address: [register.store.addressLine1, register.store.addressLine2, register.store.town, register.store.postcode].filter(Boolean).join(", "), phone: register.store.phone },
     register: { name: register.name, number: register.number, hasStripe: !!register.stripeReaderId, hasSumUp: !!register.sumupReaderId, hasDojo: !!register.dojoTerminalId },

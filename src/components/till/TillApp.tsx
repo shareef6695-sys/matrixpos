@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { priceBasket, type CartLine } from "@/lib/pos/pricing";
 import { parseEmbeddedBarcode, parseScanInput } from "@/lib/pos/barcode";
 import { searchProducts } from "@/lib/pos/product-search";
-import { formatGBP, formatWeight, parseGBP } from "@/lib/pos/money";
+import { formatWeight } from "@/lib/pos/money";
+import { keyedAmount, money, setTillRegion, tillRegion } from "./money";
 import { VAT_LETTERS } from "@/lib/pos/vat";
+import { country, vatCodesFor } from "@/lib/region";
 import { Logo } from "@/components/Logo";
 import { Keypad, Modal, beep } from "./ui";
 import { PaymentModal } from "./PaymentModal";
@@ -60,6 +62,7 @@ export function TillApp() {
       const b = (await r.json()) as Bootstrap;
       if (!b.device) { await clearBootstrap(); setBoot(null); setState("setup"); return; }
       await saveBootstrap(b);
+      setTillRegion(b.region);
       setBoot(b);
       setOnline(true);
       setState(!b.user ? "pin" : !b.shift ? "shift" : "sell");
@@ -68,6 +71,7 @@ export function TillApp() {
       const b = await loadBootstrap();
       setOnline(false);
       if (!b) { setState("setup"); return; }
+      setTillRegion(b.region);
       setBoot(b);
       setState(b.user && b.shift && b.settings.enableOfflineMode ? "sell" : "pin");
     }
@@ -189,13 +193,13 @@ function PinScreen({ boot, online, onDone }: { boot: Bootstrap; online: boolean;
 
 function OpenShift({ boot, onDone, onSignOut }: { boot: Bootstrap; onDone: () => void; onSignOut: () => void }) {
   const [v, setV] = useState("");
-  const amount = v ? parseGBP(v.includes(".") ? v : (parseInt(v, 10) / 100).toFixed(2)) ?? 0 : 0;
+  const amount = v ? keyedAmount(v) : 0;
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-900 p-4">
       <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
         <h1 className="text-center text-xl font-bold">Open {boot.register.name}</h1>
         <p className="mb-4 text-center text-sm text-slate-500">Hi {boot.user?.name}. Count the cash float in the drawer.</p>
-        <Keypad value={v} onChange={setV} decimal maxLength={8} enterLabel={`Open with ${formatGBP(amount)} float`} onEnter={async () => { await post("/api/till/shift", { action: "open", floatPence: amount }); onDone(); }} />
+        <Keypad value={v} onChange={setV} decimal maxLength={8} enterLabel={`Open with ${money(amount)} float`} onEnter={async () => { await post("/api/till/shift", { action: "open", floatPence: amount }); onDone(); }} />
         <button onClick={onSignOut} className="btn-secondary mt-2 w-full">Sign out</button>
       </div>
     </div>
@@ -239,10 +243,10 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
   const basket = useMemo(() => {
     if (isRefund) {
       // Refunds use the prices actually paid on the original receipt.
-      const b = priceBasket(lines, []);
+      const b = priceBasket(lines, [], new Date(), tillRegion().rates);
       return b;
     }
-    return priceBasket(lines, s.enablePromotions ? boot.promotions : []);
+    return priceBasket(lines, s.enablePromotions ? boot.promotions : [], new Date(), tillRegion().rates);
   }, [lines, boot.promotions, s.enablePromotions, isRefund]);
 
   // Keep focus on the scan box so any keyboard-style scanner works without clicking.
@@ -403,14 +407,14 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
             <li key={l.lineId} onClick={() => setSelected(l.lineId)} className={`cursor-pointer border-b border-slate-100 px-4 py-2.5 ${selected === l.lineId ? "bg-brand-50" : ""}`}>
               <div className="flex justify-between gap-3">
                 <span className="font-medium">{l.name}{l.minAge ? <span className="badge ml-2 bg-red-100 text-red-700">{l.minAge}+</span> : null}</span>
-                <span className="font-semibold tabular-nums">{formatGBP(l.grossPence)} <span className="text-xs text-slate-400">{VAT_LETTERS[l.vatCode]}</span></span>
+                <span className="font-semibold tabular-nums">{money(l.grossPence)} <span className="text-xs text-slate-400">{VAT_LETTERS[l.vatCode]}</span></span>
               </div>
               <div className="text-xs text-slate-500">
-                {l.fixedPricePence != null ? "Price from label" : l.unit === "PER_KG" ? `${formatWeight(l.quantity)} @ ${formatGBP(l.unitPricePence)}/kg` : `${l.quantity} × ${formatGBP(l.unitPricePence)}`}
+                {l.fixedPricePence != null ? "Price from label" : l.unit === "PER_KG" ? `${formatWeight(l.quantity)} @ ${money(l.unitPricePence)}/kg` : `${l.quantity} × ${money(l.unitPricePence)}`}
                 {l.stock != null && s.enableStockControl && l.stock - (l.unit === "EACH" ? l.quantity : 0) < 0 && <span className="ml-2 text-amber-600">low stock</span>}
               </div>
               {l.discountPence > 0 && (
-                <div className="flex justify-between text-xs font-semibold text-emerald-700"><span>{l.promotionNames.join(", ") || "Discount"}</span><span>-{formatGBP(l.discountPence)}</span></div>
+                <div className="flex justify-between text-xs font-semibold text-emerald-700"><span>{l.promotionNames.join(", ") || "Discount"}</span><span>-{money(l.discountPence)}</span></div>
               )}
             </li>
           ))}
@@ -425,16 +429,16 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
         </div>
         {/* Totals */}
         <div className="border-t border-slate-200 bg-slate-50 px-4 py-3">
-          {basket.discountPence > 0 && <div className="flex justify-between text-sm text-emerald-700"><span>Savings</span><span>-{formatGBP(basket.discountPence)}</span></div>}
-          <div className="flex justify-between text-sm text-slate-500"><span>VAT included</span><span>{formatGBP(basket.vatPence)}</span></div>
+          {basket.discountPence > 0 && <div className="flex justify-between text-sm text-emerald-700"><span>Savings</span><span>-{money(basket.discountPence)}</span></div>}
+          <div className="flex justify-between text-sm text-slate-500"><span>VAT included</span><span>{money(basket.vatPence)}</span></div>
           <div className="flex items-end justify-between">
             <span className="text-sm text-slate-500">{basket.itemCount} item{basket.itemCount === 1 ? "" : "s"}</span>
-            <span className="text-3xl font-extrabold tabular-nums">{isRefund ? "-" : ""}{formatGBP(basket.totalPence)}</span>
+            <span className="text-3xl font-extrabold tabular-nums">{isRefund ? "-" : ""}{money(basket.totalPence)}</span>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-2">
             <button disabled={!lines.length} onClick={() => withOverride("Approve voiding the sale", "void-sale", s.requireManagerForVoid, clearSale)} className="btn-secondary h-14">Void</button>
             <button disabled={!lines.length} onClick={startPayment} className={`col-span-2 h-14 rounded-xl text-xl font-bold text-white disabled:opacity-40 ${isRefund ? "bg-red-600" : "bg-brand-700 hover:bg-brand-800"}`}>
-              {isRefund ? "Refund" : "Pay"} {formatGBP(basket.totalPence)}
+              {isRefund ? "Refund" : "Pay"} {money(basket.totalPence)}
             </button>
           </div>
         </div>
@@ -457,7 +461,7 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
               <button key={p.id} onClick={() => { addLine(p); setScan(""); }} className="relative flex flex-col justify-between overflow-hidden rounded-xl bg-white p-3 text-left shadow-sm ring-1 ring-slate-200 active:scale-[.98]" style={{ borderTop: `4px solid ${c}` }}>
                 <span className="line-clamp-2 text-sm font-semibold leading-tight">{p.name}</span>
                 <span className="flex items-end justify-between">
-                  <span className="font-bold text-brand-800">{formatGBP(p.pricePence)}{p.unit === "PER_KG" ? "/kg" : ""}</span>
+                  <span className="font-bold text-brand-800">{money(p.pricePence)}{p.unit === "PER_KG" ? "/kg" : ""}</span>
                   {s.enableStockControl && stock[p.id] != null && <span className={`text-[10px] ${(stock[p.id] as number) <= 0 ? "text-red-600" : "text-slate-400"}`}>{p.unit === "PER_KG" ? `${((stock[p.id] as number) / 1000).toFixed(1)}kg` : stock[p.id]}</span>}
                 </span>
                 {p.minAge && <span className="badge absolute right-1 top-1 bg-red-100 text-[10px] text-red-700">{p.minAge}+</span>}
@@ -483,8 +487,8 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
       )}
 
       {overlay?.kind === "receipt" && (
-        <Modal title={overlay.sale.changePence > 0 ? `Change due ${formatGBP(overlay.sale.changePence)}` : overlay.sale.kind === "REFUND" ? "Refund complete" : "Sale complete"} onClose={() => setOverlay(null)}>
-          {overlay.sale.changePence > 0 && <div className="mb-4 rounded-2xl bg-emerald-50 p-4 text-center"><div className="text-sm text-emerald-700">Give change</div><div className="text-5xl font-extrabold text-emerald-800">{formatGBP(overlay.sale.changePence)}</div></div>}
+        <Modal title={overlay.sale.changePence > 0 ? `Change due ${money(overlay.sale.changePence)}` : overlay.sale.kind === "REFUND" ? "Refund complete" : "Sale complete"} onClose={() => setOverlay(null)}>
+          {overlay.sale.changePence > 0 && <div className="mb-4 rounded-2xl bg-emerald-50 p-4 text-center"><div className="text-sm text-emerald-700">Give change</div><div className="text-5xl font-extrabold text-emerald-800">{money(overlay.sale.changePence)}</div></div>}
           <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-slate-200"><Receipt sale={overlay.sale} boot={boot} /></div>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button className="btn-secondary h-12" onClick={() => window.print()}>Print receipt</button>
@@ -577,8 +581,8 @@ function WeightModal({ product, onClose, onDone }: { product: TillProduct; onClo
   const grams = Math.round(parseFloat(v || "0") * 1000);
   return (
     <Modal title={`Weigh: ${product.name}`} onClose={onClose}>
-      <p className="mb-2 text-center text-sm text-slate-500">{formatGBP(product.pricePence)} per kg. Enter weight in kg from the scale.</p>
-      <Keypad value={v} onChange={setV} decimal maxLength={6} onEnter={() => grams > 0 && onDone(grams)} enterLabel={grams > 0 ? `Add ${formatWeight(grams)} = ${formatGBP(Math.round((product.pricePence * grams) / 1000))}` : "Enter weight"} />
+      <p className="mb-2 text-center text-sm text-slate-500">{money(product.pricePence)} per kg. Enter weight in kg from the scale.</p>
+      <Keypad value={v} onChange={setV} decimal maxLength={6} onEnter={() => grams > 0 && onDone(grams)} enterLabel={grams > 0 ? `Add ${formatWeight(grams)} = ${money(Math.round((product.pricePence * grams) / 1000))}` : "Enter weight"} />
     </Modal>
   );
 }
@@ -590,7 +594,7 @@ function AgeCheck({ age, threshold, onOk, onRefuse }: { age: number; threshold: 
     <div className="space-y-4 text-center">
       <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-100 text-3xl font-extrabold text-red-700">{age}+</div>
       <p className="text-lg font-semibold">Challenge {threshold}: does the customer look under {threshold}?</p>
-      <p className="text-slate-600">Ask for photo ID with a PASS hologram, a passport or a driving licence. They must be born on or before <b>{d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</b>.</p>
+      <p className="text-slate-600">{tillRegion().country === "GB" ? "Ask for photo ID with a PASS hologram, a passport or a driving licence." : "Ask for a national ID card, residence permit (Iqama or Emirates ID) or passport."} They must be born on or before <b>{d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</b>.</p>
       <div className="grid grid-cols-2 gap-2">
         <button onClick={onRefuse} className="btn-danger h-14">Refuse sale</button>
         <button onClick={onOk} className="btn-primary h-14">Age confirmed</button>
@@ -623,7 +627,7 @@ function NumberModal({ title, onClose, onDone }: { title: string; onClose: () =>
 function DiscountModal({ line, onClose, onDone }: { line: { name: string; grossPence: number; discountPence: number }; onClose: () => void; onDone: (pence: number) => void }) {
   const [mode, setMode] = useState<"pct" | "gbp">("pct");
   const [v, setV] = useState("");
-  const pence = mode === "pct" ? Math.round((line.grossPence * Math.min(100, parseInt(v || "0", 10))) / 100) : Math.min(line.grossPence, parseGBP(v.includes(".") ? v : ((parseInt(v || "0", 10)) / 100).toFixed(2)) ?? 0);
+  const pence = mode === "pct" ? Math.round((line.grossPence * Math.min(100, parseInt(v || "0", 10))) / 100) : Math.min(line.grossPence, keyedAmount(v));
   return (
     <Modal title={`Discount: ${line.name}`} onClose={onClose}>
       <div className="mb-3 grid grid-cols-2 gap-2">
@@ -633,7 +637,7 @@ function DiscountModal({ line, onClose, onDone }: { line: { name: string; grossP
       <div className="mb-3 flex flex-wrap gap-2">
         {[10, 25, 50, 75].map((n) => <button key={n} onClick={() => { setMode("pct"); setV(String(n)); }} className="btn-secondary flex-1">{n}%</button>)}
       </div>
-      <Keypad value={v} onChange={setV} decimal={mode === "gbp"} maxLength={mode === "pct" ? 3 : 7} onEnter={() => onDone(pence)} enterLabel={`Take ${formatGBP(pence)} off`} />
+      <Keypad value={v} onChange={setV} decimal={mode === "gbp"} maxLength={mode === "pct" ? 3 : 7} onEnter={() => onDone(pence)} enterLabel={`Take ${money(pence)} off`} />
       <button onClick={() => onDone(0)} className="btn-secondary mt-2 w-full">Remove discount</button>
     </Modal>
   );
@@ -643,14 +647,15 @@ function MiscItemModal({ onClose, onDone }: { onClose: () => void; onDone: (name
   const [v, setV] = useState("");
   const [name, setName] = useState("Miscellaneous");
   const [vat, setVat] = useState<"STANDARD" | "REDUCED" | "ZERO" | "EXEMPT">("STANDARD");
-  const pence = v ? parseGBP(v.includes(".") ? v : (parseInt(v, 10) / 100).toFixed(2)) ?? 0 : 0;
+  const r = tillRegion();
+  const pence = v ? keyedAmount(v) : 0;
   return (
     <Modal title="Open price item" onClose={onClose}>
       <input className="input mb-2" value={name} onChange={(e) => setName(e.target.value)} />
       <div className="mb-3 grid grid-cols-4 gap-1">
-        {(["STANDARD", "REDUCED", "ZERO", "EXEMPT"] as const).map((c) => <button key={c} onClick={() => setVat(c)} className={`h-10 rounded-lg text-xs font-semibold ring-1 ${vat === c ? "bg-brand-700 text-white" : "ring-slate-200"}`}>{c === "STANDARD" ? "20%" : c === "REDUCED" ? "5%" : c === "ZERO" ? "0%" : "Exempt"}</button>)}
+        {vatCodesFor(country(r.country)).map((c) => <button key={c} onClick={() => setVat(c)} className={`h-10 rounded-lg text-xs font-semibold ring-1 ${vat === c ? "bg-brand-700 text-white" : "ring-slate-200"}`}>{c === "EXEMPT" ? "Exempt" : `${r.rates[c] / 100}%`}</button>)}
       </div>
-      <Keypad value={v} onChange={setV} decimal maxLength={7} onEnter={() => pence > 0 && onDone(name || "Miscellaneous", pence, vat)} enterLabel={`Add ${formatGBP(pence)}`} />
+      <Keypad value={v} onChange={setV} decimal maxLength={7} onEnter={() => pence > 0 && onDone(name || "Miscellaneous", pence, vat)} enterLabel={`Add ${money(pence)}`} />
     </Modal>
   );
 }
@@ -663,7 +668,7 @@ function PriceCheck({ products, index, onClose }: { products: TillProduct[]; ind
     <Modal title="Price check" onClose={onClose}>
       <input autoFocus className="input mb-3 h-12" placeholder="Scan or type" value={q} onChange={(e) => setQ(e.target.value)} />
       <ul className="divide-y">
-        {list.map((p) => <li key={p.id} className="flex justify-between py-2"><span>{p.name}</span><b>{formatGBP(p.pricePence)}{p.unit === "PER_KG" ? "/kg" : ""}</b></li>)}
+        {list.map((p) => <li key={p.id} className="flex justify-between py-2"><span>{p.name}</span><b>{money(p.pricePence)}{p.unit === "PER_KG" ? "/kg" : ""}</b></li>)}
       </ul>
     </Modal>
   );
@@ -725,7 +730,7 @@ function RefundModal({ onClose, onPick }: { onClose: () => void; onPick: (sale: 
       {err && <p className="mb-2 text-sm text-red-600">{err}</p>}
       {sale && (
         <>
-          <p className="mb-2 text-sm text-slate-500">{new Date(sale.createdAt).toLocaleString("en-GB")} · {formatGBP(sale.totalPence)}</p>
+          <p className="mb-2 text-sm text-slate-500">{new Date(sale.createdAt).toLocaleString("en-GB")} · {money(sale.totalPence)}</p>
           <table className="table">
             <thead><tr><th>Item</th><th>Paid</th><th>Bought</th><th>Refund</th></tr></thead>
             <tbody>
@@ -733,7 +738,7 @@ function RefundModal({ onClose, onPick }: { onClose: () => void; onPick: (sale: 
                 const max = Math.max(0, l.unit === "PER_KG" ? (refunded[l.productId ?? l.name] ? 0 : 1) : l.quantity - (refunded[l.productId ?? l.name] ?? 0));
                 return (
                   <tr key={i}>
-                    <td>{l.name}</td><td>{formatGBP(l.netPence)}</td><td>{l.unit === "PER_KG" ? formatWeight(l.quantity) : l.quantity}</td>
+                    <td>{l.name}</td><td>{money(l.netPence)}</td><td>{l.unit === "PER_KG" ? formatWeight(l.quantity) : l.quantity}</td>
                     <td>
                       <div className="flex items-center gap-1">
                         <button className="btn-secondary h-9 w-9 p-0" onClick={() => setQty((x) => ({ ...x, [i]: Math.max(0, (x[i] ?? 0) - 1) }))}>−</button>
@@ -761,18 +766,18 @@ function CashMoveModal({ direction, needsApproval, onClose, onDone }: { directio
   const [moveId] = useState(() => crypto.randomUUID());
   const [pinStep, setPinStep] = useState(false);
   const [pin, setPin] = useState("");
-  const pence = v ? parseGBP(v.includes(".") ? v : (parseInt(v, 10) / 100).toFixed(2)) ?? 0 : 0;
+  const pence = v ? keyedAmount(v) : 0;
   const record = async (approval?: string | null) => {
     const r = await post("/api/till/shift", { action: "cash", amountPence: direction * pence, reason, moveId, approval }).catch(() => ({ ok: false, body: { error: "Needs a connection" } }));
     if (r.ok) onDone(); else setErr(r.body.error);
   };
   const approve = async () => {
-    const r = await post("/api/till/authorize", { pin, action: "paidout", saleId: moveId, detail: `${formatGBP(pence)} ${reason}` }).catch(() => ({ ok: false, body: { error: "Needs a connection" } }));
+    const r = await post("/api/till/authorize", { pin, action: "paidout", saleId: moveId, detail: `${money(pence)} ${reason}` }).catch(() => ({ ok: false, body: { error: "Needs a connection" } }));
     setPin("");
     if (r.ok) await record(r.body.token); else { setErr(r.body.error); beep(false); }
   };
   if (pinStep) return (
-    <Modal title={`Approve cash out of ${formatGBP(pence)}`} onClose={onClose}>
+    <Modal title={`Approve cash out of ${money(pence)}`} onClose={onClose}>
       <p className="mb-2 text-center text-sm text-slate-500">A supervisor or manager enters their PIN</p>
       <Keypad value={pin} onChange={setPin} mask maxLength={6} onEnter={approve} enterLabel="Approve" />
       {err && <p className="mt-2 text-center text-sm text-red-600">{err}</p>}
@@ -781,7 +786,7 @@ function CashMoveModal({ direction, needsApproval, onClose, onDone }: { directio
   return (
     <Modal title={direction > 0 ? "Cash in" : "Cash out / safe drop"} onClose={onClose}>
       <input className="input mb-3" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" />
-      <Keypad value={v} onChange={setV} decimal maxLength={8} enterLabel={`Record ${formatGBP(pence)}`} onEnter={async () => {
+      <Keypad value={v} onChange={setV} decimal maxLength={8} enterLabel={`Record ${money(pence)}`} onEnter={async () => {
         if (!pence) return;
         if (needsApproval) { setErr(""); setPinStep(true); return; }
         await record();
@@ -798,7 +803,7 @@ function ReportModal({ report, closing, canClose, onClose, onClosed }: { report:
   const [final, setFinal] = useState<Report | null>(null);
   const r = final ?? report;
   if (!r) return <Modal title="Report" onClose={onClose}><p>No shift is open.</p></Modal>;
-  const countedPence = counted ? parseGBP(counted.includes(".") ? counted : (parseInt(counted, 10) / 100).toFixed(2)) ?? 0 : 0;
+  const countedPence = counted ? keyedAmount(counted) : 0;
   return (
     <Modal title={final ? `Z report #${final.shift.zNumber}` : closing ? "Close till" : "X report"} onClose={final ? onClosed : onClose} wide>
       <div className="print-area grid gap-4 sm:grid-cols-2">
@@ -807,31 +812,31 @@ function ReportModal({ report, closing, canClose, onClose, onClosed }: { report:
           <div>Opened {new Date(r.shift.openedAt).toLocaleString("en-GB")} by {r.shift.user}</div>
           {r.shift.closedAt && <div>Closed {new Date(r.shift.closedAt).toLocaleString("en-GB")}</div>}
           <hr className="my-2" />
-          <Line2 l={`Sales (${r.salesCount})`} r={formatGBP(r.salesTotal)} />
-          <Line2 l={`Refunds (${r.refundsCount})`} r={formatGBP(r.refundsTotal)} />
-          <Line2 l="Net takings" r={formatGBP(r.netTotal)} bold />
-          <Line2 l="Discounts given" r={formatGBP(r.discounts)} />
+          <Line2 l={`Sales (${r.salesCount})`} r={money(r.salesTotal)} />
+          <Line2 l={`Refunds (${r.refundsCount})`} r={money(r.refundsTotal)} />
+          <Line2 l="Net takings" r={money(r.netTotal)} bold />
+          <Line2 l="Discounts given" r={money(r.discounts)} />
           <hr className="my-2" />
-          {Object.entries(r.byMethod).map(([m, v]) => <Line2 key={m} l={METHOD[m] ?? m} r={formatGBP(v)} />)}
+          {Object.entries(r.byMethod).map(([m, v]) => <Line2 key={m} l={METHOD[m] ?? m} r={money(v)} />)}
         </div>
         <div className="space-y-1 text-sm">
           <div className="font-bold">Cash drawer</div>
-          <Line2 l="Opening float" r={formatGBP(r.shift.openingFloatPence)} />
-          <Line2 l="Cash taken" r={formatGBP(r.byMethod.CASH ?? 0)} />
-          <Line2 l="Change given" r={`-${formatGBP(r.changeGiven)}`} />
-          <Line2 l="Cash in / out" r={formatGBP(r.cashMovements)} />
-          <Line2 l="Expected in drawer" r={formatGBP(r.expectedCash)} bold />
-          {r.shift.countedCashPence != null && <><Line2 l="Counted" r={formatGBP(r.shift.countedCashPence)} /><Line2 l="Over / short" r={formatGBP(r.shift.countedCashPence - r.expectedCash)} bold /></>}
+          <Line2 l="Opening float" r={money(r.shift.openingFloatPence)} />
+          <Line2 l="Cash taken" r={money(r.byMethod.CASH ?? 0)} />
+          <Line2 l="Change given" r={`-${money(r.changeGiven)}`} />
+          <Line2 l="Cash in / out" r={money(r.cashMovements)} />
+          <Line2 l="Expected in drawer" r={money(r.expectedCash)} bold />
+          {r.shift.countedCashPence != null && <><Line2 l="Counted" r={money(r.shift.countedCashPence)} /><Line2 l="Over / short" r={money(r.shift.countedCashPence - r.expectedCash)} bold /></>}
           <hr className="my-2" />
           <div className="font-bold">VAT</div>
-          {Object.entries(r.vat).map(([c, v]) => <Line2 key={c} l={`${c.toLowerCase()} ${v.vatRate / 100}%`} r={`${formatGBP(v.grossPence)} / VAT ${formatGBP(v.vatPence)}`} />)}
+          {Object.entries(r.vat).map(([c, v]) => <Line2 key={c} l={`${c.toLowerCase()} ${v.vatRate / 100}%`} r={`${money(v.grossPence)} / VAT ${money(v.vatPence)}`} />)}
         </div>
       </div>
       {closing && !final && (
         canClose ? (
           <div className="no-print mt-5 border-t pt-4">
             <p className="mb-2 text-sm font-semibold">Count the cash in the drawer</p>
-            <Keypad value={counted} onChange={setCounted} decimal maxLength={8} enterLabel={`Close till with ${formatGBP(countedPence)} counted`} onEnter={async () => {
+            <Keypad value={counted} onChange={setCounted} decimal maxLength={8} enterLabel={`Close till with ${money(countedPence)} counted`} onEnter={async () => {
               const res = await post("/api/till/shift", { action: "close", countedCashPence: countedPence });
               if (res.ok) setFinal(res.body.report);
             }} />

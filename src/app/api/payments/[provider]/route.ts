@@ -1,4 +1,5 @@
 import { db } from "@/lib/server/db";
+import { orgRegion } from "@/lib/server/region";
 import { tillContext, json, fail } from "@/lib/server/till";
 import { providers, providerEnabled, type ProviderId } from "@/lib/server/payments";
 import { withOpenSecrets } from "@/lib/server/secret-box";
@@ -25,7 +26,8 @@ export const POST = apiRoute("POST /api/payments/[provider]", async (req: Reques
   const body = await req.json().catch(() => ({}));
   try {
     // Provider keys are encrypted in the database; decrypt them only for this server-side call.
-    const call = { settings: withOpenSecrets(stored), register };
+    const region = await orgRegion(ctx.device.orgId);
+    const call = { settings: withOpenSecrets(stored), register, currency: region.currency, decimals: region.decimals };
     if (body.action === "start") {
       const amount = Math.trunc(Number(body.amountPence));
       const saleId = String(body.saleId ?? "");

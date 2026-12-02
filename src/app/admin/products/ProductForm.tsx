@@ -2,6 +2,7 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { saveProduct } from "@/lib/server/actions/products";
+import { country, currencyLabel, toInput, vatCodesFor, vatLabel, type Region } from "@/lib/region";
 
 type P = {
   id?: string; name?: string; sku?: string | null; plu?: string | null; pricePence?: number; costPence?: number | null; vatCode?: string; unit?: string;
@@ -9,14 +10,14 @@ type P = {
   trackStock?: boolean; quickKey?: boolean; active?: boolean; barcodes?: string[];
 };
 
-const p2 = (n?: number | null) => (n == null ? "" : (n / 100).toFixed(2));
-
-export function ProductForm({ product = {}, categories, suppliers }: { product?: P; categories: { id: string; name: string }[]; suppliers: { id: string; name: string }[] }) {
+export function ProductForm({ product = {}, categories, suppliers, region }: { product?: P; categories: { id: string; name: string }[]; suppliers: { id: string; name: string }[]; region: Region }) {
   const [state, action, pending] = useActionState(saveProduct, undefined);
+  const p2 = (n?: number | null) => toInput(n, region.currency);
+  const cur = currencyLabel(region.currency);
   const [price, setPrice] = useState(p2(product.pricePence));
   const [cost, setCost] = useState(p2(product.costPence));
   const [vat, setVat] = useState(product.vatCode ?? "STANDARD");
-  const rate = vat === "STANDARD" ? 0.2 : vat === "REDUCED" ? 0.05 : 0;
+  const rate = (region.rates[vat as keyof Region["rates"]] ?? 0) / 10000;
   const ex = parseFloat(price) / (1 + rate);
   const margin = cost && price ? ((ex - parseFloat(cost)) / ex) * 100 : null;
 
@@ -25,14 +26,14 @@ export function ProductForm({ product = {}, categories, suppliers }: { product?:
       {product.id && <input type="hidden" name="id" value={product.id} />}
       <div><label className="label">Name</label><input name="name" className="input" defaultValue={product.name} required /></div>
       <div className="grid gap-4 sm:grid-cols-3">
-        <div><label className="label">Selling price (inc. VAT) £</label><input name="price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required /></div>
-        <div><label className="label">Cost price (ex. VAT) £</label><input name="cost" className="input" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></div>
+        <div><label className="label">Selling price (inc. VAT) {cur}</label><input name="price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required /></div>
+        <div><label className="label">Cost price (ex. VAT) {cur}</label><input name="cost" className="input" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></div>
         <div><label className="label">Margin</label><div className={`input bg-slate-50 ${margin != null && margin < 15 ? "text-red-600" : ""}`}>{margin != null && Number.isFinite(margin) ? `${margin.toFixed(1)}%` : "—"}</div></div>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <div><label className="label">VAT</label>
           <select name="vatCode" className="input" value={vat} onChange={(e) => setVat(e.target.value)}>
-            <option value="STANDARD">Standard 20%</option><option value="REDUCED">Reduced 5%</option><option value="ZERO">Zero rated 0%</option><option value="EXEMPT">Exempt</option>
+            {vatCodesFor(country(region.country)).map((c) => <option key={c} value={c}>{vatLabel(c, region.rates)}</option>)}
           </select>
         </div>
         <div><label className="label">Sold</label>

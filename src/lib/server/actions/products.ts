@@ -4,15 +4,10 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/server/db";
 import { requireAdmin } from "@/lib/server/auth";
-import { parseGBP } from "@/lib/pos/money";
+import { orgRegion } from "@/lib/server/region";
+import { country, parseMoney, vatCodesFor } from "@/lib/region";
 import type { FormState } from "./auth";
 
-const money = z.string().transform((v, ctx) => {
-  const p = parseGBP(v);
-  if (p == null || p < 0) { ctx.addIssue({ code: "custom", message: "Enter a valid price, e.g. 1.99" }); return z.NEVER; }
-  return p;
-});
-const optMoney = z.string().optional().transform((v) => (v ? parseGBP(v) ?? null : null));
 const optInt = z.string().optional().transform((v) => (v ? parseInt(v, 10) || null : null));
 const optStr = z.string().optional().transform((v) => (v?.trim() ? v.trim() : null));
 
@@ -21,8 +16,9 @@ const productSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(120),
   sku: optStr,
   plu: optStr,
-  price: money,
-  cost: optMoney,
+  // Parsed in the business's currency once we know it (2 or 3 decimal places).
+  price: z.string(),
+  cost: z.string().optional(),
   vatCode: z.enum(["STANDARD", "REDUCED", "ZERO", "EXEMPT"]),
   unit: z.enum(["EACH", "PER_KG"]),
   categoryId: optStr,
@@ -40,7 +36,11 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
   const s = await requireAdmin();
   const parsed = productSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const d = parsed.data;
+  const region = await orgRegion(s.orgId);
+  const d = { ...parsed.data, price: parseMoney(parsed.data.price, region.currency), cost: parsed.data.cost ? parseMoney(parsed.data.cost, region.currency) : null };
+  if (d.price == null || d.price < 0) return { error: "Enter a valid price, e.g. 1.99" };
+  if (d.cost != null && d.cost < 0) return { error: "Cost price can't be negative" };
+  if (!vatCodesFor(country(region.country)).includes(d.vatCode)) return { error: "That VAT rate doesn't apply in your country" };
   if (d.minAge && ![16, 18, 21].includes(d.minAge)) return { error: "Minimum age must be 16, 18 or 21" };
   // Category and supplier ids come from the form, so they must belong to this business.
   if (d.categoryId && !(await db.category.findFirst({ where: { id: d.categoryId, organizationId: s.orgId }, select: { id: true } }))) return { error: "Choose a category" };
@@ -95,7 +95,12 @@ export async function importProducts(_: FormState, form: FormData): Promise<Form
   if (!head.includes("name") || !head.includes("price")) return { error: "The header row needs at least name and price columns" };
   const store = storeId ? await db.store.findFirst({ where: { id: storeId, organizationId: s.orgId } }) : null;
 
-  const vatMap: Record<string, "STANDARD" | "REDUCED" | "ZERO" | "EXEMPT"> = { "20": "STANDARD", "20%": "STANDARD", standard: "STANDARD", s: "STANDARD", "5": "REDUCED", "5%": "REDUCED", reduced: "REDUCED", "0": "ZERO", "0%": "ZERO", zero: "ZERO", z: "ZERO", exempt: "EXEMPT", e: "EXEMPT" };
+  const region = await orgRegion(s.orgId);
+  const codes = vatCodesFor(country(region.country));
+  // "standard", "s", or the rate itself ("15", "15%" in Saudi Arabia, "20" in the UK) all mean the same VAT code.
+  const vatMap: Record<string, "STANDARD" | "REDUCED" | "ZERO" | "EXEMPT"> = { standard: "STANDARD", s: "STANDARD", zero: "ZERO", z: "ZERO", exempt: "EXEMPT", e: "EXEMPT" };
+  if (codes.includes("REDUCED")) Object.assign(vatMap, { reduced: "REDUCED" });
+  for (const c of codes) if (c !== "EXEMPT") { vatMap[String(region.rates[c] / 100)] = c; vatMap[`${region.rates[c] / 100}%`] = c; }
   const cats = new Map((await db.category.findMany({ where: { organizationId: s.orgId } })).map((c) => [c.name.toLowerCase(), c.id]));
   let created = 0, updated = 0;
   const errors: string[] = [];
@@ -104,9 +109,9 @@ export async function importProducts(_: FormState, form: FormData): Promise<Form
     const r = rows[i];
     if (r.every((c) => !c.trim())) continue;
     const name = col(r, "name").slice(0, 120);
-    const price = parseGBP(col(r, "price"));
+    const price = parseMoney(col(r, "price"), region.currency);
     if (!name || price == null || price < 0) { errors.push(`Row ${i + 1}: needs a name and a price that isn't negative`); continue; }
-    const cost = col(r, "cost") ? parseGBP(col(r, "cost")) : null;
+    const cost = col(r, "cost") ? parseMoney(col(r, "cost"), region.currency) : null;
     if (cost != null && cost < 0) { errors.push(`Row ${i + 1}: cost can't be negative`); continue; }
     const minAge = parseInt(col(r, "min_age"), 10) || null;
     if (minAge && ![16, 18, 21].includes(minAge)) { errors.push(`Row ${i + 1}: minimum age must be 16, 18 or 21`); continue; }

@@ -1,4 +1,5 @@
 "use server";
+import { LAUNCHED_COUNTRIES } from "@/lib/region";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -104,7 +105,8 @@ const signupSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email"),
   password: z.string().min(8, "Password must be at least 8 characters").max(200),
   pin: z.string().regex(/^\d{4,6}$/, "PIN must be 4 to 6 digits"),
-  vatNumber: z.string().trim().max(14).optional(),
+  vatNumber: z.string().trim().max(20).optional(),
+  country: z.string().optional(),
   plan: z.enum(["STARTER", "BUSINESS", "ENTERPRISE"]).default("BUSINESS"),
   terms: z.literal("on", { errorMap: () => ({ message: "Please accept the terms, privacy policy and data processing agreement" }) }),
 });
@@ -113,6 +115,10 @@ export async function signup(_: FormState, form: FormData): Promise<FormState> {
   const parsed = signupSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const d = parsed.data;
+  const c = LAUNCHED_COUNTRIES.find((x) => x.code === (d.country ?? "GB"));
+  if (!c) return { error: "Choose your country" };
+  const vatNumber = c.code === "GB" ? d.vatNumber || null : d.vatNumber?.replace(/\s+/g, "") || null;
+  if (vatNumber && c.code !== "GB" && !c.taxIdPattern.test(vatNumber)) return { error: `Enter a valid ${c.taxIdLabel}, e.g. ${c.taxIdExample}` };
   const pwProblem = passwordProblem(d.password);
   if (pwProblem) return { error: pwProblem };
   const ip = await clientIp();
@@ -127,7 +133,7 @@ export async function signup(_: FormState, form: FormData): Promise<FormState> {
 
   const org = await db.organization.create({
     data: {
-      name: d.business, slug, vatNumber: d.vatNumber || null,
+      name: d.business, slug, vatNumber, country: c.code, currency: c.currency,
       termsAcceptedAt: new Date(), termsVersion: LEGAL.version,
       // Everyone starts on a free trial. The platform owner's own business is never locked once their email is confirmed.
       plan: d.plan, billingStatus: "TRIAL", trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 86_400_000),

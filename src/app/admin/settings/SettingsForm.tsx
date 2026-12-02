@@ -1,5 +1,6 @@
 "use client";
-import { createContext, useActionState, useContext } from "react";
+import { createContext, useActionState, useContext, useState } from "react";
+import { country, vatCodesFor, LAUNCHED_COUNTRIES, CURRENCIES } from "@/lib/region";
 import { saveSettings } from "@/lib/server/actions/admin";
 
 type Flags = Record<string, unknown> & {
@@ -24,18 +25,30 @@ function Toggle({ name, label, desc, on }: { name: string; label: string; desc: 
   );
 }
 
-export function SettingsForm({ org, flags: f, keys, locked = [] }: { org: { name: string; vatNumber: string; companyNo: string; receiptFooter: string }; flags: Flags; keys: { stripe: boolean; sumup: boolean; sumupMerchant: string; dojo: boolean }; locked?: string[] }) {
+export function SettingsForm({ org, flags: f, keys, locked = [] }: { org: { name: string; vatNumber: string; companyNo: string; receiptFooter: string; country: string; countryLocked: boolean }; flags: Flags; keys: { stripe: boolean; sumup: boolean; sumupMerchant: string; dojo: boolean }; locked?: string[] }) {
   const [state, action, pending] = useActionState(saveSettings, undefined);
+  const [cc, setCc] = useState(org.country);
+  const c = country(cc);
   const keyHint = (set: boolean) => (set ? "Saved. Leave blank to keep, or type - to remove." : "Not set");
   return (
     <Locked.Provider value={locked}>
     <form action={action} className="grid max-w-5xl gap-6 lg:grid-cols-2">
       <div className="card space-y-3 lg:col-span-2">
         <h2 className="font-semibold">Business details (printed on receipts)</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="label">Country</label>
+            <select name="country" className="input" value={cc} onChange={(e) => setCc(e.target.value)} disabled={org.countryLocked}>
+              {LAUNCHED_COUNTRIES.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              {c.hasVat ? `VAT ${vatCodesFor(c).filter((v) => v !== "EXEMPT").map((v) => `${(c.rates[v] ?? 0) / 100}%`).join(", ")}` : "No VAT"} · {CURRENCIES[c.currency].name} · {c.timeZone.split("/")[1].replace("_", " ")} time.
+              {org.countryLocked && " Fixed once you've made a sale, so your records stay in one currency and tax system."}
+            </p>
+          </div>
           <div><label className="label">Business name</label><input name="name" className="input" defaultValue={org.name} /></div>
-          <div><label className="label">VAT number</label><input name="vatNumber" className="input" defaultValue={org.vatNumber} placeholder="GB123456789" /></div>
-          <div><label className="label">Company number</label><input name="companyNo" className="input" defaultValue={org.companyNo} /></div>
+          <div><label className="label">{c.code === "GB" ? "VAT number" : c.taxIdLabel}</label><input name="vatNumber" className="input" defaultValue={org.vatNumber} placeholder={c.taxIdExample} /></div>
+          <div><label className="label">{c.code === "GB" ? "Company number" : "Commercial registration (CR) number"}</label><input name="companyNo" className="input" defaultValue={org.companyNo} /></div>
         </div>
         <div><label className="label">Receipt footer</label><textarea name="receiptFooter" className="input" rows={2} defaultValue={org.receiptFooter} /></div>
       </div>
@@ -67,7 +80,7 @@ export function SettingsForm({ org, flags: f, keys, locked = [] }: { org: { name
         <div className="grid gap-3 px-3 sm:grid-cols-3">
           <div><label className="label">Age policy</label><select name="ageCheckThreshold" className="input" defaultValue={f.ageCheckThreshold}><option value={25}>Challenge 25</option><option value={21}>Challenge 21</option></select></div>
           <div><label className="label">Scale labels</label><select name="embeddedBarcodeMode" className="input" defaultValue={f.embeddedBarcodeMode}><option value="PRICE">Price in barcode</option><option value="WEIGHT">Weight in barcode</option><option value="OFF">Not used</option></select></div>
-          <div><label className="label">Points per £1</label><input name="loyaltyPointsPerPound" type="number" min={0} max={100} className="input" defaultValue={f.loyaltyPointsPerPound} /></div>
+          <div><label className="label">Points per {c.code === "GB" ? "£1" : `1 ${c.currency}`}</label><input name="loyaltyPointsPerPound" type="number" min={0} max={100} className="input" defaultValue={f.loyaltyPointsPerPound} /></div>
         </div>
       </div>
 

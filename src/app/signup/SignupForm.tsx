@@ -1,22 +1,35 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { signup } from "@/lib/server/actions/auth";
 import { PLANS, TRIAL_DAYS } from "@/lib/plans";
 import { formatGBP } from "@/lib/pos/money";
+import { COUNTRIES, LAUNCHED_COUNTRIES, CURRENCIES, type CountryCode } from "@/lib/region";
 
-export function SignupForm({ plan = "BUSINESS", vat = false }: { plan?: string; vat?: boolean }) {
+export function SignupForm({ plan = "BUSINESS", vat = false, initialCountry = "GB" }: { plan?: string; vat?: boolean; initialCountry?: string }) {
   const [state, action, pending] = useActionState(signup, undefined);
+  const [cc, setCc] = useState<CountryCode>((initialCountry in COUNTRIES ? initialCountry : "GB") as CountryCode);
+  const c = COUNTRIES[cc];
+  const uk = cc === "GB";
   const f = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <div><label className="label" htmlFor={name}>{label}</label><input className="input" id={name} name={name} {...props} /></div>
   );
   return (
     <form action={action} className="space-y-4">
-      {f("business", "Business name", { required: true, placeholder: "e.g. Patel's Convenience Ltd" })}
-      <div className="grid grid-cols-2 gap-3">
-        {f("storeName", "First shop", { required: true, placeholder: "High Street" })}
-        {f("postcode", "Postcode", { placeholder: "E1 6AN" })}
+      <div>
+        <label className="label" htmlFor="country">Country</label>
+        <select id="country" name="country" className="input" value={cc} onChange={(e) => setCc(e.target.value as CountryCode)}>
+          {LAUNCHED_COUNTRIES.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+        </select>
+        <p className="mt-1 text-xs text-slate-500">
+          Sets your VAT ({c.hasVat ? `${(c.rates.STANDARD ?? 0) / 100}% standard rate` : "none"}), currency ({CURRENCIES[c.currency].name}) and local time.
+        </p>
       </div>
-      {f("vatNumber", "VAT number (optional)", { placeholder: "GB123456789" })}
+      {f("business", "Business name", { required: true, placeholder: uk ? "e.g. Patel's Convenience Ltd" : "e.g. Al Noor Supermarket" })}
+      <div className="grid grid-cols-2 gap-3">
+        {f("storeName", "First shop", { required: true, placeholder: uk ? "High Street" : "Olaya branch" })}
+        {f("postcode", uk ? "Postcode" : "Postal code", { placeholder: uk ? "E1 6AN" : "12211" })}
+      </div>
+      {f("vatNumber", `${c.taxIdLabel} (optional)`, { placeholder: c.taxIdExample })}
       {f("name", "Your name", { required: true, autoComplete: "name" })}
       {f("email", "Email", { required: true, type: "email", autoComplete: "email" })}
       <div className="grid grid-cols-2 gap-3">

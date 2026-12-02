@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { PageHeader } from "@/components/admin";
 import { saveCustomer, eraseCustomer } from "@/lib/server/actions/admin";
@@ -7,6 +8,7 @@ export const metadata = { title: "Customers" };
 
 export default async function Customers({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const { q } = await searchParams;
   const [customers, settings] = await Promise.all([
     db.customer.findMany({
@@ -17,7 +19,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
   ]);
   return (
     <div>
-      <PageHeader title="Customers & loyalty" sub={settings?.enableLoyalty ? `Customers earn ${settings.loyaltyPointsPerPound} point(s) per £1` : "Loyalty is switched off in Settings"} />
+      <PageHeader title="Customers & loyalty" sub={settings?.enableLoyalty ? `Customers earn ${settings.loyaltyPointsPerPound} point(s) per ${f.country.code === "GB" ? "£1" : `1 ${f.region.currency}`}` : "Loyalty is switched off in Settings"} />
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
         <div className="card overflow-x-auto p-0">
           <form className="flex gap-2 border-b border-slate-100 p-3"><input name="q" defaultValue={q} className="input max-w-xs" placeholder="Search" /><button className="btn-secondary">Search</button></form>

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { PageHeader, Empty } from "@/components/admin";
 import { saveSupplier, createPurchaseOrder } from "@/lib/server/actions/admin";
-import { fmtDate } from "@/lib/dates";
 
 export const metadata = { title: "Suppliers & orders" };
 
@@ -11,6 +11,7 @@ const STATUS: Record<string, string> = { DRAFT: "bg-slate-100 text-slate-700", S
 
 export default async function Purchasing() {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const [suppliers, stores, orders] = await Promise.all([
     db.supplier.findMany({ where: { organizationId: s.orgId }, include: { _count: { select: { products: true } } }, orderBy: { name: "asc" } }),
     db.store.findMany({ where: { organizationId: s.orgId }, orderBy: { name: "asc" } }),
@@ -37,7 +38,7 @@ export default async function Purchasing() {
               <table className="table">
                 <thead><tr><th>Ref</th><th>Supplier</th><th>Store</th><th>Lines</th><th>Created</th><th>Status</th></tr></thead>
                 <tbody>{orders.map((o) => (
-                  <tr key={o.id}><td><Link href={`/admin/purchasing/${o.id}`} className="font-medium text-brand-700">{o.reference}</Link></td><td>{o.supplier.name}</td><td>{o.store.name}</td><td>{o._count.lines}</td><td>{fmtDate(o.createdAt)}</td><td><span className={`badge ${STATUS[o.status]}`}>{o.status.toLowerCase()}</span></td></tr>
+                  <tr key={o.id}><td><Link href={`/admin/purchasing/${o.id}`} className="font-medium text-brand-700">{o.reference}</Link></td><td>{o.supplier.name}</td><td>{o.store.name}</td><td>{o._count.lines}</td><td>{f.date(o.createdAt)}</td><td><span className={`badge ${STATUS[o.status]}`}>{o.status.toLowerCase()}</span></td></tr>
                 ))}</tbody>
               </table>
             )}

@@ -1,9 +1,11 @@
 import "server-only";
 import { db } from "./db";
-import { londonDate, londonRange, addDays } from "@/lib/dates";
+import { localDate, localRange, addDays } from "@/lib/dates";
+import { orgRegion } from "./region";
 
 export async function salesReport(orgId: string, from: string, to: string, storeId?: string) {
-  const where = { organizationId: orgId, status: "COMPLETED" as const, createdAt: londonRange(from, to), ...(storeId ? { storeId } : {}) };
+  const tz = (await orgRegion(orgId)).timeZone;
+  const where = { organizationId: orgId, status: "COMPLETED" as const, createdAt: localRange(from, to, tz), ...(storeId ? { storeId } : {}) };
   const sales = await db.sale.findMany({ where, include: { payments: true, vatLines: true, lines: true, store: { select: { name: true } } } });
 
   const byDay = new Map<string, { gross: number; count: number }>();
@@ -16,14 +18,14 @@ export async function salesReport(orgId: string, from: string, to: string, store
   let gross = 0, refunds = 0, count = 0, discounts = 0, vatTotal = 0;
 
   for (const s of sales) {
-    const day = londonDate(s.createdAt);
+    const day = localDate(s.createdAt, tz);
     const b = byDay.get(day);
     if (b) { b.gross += s.totalPence; if (s.kind === "SALE") b.count++; }
     if (s.kind === "SALE") { gross += s.totalPence; count++; } else refunds += s.totalPence;
     discounts += s.discountPence;
     vatTotal += s.vatPence;
     byStore[s.store.name] = (byStore[s.store.name] ?? 0) + s.totalPence;
-    const hour = parseInt(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(s.createdAt), 10);
+    const hour = parseInt(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(s.createdAt), 10);
     byHour[hour] += s.totalPence;
     for (const p of s.payments) byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amountPence;
     // Cash payments include the change handed back; report cash net of change.

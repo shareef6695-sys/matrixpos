@@ -4,11 +4,17 @@ import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import type { PricingData } from "@/lib/pos/verify-sale";
 import type { PromotionRule } from "@/lib/pos/pricing";
+import { regionFor, type VatCode } from "@/lib/region";
 
 type Product = { id: string; name: string; pricePence: number; vatCode: PricingData["products"][string]["vat"]; unit: "EACH" | "PER_KG"; plu: string | null };
 type Promo = { id: string; name: string; type: PromotionRule["type"]; quantity: number | null; freeQuantity: number | null; pricePence: number | null; percentOff: number | null; startsAt: Date | null; endsAt: Date | null; items: { productId: string; group: number }[] };
 
-export function pricingData(products: Product[], promotions: Promo[], settings: { enablePromotions: boolean; embeddedBarcodeMode: string } | null): PricingData {
+export function pricingData(
+  products: Product[],
+  promotions: Promo[],
+  settings: { enablePromotions: boolean; embeddedBarcodeMode: string } | null,
+  rates: Record<VatCode, number>,
+): PricingData {
   return {
     products: Object.fromEntries(products.map((p) => [p.id, { name: p.name, price: p.pricePence, vat: p.vatCode, unit: p.unit, plu: !!p.plu }])),
     promotions: settings?.enablePromotions
@@ -18,6 +24,7 @@ export function pricingData(products: Product[], promotions: Promo[], settings: 
         }))
       : [],
     embeddedPrice: settings?.embeddedBarcodeMode === "PRICE",
+    rates,
   };
 }
 
@@ -35,10 +42,11 @@ export async function pricingFor(orgId: string, pricingId: string | null | undef
     const snap = await db.pricingSnapshot.findFirst({ where: { id: pricingId, organizationId: orgId }, select: { data: true } });
     if (snap) return snap.data as unknown as PricingData;
   }
-  const [products, promotions, settings] = await Promise.all([
+  const [products, promotions, settings, org] = await Promise.all([
     db.product.findMany({ where: { organizationId: orgId }, select: { id: true, name: true, pricePence: true, vatCode: true, unit: true, plu: true } }),
     db.promotion.findMany({ where: { organizationId: orgId, active: true }, include: { items: true } }),
     db.orgSettings.findUnique({ where: { organizationId: orgId } }),
+    db.organization.findUnique({ where: { id: orgId }, select: { country: true } }),
   ]);
-  return pricingData(products, promotions, settings);
+  return pricingData(products, promotions, settings, regionFor(org?.country).rates);
 }

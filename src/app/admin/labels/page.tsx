@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { appUrl } from "@/lib/server/email";
 import { createMissingBarcodes } from "@/lib/server/actions/labels";
 import { PageHeader } from "@/components/admin";
 import { LabelSheet, type LabelItem } from "@/components/labels/LabelSheet";
-import { fmtDate } from "@/lib/dates";
+
 import { formatById } from "@/lib/labels";
 
 export const metadata = { title: "Print labels" };
@@ -14,6 +15,7 @@ type SP = { po?: string; transfer?: string; product?: string | string[]; kind?: 
 
 export default async function LabelsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const sp = await searchParams;
   const productSelect = { id: true, name: true, pricePence: true, unit: true, plu: true, sku: true, barcodes: { select: { code: true, packQty: true } } } as const;
 
@@ -94,7 +96,7 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
           </form>
         )}
       </div>
-      <LabelSheet initial={items} catalogue={picker} initialKind={kind} initialFormat={format} qrBase={`${base}/admin/products/`} date={fmtDate(date)} reference={ref} store={store} />
+      <LabelSheet initial={items} catalogue={picker} initialKind={kind} initialFormat={format} qrBase={`${base}/admin/products/`} date={f.date(date)} reference={ref} store={store} />
     </div>
   );
 }
