@@ -14,6 +14,7 @@ const optStr = z.string().optional().transform((v) => (v?.trim() ? v.trim() : nu
 const productSchema = z.object({
   id: optStr,
   name: z.string().trim().min(1, "Name is required").max(120),
+  nameAr: z.string().trim().max(120).optional().transform((v) => v || null),
   sku: optStr,
   plu: optStr,
   // Parsed in the business's currency once we know it (2 or 3 decimal places).
@@ -52,7 +53,7 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
   if (clash) return { error: `Barcode ${clash.code} is already used by ${clash.product.name}` };
 
   const data = {
-    name: d.name, sku: d.sku, plu: d.plu, pricePence: d.price, costPence: d.cost, vatCode: d.vatCode, unit: d.unit,
+    name: d.name, nameAr: d.nameAr, sku: d.sku, plu: d.plu, pricePence: d.price, costPence: d.cost, vatCode: d.vatCode, unit: d.unit,
     categoryId: d.categoryId, supplierId: d.supplierId, minAge: d.minAge, reorderLevel: d.reorderLevel, reorderQty: d.reorderQty,
     trackStock: d.trackStock, quickKey: d.quickKey, active: d.id ? d.active : true,
   };
@@ -124,7 +125,7 @@ export async function importProducts(_: FormState, form: FormData): Promise<Form
       if (!categoryId) { const c = await db.category.create({ data: { organizationId: s.orgId, name: catName } }); cats.set(catName.toLowerCase(), c.id); categoryId = c.id; }
     }
     const data = {
-      name, pricePence: price, vatCode: vatMap[col(r, "vat").toLowerCase()] ?? "STANDARD",
+      name, ...(head.includes("name_ar") ? { nameAr: col(r, "name_ar").slice(0, 120) || null } : {}), pricePence: price, vatCode: vatMap[col(r, "vat").toLowerCase()] ?? "STANDARD",
       unit: (/kg/i.test(col(r, "unit")) ? "PER_KG" : "EACH") as "PER_KG" | "EACH",
       sku, plu: col(r, "plu") || null, categoryId,
       costPence: cost,

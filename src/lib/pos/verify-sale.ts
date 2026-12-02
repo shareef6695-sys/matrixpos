@@ -9,7 +9,7 @@ import { VAT_RATES, vatSummary, type VatCode } from "./vat";
  * refuses it if prices, quantities, discounts, totals or payments don't add up. Pure, so it is unit tested.
  */
 
-export interface PricedProduct { name: string; price: number; vat: VatCode; unit: PricingUnit; plu: boolean }
+export interface PricedProduct { name: string; nameAr?: string | null; price: number; vat: VatCode; unit: PricingUnit; plu: boolean }
 
 export interface PricingData {
   products: Record<string, PricedProduct>;
@@ -48,7 +48,7 @@ export interface CheckContext {
 }
 
 export interface CheckedSale {
-  lines: (Omit<ClaimedLine, "productId" | "promotionName"> & { productId: string | null; promotionName: string | null })[];
+  lines: (Omit<ClaimedLine, "productId" | "promotionName"> & { productId: string | null; promotionName: string | null; nameAr?: string | null })[];
   vat: { vatCode: VatCode; vatRate: number; grossPence: number; vatPence: number }[];
   subtotalPence: number; discountPence: number; totalPence: number; vatPence: number;
 }
@@ -126,7 +126,7 @@ function checkSaleLines(s: ClaimedSale, ctx: CheckContext) {
     if (l.discountPence > server.discountPence && !ctx.canDiscount) no(`${server.name}: a discount needs a supervisor's approval`);
     if (l.netPence !== server.grossPence - l.discountPence) no(`${server.name}: the line total doesn't add up`);
     return {
-      productId: server.productId, name: server.name.slice(0, 200), quantity: l.quantity, unit: server.unit, unitPricePence: server.unitPricePence,
+      productId: server.productId, name: server.name.slice(0, 200), nameAr: server.productId ? products[server.productId]?.nameAr ?? null : null, quantity: l.quantity, unit: server.unit, unitPricePence: server.unitPricePence,
       grossPence: server.grossPence, discountPence: l.discountPence, netPence: server.grossPence - l.discountPence,
       vatCode: server.vatCode, vatRate: server.vatRate, promotionName: l.promotionName?.slice(0, 200) ?? null,
     };
@@ -168,7 +168,7 @@ function checkRefund(s: ClaimedSale, ctx: CheckContext) {
     n.net += Math.abs(l.netPence);
     now.set(key(l), n);
     return {
-      productId: b.productId, name: b.name, quantity: l.quantity, unit: "EACH" as const, unitPricePence: l.unitPricePence,
+      productId: b.productId, name: b.name, nameAr: b.productId ? ctx.pricing.products[b.productId]?.nameAr ?? null : null, quantity: l.quantity, unit: "EACH" as const, unitPricePence: l.unitPricePence,
       grossPence: l.grossPence, discountPence: 0, netPence: l.grossPence, vatCode: b.vatCode, vatRate: ratesOf(ctx)[b.vatCode], promotionName: null,
     };
   });

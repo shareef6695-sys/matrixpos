@@ -18,7 +18,7 @@ export default async function Settings() {
     <div>
       <PageHeader title="Settings" sub="Switch on only what your shop needs. Everything else stays out of the way at the till." />
       <SettingsForm
-        org={{ name: org!.name, vatNumber: org!.vatNumber ?? "", companyNo: org!.companyNo ?? "", receiptFooter: org!.receiptFooter ?? "", country: org!.country, countryLocked: !!sold }}
+        org={{ name: org!.name, nameAr: org!.nameAr ?? "", vatNumber: org!.vatNumber ?? "", companyNo: org!.companyNo ?? "", receiptFooter: org!.receiptFooter ?? "", country: org!.country, countryLocked: !!sold }}
         flags={flags}
         locked={PLAN_FEATURES.filter((x) => !planAllows(org!.plan, x))}
         keys={{ stripe: !!stripeSecretKey, sumup: !!sumupApiKey, sumupMerchant: sumupMerchantCode ?? "", dojo: !!dojoApiKey }}

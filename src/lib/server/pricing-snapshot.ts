@@ -6,7 +6,7 @@ import type { PricingData } from "@/lib/pos/verify-sale";
 import type { PromotionRule } from "@/lib/pos/pricing";
 import { regionFor, type VatCode } from "@/lib/region";
 
-type Product = { id: string; name: string; pricePence: number; vatCode: PricingData["products"][string]["vat"]; unit: "EACH" | "PER_KG"; plu: string | null };
+type Product = { id: string; name: string; nameAr?: string | null; pricePence: number; vatCode: PricingData["products"][string]["vat"]; unit: "EACH" | "PER_KG"; plu: string | null };
 type Promo = { id: string; name: string; type: PromotionRule["type"]; quantity: number | null; freeQuantity: number | null; pricePence: number | null; percentOff: number | null; startsAt: Date | null; endsAt: Date | null; items: { productId: string; group: number }[] };
 
 export function pricingData(
@@ -16,7 +16,7 @@ export function pricingData(
   rates: Record<VatCode, number>,
 ): PricingData {
   return {
-    products: Object.fromEntries(products.map((p) => [p.id, { name: p.name, price: p.pricePence, vat: p.vatCode, unit: p.unit, plu: !!p.plu }])),
+    products: Object.fromEntries(products.map((p) => [p.id, { name: p.name, ...(p.nameAr ? { nameAr: p.nameAr } : {}), price: p.pricePence, vat: p.vatCode, unit: p.unit, plu: !!p.plu }])),
     promotions: settings?.enablePromotions
       ? promotions.map((p) => ({
           id: p.id, name: p.name, type: p.type, quantity: p.quantity, freeQuantity: p.freeQuantity, pricePence: p.pricePence, percentOff: p.percentOff,
@@ -43,7 +43,7 @@ export async function pricingFor(orgId: string, pricingId: string | null | undef
     if (snap) return snap.data as unknown as PricingData;
   }
   const [products, promotions, settings, org] = await Promise.all([
-    db.product.findMany({ where: { organizationId: orgId }, select: { id: true, name: true, pricePence: true, vatCode: true, unit: true, plu: true } }),
+    db.product.findMany({ where: { organizationId: orgId }, select: { id: true, name: true, nameAr: true, pricePence: true, vatCode: true, unit: true, plu: true } }),
     db.promotion.findMany({ where: { organizationId: orgId, active: true }, include: { items: true } }),
     db.orgSettings.findUnique({ where: { organizationId: orgId } }),
     db.organization.findUnique({ where: { id: orgId }, select: { country: true } }),

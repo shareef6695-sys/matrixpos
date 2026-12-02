@@ -25,7 +25,7 @@ function Toggle({ name, label, desc, on }: { name: string; label: string; desc: 
   );
 }
 
-export function SettingsForm({ org, flags: f, keys, locked = [] }: { org: { name: string; vatNumber: string; companyNo: string; receiptFooter: string; country: string; countryLocked: boolean }; flags: Flags; keys: { stripe: boolean; sumup: boolean; sumupMerchant: string; dojo: boolean }; locked?: string[] }) {
+export function SettingsForm({ org, flags: f, keys, locked = [] }: { org: { name: string; nameAr: string; vatNumber: string; companyNo: string; receiptFooter: string; country: string; countryLocked: boolean }; flags: Flags; keys: { stripe: boolean; sumup: boolean; sumupMerchant: string; dojo: boolean }; locked?: string[] }) {
   const [state, action, pending] = useActionState(saveSettings, undefined);
   const [cc, setCc] = useState(org.country);
   const c = country(cc);
@@ -47,6 +47,7 @@ export function SettingsForm({ org, flags: f, keys, locked = [] }: { org: { name
             </p>
           </div>
           <div><label className="label">Business name</label><input name="name" className="input" defaultValue={org.name} /></div>
+          {c.bilingual && <div><label className="label">Business name in Arabic{c.zatca && " (as registered with ZATCA)"}</label><input name="nameAr" dir="rtl" lang="ar" className="input" defaultValue={org.nameAr} /></div>}
           <div><label className="label">{c.code === "GB" ? "VAT number" : c.taxIdLabel}</label><input name="vatNumber" className="input" defaultValue={org.vatNumber} placeholder={c.taxIdExample} /></div>
           <div><label className="label">{c.code === "GB" ? "Company number" : "Commercial registration (CR) number"}</label><input name="companyNo" className="input" defaultValue={org.companyNo} /></div>
         </div>

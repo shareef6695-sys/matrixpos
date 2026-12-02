@@ -5,7 +5,7 @@ import { saveProduct } from "@/lib/server/actions/products";
 import { country, currencyLabel, toInput, vatCodesFor, vatLabel, type Region } from "@/lib/region";
 
 type P = {
-  id?: string; name?: string; sku?: string | null; plu?: string | null; pricePence?: number; costPence?: number | null; vatCode?: string; unit?: string;
+  id?: string; name?: string; nameAr?: string | null; sku?: string | null; plu?: string | null; pricePence?: number; costPence?: number | null; vatCode?: string; unit?: string;
   categoryId?: string | null; supplierId?: string | null; minAge?: number | null; reorderLevel?: number | null; reorderQty?: number | null;
   trackStock?: boolean; quickKey?: boolean; active?: boolean; barcodes?: string[];
 };
@@ -24,7 +24,12 @@ export function ProductForm({ product = {}, categories, suppliers, region }: { p
   return (
     <form action={action} className="card max-w-3xl space-y-5">
       {product.id && <input type="hidden" name="id" value={product.id} />}
-      <div><label className="label">Name</label><input name="name" className="input" defaultValue={product.name} required /></div>
+      {country(region.country).bilingual ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div><label className="label">Name</label><input name="name" className="input" defaultValue={product.name} required /></div>
+          <div><label className="label">Arabic name (on receipts)</label><input name="nameAr" dir="rtl" lang="ar" className="input" defaultValue={product.nameAr ?? ""} placeholder="مياه معدنية" /></div>
+        </div>
+      ) : <div><label className="label">Name</label><input name="name" className="input" defaultValue={product.name} required /></div>}
       <div className="grid gap-4 sm:grid-cols-3">
         <div><label className="label">Selling price (inc. VAT) {cur}</label><input name="price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required /></div>
         <div><label className="label">Cost price (ex. VAT) {cur}</label><input name="cost" className="input" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></div>

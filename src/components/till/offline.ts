@@ -19,8 +19,8 @@ export async function queued(): Promise<QueuedSale[]> {
  * are left out, so the browser's storage never holds a shopper's name. The receipt on screen uses the in-memory copy.
  */
 export async function enqueue(sale: QueuedSale) {
-  const { _cashier, _promotions, _customer, ...stored } = sale;
-  void _cashier; void _promotions; void _customer;
+  const { _cashier, _promotions, _customer, _originalReceiptNo, ...stored } = sale;
+  void _cashier; void _promotions; void _customer; void _originalReceiptNo;
   const q = await queued();
   q.push(stored);
   await set(QUEUE, q);
@@ -35,7 +35,7 @@ export async function flush(): Promise<{ remaining: number; failed: { id: string
     res = await fetch("/api/till/sales", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sales: q.map(({ _cashier, _promotions, _customer, ...s }) => s) }),
+      body: JSON.stringify({ sales: q.map(({ _cashier, _promotions, _customer, _originalReceiptNo, ...s }) => s) }),
     });
   } catch {
     return { remaining: q.length, failed: [] };

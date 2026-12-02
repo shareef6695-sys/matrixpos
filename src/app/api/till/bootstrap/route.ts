@@ -38,7 +38,7 @@ export const GET = apiRoute("GET /api/till/bootstrap", async () => {
   return json({
     device: { storeId: register.storeId, registerId: register.id },
     region,
-    org: { name: org!.name, vatNumber: org!.vatNumber, receiptFooter: org!.receiptFooter, brandColor: org!.brandColor, companyNo: org!.companyNo },
+    org: { name: org!.name, nameAr: org!.nameAr, vatNumber: org!.vatNumber, receiptFooter: org!.receiptFooter, brandColor: org!.brandColor, companyNo: org!.companyNo },
     store: { name: register.store.name, code: register.store.code, address: [register.store.addressLine1, register.store.addressLine2, register.store.town, register.store.postcode].filter(Boolean).join(", "), phone: register.store.phone },
     register: { name: register.name, number: register.number, hasStripe: !!register.stripeReaderId, hasSumUp: !!register.sumupReaderId, hasDojo: !!register.dojoTerminalId },
     settings: {
@@ -49,7 +49,7 @@ export const GET = apiRoute("GET /api/till/bootstrap", async () => {
     },
     categories: categories.map((c) => ({ id: c.id, name: c.name, color: c.color })),
     products: products.map((p) => ({
-      id: p.id, name: p.name, pricePence: p.pricePence, vatCode: p.vatCode, unit: p.unit, minAge: p.minAge, plu: p.plu, sku: p.sku,
+      id: p.id, name: p.name, nameAr: p.nameAr, pricePence: p.pricePence, vatCode: p.vatCode, unit: p.unit, minAge: p.minAge, plu: p.plu, sku: p.sku,
       categoryId: p.categoryId, quickKey: p.quickKey, barcodes: p.barcodes.map((b) => ({ code: b.code, packQty: b.packQty })),
       stock: p.trackStock ? p.stockLevels[0]?.quantity ?? 0 : null,
     })),

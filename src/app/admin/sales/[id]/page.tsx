@@ -4,8 +4,7 @@ import { requireAdmin } from "@/lib/server/auth";
 import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { PageHeader } from "@/components/admin";
-import { formatWeight } from "@/lib/pos/money";
-import { VAT_LETTERS } from "@/lib/pos/vat";
+import { ReceiptView } from "@/components/ReceiptView";
 
 import { voidSale } from "@/lib/server/actions/admin";
 import { PrintButton } from "./PrintButton";
@@ -32,24 +31,16 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
       {sale.status === "VOIDED" && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">This sale was voided and is excluded from reports.</div>}
       {original && <p className="mb-4 text-sm">Refund of <Link className="text-brand-700" href={`/admin/sales/${original.id}`}>{original.receiptNo}</Link></p>}
       {refunds.length > 0 && <p className="mb-4 text-sm">Refunds: {refunds.map((r) => <Link key={r.id} className="mr-2 text-brand-700" href={`/admin/sales/${r.id}`}>{r.receiptNo} ({f.money(r.totalPence)})</Link>)}</p>}
-      <div className="print-area card max-w-xl font-mono text-sm">
-        <div className="text-center"><b>{org?.name}</b><div>{sale.store.name}</div>{org?.vatNumber && <div>VAT No. {org.vatNumber}</div>}</div>
-        <hr className="my-2 border-dashed" />
-        {sale.lines.map((l) => (
-          <div key={l.id} className="mb-1">
-            <div className="flex justify-between"><span>{l.name}</span><span>{f.money(l.grossPence)} {VAT_LETTERS[l.vatCode]}</span></div>
-            {(l.unit === "PER_KG" || Math.abs(l.quantity) > 1) && <div className="pl-2 text-xs text-slate-500">{l.unit === "PER_KG" ? `${formatWeight(Math.abs(l.quantity))} @ ${f.money(l.unitPricePence)}/kg` : `${Math.abs(l.quantity)} @ ${f.money(l.unitPricePence)}`}</div>}
-            {l.discountPence !== 0 && <div className="flex justify-between pl-2 text-xs text-emerald-700"><span>{l.promotionName ?? "Discount"}</span><span>-{f.money(Math.abs(l.discountPence))}</span></div>}
-          </div>
-        ))}
-        <hr className="my-2 border-dashed" />
-        <div className="flex justify-between font-bold"><span>TOTAL</span><span>{f.money(sale.totalPence)}</span></div>
-        {sale.payments.map((p) => <div key={p.id} className="flex justify-between"><span>{p.method.replace("_", " ").toLowerCase()} {p.reference}</span><span>{f.money(p.amountPence)}</span></div>)}
-        {sale.changePence > 0 && <div className="flex justify-between"><span>Change</span><span>{f.money(sale.changePence)}</span></div>}
-        <hr className="my-2 border-dashed" />
-        {sale.vatLines.map((v) => <div key={v.vatCode} className="flex justify-between text-xs"><span>{VAT_LETTERS[v.vatCode]} {v.vatCode === "EXEMPT" ? "Exempt" : `${v.vatRate / 100}%`} on {f.money(v.grossPence - v.vatPence)}</span><span>VAT {f.money(v.vatPence)}</span></div>)}
-        {sale.customer && <div className="mt-2 text-xs">Customer: {sale.customer.name}</div>}
-        {sale.ageVerified && <div className="text-xs">Age verified at till</div>}
+      <div className="card max-w-sm p-0">
+        <ReceiptView r={{
+          region: f.region,
+          seller: { name: org!.name, nameAr: org!.nameAr, vatNumber: org!.vatNumber, companyNo: org!.companyNo, footer: org!.receiptFooter },
+          store: { name: sale.store.name, address: [sale.store.addressLine1, sale.store.addressLine2, sale.store.town, sale.store.postcode].filter(Boolean).join(", "), phone: sale.store.phone },
+          registerName: sale.register.name, kind: sale.kind, receiptNo: sale.receiptNo, originalReceiptNo: original?.receiptNo, createdAt: sale.createdAt,
+          lines: sale.lines, totalPence: sale.totalPence, discountPence: sale.discountPence, changePence: sale.changePence,
+          payments: sale.payments, vat: sale.vatLines, cashier: sale.user.name, customer: sale.customer?.name,
+        }} />
+        {sale.ageVerified && <div className="no-print px-3 pb-3 text-xs text-slate-500">Age verified at till</div>}
       </div>
     </div>
   );

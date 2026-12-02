@@ -90,6 +90,7 @@ model Organization {
   // Fixed once the business has made a sale.
   country       String   @default("GB")
   currency      String   @default("GBP")
+  nameAr        String? // business name in Arabic, printed on bilingual receipts and in the ZATCA QR code
   createdAt     DateTime @default(now())
 
   // Subscription, managed by the platform owner at /platform.
@@ -260,6 +261,7 @@ model Product {
   supplierId     String?
 
   name         String
+  nameAr       String? // Arabic name, printed under the English name on bilingual GCC receipts
   sku          String?
   plu          String? // short code for loose items and embedded barcodes
   pricePence   Int // VAT inclusive; per kg when unit = PER_KG
@@ -439,6 +441,7 @@ model SaleLine {
   product        Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
   productId      String?
   name           String
+  nameAr         String? // Arabic name at the time of sale, for bilingual receipts
   quantity       Int // units, or grams for weighed lines
   unit           PricingUnit
   unitPricePence Int

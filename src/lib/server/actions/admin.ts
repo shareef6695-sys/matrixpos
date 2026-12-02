@@ -408,7 +408,7 @@ export async function saveSettings(_: FormState, f: FormData): Promise<FormState
   const org = await db.organization.update({
     where: { id: s.orgId },
     data: {
-      name: str(f, "name") || undefined, vatNumber, companyNo: optional(f, "companyNo"), receiptFooter: optional(f, "receiptFooter"),
+      name: str(f, "name") || undefined, ...(f.has("nameAr") ? { nameAr: optional(f, "nameAr")?.slice(0, 120) ?? null } : {}), vatNumber, companyNo: optional(f, "companyNo"), receiptFooter: optional(f, "receiptFooter"),
       country: c.code, currency: c.currency,
     },
   });
