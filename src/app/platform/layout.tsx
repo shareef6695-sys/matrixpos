@@ -39,6 +39,7 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
     ["/platform/accounts/settings", "Lock date", "books", "accounts.view"],
   ] },
   { title: "Setup", icon: "catalogue", items: [
+    ["/platform/company", "Company details", "catalogue", "invoices.view"],
     ["/platform/currencies", "Currencies", "currencies", "invoices.view"],
     ["/platform/catalogue", "Catalogue", "catalogue", "catalogue.view"],
     ["/platform/team", "HQ staff", "team", "team.manage"],

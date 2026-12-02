@@ -2,11 +2,11 @@ import type { SubscriptionInvoice } from "@prisma/client";
 import { Logo } from "./Logo";
 import { formatGBP } from "@/lib/pos/money";
 import { fmtDate } from "@/lib/dates";
-import { seller } from "@/lib/legal";
+import { companyDetails } from "@/lib/server/company";
 
 /** A printable A4 invoice. Use the browser's Print → Save as PDF to download it. */
-export function InvoiceDocument({ inv }: { inv: SubscriptionInvoice }) {
-  const s = seller();
+export async function InvoiceDocument({ inv }: { inv: SubscriptionInvoice }) {
+  const s = await companyDetails();
   const paid = inv.status === "PAID";
   return (
     <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
@@ -15,7 +15,7 @@ export function InvoiceDocument({ inv }: { inv: SubscriptionInvoice }) {
           <Logo className="text-2xl" />
           <div className="mt-3 font-semibold">{s.name}</div>
           {s.address.map((l) => <div key={l}>{l}</div>)}
-          {s.email && <div>{s.email}</div>}
+          {[s.email, s.phone, s.website].filter(Boolean).map((l) => <div key={l}>{l}</div>)}
           {s.companyNumber && <div>Registered in England and Wales, company no. {s.companyNumber}</div>}
           {s.vatNumber && <div>VAT no. {s.vatNumber}</div>}
         </div>

@@ -1148,7 +1148,18 @@ model HqSettings {
   hmrcTokenExpires DateTime?
   hmrcConnectedAt  DateTime?
   hmrcOauthState   String?
-  updatedAt        DateTime  @updatedAt
+
+  // Company details printed on quotes, invoices, credit notes and their emails. Blank uses the
+  // environment (INVOICE_ADDRESS, LEGAL_CONTACT_EMAIL...) as before.
+  companyName    String?
+  companyAddress String? // one line per row
+  companyEmail   String?
+  companyPhone   String?
+  companyWebsite String?
+  companyNumber  String?
+  bankDetails    String? // one line per row
+
+  updatedAt DateTime @updatedAt
 }
 
 model HqSupplier {

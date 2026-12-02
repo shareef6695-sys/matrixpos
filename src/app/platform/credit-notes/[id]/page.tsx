@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/hq/money";
 import { DocActions } from "@/components/hq/DocActions";
 import { phoneOf } from "@/lib/server/hq-pdf";
 import { shareText } from "@/lib/hq/share";
-import { seller } from "@/lib/legal";
+import { companyDetails } from "@/lib/server/company";
 import { appUrl } from "@/lib/server/email";
 import { voidCreditNote } from "@/lib/server/actions/hq-books";
 
@@ -31,7 +31,7 @@ export default async function CreditNote({ params, searchParams }: { params: Pro
         <div className="flex gap-2">
           <DocActions pdf={`/api/hq/pdf/credit/${c.id}`} whatsapp={c.status === "VOID" ? null : {
             phone: phoneOf(c.invoice.client),
-            text: shareText({ kind: "credit", number: c.number, to: c.invoice.billToName ?? c.invoice.client.name, amount: formatMoney(c.totalMinor, c.currency), from: seller().name, link: `${await appUrl()}/api/doc/credit/${c.publicToken}` }),
+            text: shareText({ kind: "credit", number: c.number, to: c.invoice.billToName ?? c.invoice.client.name, amount: formatMoney(c.totalMinor, c.currency), from: (await companyDetails()).name, link: `${await appUrl()}/api/doc/credit/${c.publicToken}` }),
           }} />
           {h.can("invoices.edit") && c.status !== "VOID" && <form action={voidCreditNote}><input type="hidden" name="id" value={c.id} /><button className="btn-secondary text-red-700">Void</button></form>}
         </div>

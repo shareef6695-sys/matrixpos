@@ -10,7 +10,7 @@ import { ActionForm } from "@/components/FormMessage";
 import { DocActions } from "@/components/hq/DocActions";
 import { phoneOf } from "@/lib/server/hq-pdf";
 import { shareText } from "@/lib/hq/share";
-import { seller } from "@/lib/legal";
+import { companyDetails } from "@/lib/server/company";
 import { invoiceAction, recordPayment, deletePayment } from "@/lib/server/actions/hq-sales";
 import { createCreditNote } from "@/lib/server/actions/hq-books";
 import { accountOptions } from "@/lib/server/hq-forms";
@@ -61,7 +61,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {edit && inv.status === "DRAFT" && <Op id={inv.id} op="mark-sent" label="Mark as sent" />}
           <DocActions pdf={`/api/hq/pdf/invoice/${inv.id}`} whatsapp={inv.status === "DRAFT" || inv.status === "VOID" ? null : {
             phone: phoneOf(inv.client),
-            text: shareText({ kind: "invoice", number: inv.number, to: to.billToName ?? inv.client.name, amount: formatMoney(inv.status === "PAID" ? inv.totalMinor : left, inv.currency), date: fmtDate(inv.dueDate), paid: inv.status === "PAID", from: seller().name, link }),
+            text: shareText({ kind: "invoice", number: inv.number, to: to.billToName ?? inv.client.name, amount: formatMoney(inv.status === "PAID" ? inv.totalMinor : left, inv.currency), date: fmtDate(inv.dueDate), paid: inv.status === "PAID", from: (await companyDetails()).name, link }),
           }} />
           {edit && inv.status !== "VOID" && inv.status !== "DRAFT" && !inv.payments.length && <Op id={inv.id} op="void" label="Void" danger />}
           {edit && inv.status === "DRAFT" && <Op id={inv.id} op="delete" label="Delete draft" danger />}
