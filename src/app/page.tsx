@@ -6,8 +6,9 @@ import { seller } from "@/lib/legal";
 import { LANDING_PAGES } from "@/lib/landing";
 import { JsonLd, homeJsonLd } from "@/lib/site";
 import { showDemoLogin } from "@/lib/server/demo";
+import { GCC_MARKETS, MARKET_ALTERNATES } from "@/lib/gcc";
 
-export const metadata = { alternates: { canonical: "/" } };
+export const metadata = { alternates: { canonical: "/", languages: MARKET_ALTERNATES } };
 
 const faqs: [string, string][] = [
   ["Do I need a card to start?", `No. Every plan is free for ${TRIAL_DAYS} days and we don't ask for card details. Pick a plan when you're happy.`],
@@ -65,6 +66,22 @@ export default function Home() {
               <span className="mt-3 inline-block text-sm font-semibold text-brand-700">Learn more →</span>
             </Link>
           ))}
+        </div>
+      </section>
+      <section className="mx-auto max-w-6xl px-4 pb-20">
+        <div className="card flex flex-col items-center gap-5 text-center md:flex-row md:text-start">
+          <div className="flex-1">
+            <span className="badge bg-brand-100 text-brand-800">New</span>
+            <h2 className="mt-2 text-2xl font-bold text-slate-900">Now in Saudi Arabia and the UAE</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Local VAT, prices in riyals and dirhams, the till and receipts in Arabic and English, and ZATCA e-invoicing (Phase 1 and Phase 2) for Saudi shops.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            {GCC_MARKETS.map((m) => (
+              <Link key={m.code} href={m.path} className="btn-secondary px-5 py-3">MatrixPOS in {m.code === "AE" ? "the UAE" : m.name.en} →</Link>
+            ))}
+          </div>
         </div>
       </section>
       <section id="pricing" className="scroll-mt-6 border-t border-slate-200 bg-white py-20">

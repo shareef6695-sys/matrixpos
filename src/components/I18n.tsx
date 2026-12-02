@@ -25,7 +25,12 @@ export function LangSwitch({ className = "" }: { className?: string }) {
       className={className || "text-xs font-semibold text-brand-700 hover:underline"}
       onClick={() => {
         document.cookie = `${LANG_COOKIE}=${next.code}; path=/; max-age=31536000; samesite=lax`;
-        location.reload();
+        // A ?lang= in the address would switch it straight back, so drop it.
+        const url = new URL(location.href);
+        if (url.searchParams.has("lang")) {
+          url.searchParams.delete("lang");
+          location.replace(url);
+        } else location.reload();
       }}
     >
       {next.label}
