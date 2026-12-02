@@ -3,7 +3,7 @@ import type { VatCode } from "@/lib/pos/vat";
 import type { PromotionRule, PricingUnit, TenderMethod } from "@/lib/pos/pricing";
 
 export interface TillProduct {
-  id: string; name: string; pricePence: number; vatCode: VatCode; unit: PricingUnit; minAge: number | null;
+  id: string; name: string; nameAr?: string | null; pricePence: number; vatCode: VatCode; unit: PricingUnit; minAge: number | null;
   plu: string | null; sku: string | null; categoryId: string | null; quickKey: boolean;
   barcodes: { code: string; packQty: number }[]; stock: number | null;
 }
@@ -19,7 +19,7 @@ export interface Bootstrap {
   device: { storeId: string; registerId: string } | null;
   /** Country, currency, time zone and VAT rates. Missing on bootstraps cached before this was added (UK). */
   region?: Region;
-  org: { name: string; vatNumber: string | null; receiptFooter: string | null; brandColor: string; companyNo: string | null };
+  org: { name: string; nameAr?: string | null; vatNumber: string | null; receiptFooter: string | null; brandColor: string; companyNo: string | null };
   store: { name: string; code: string; address: string; phone: string | null };
   register: { name: string; number: number; hasStripe: boolean; hasSumUp: boolean; hasDojo: boolean };
   settings: TillSettings;
@@ -45,5 +45,5 @@ export interface QueuedSale {
   payments: Tender[];
   pricingId?: string | null; cashierProof?: string | null; approvals?: string[];
   // display-only, stripped before sync
-  _cashier?: string; _promotions?: { name: string; savingPence: number }[]; _customer?: string | null;
+  _cashier?: string; _promotions?: { name: string; savingPence: number }[]; _customer?: string | null; _originalReceiptNo?: string | null;
 }

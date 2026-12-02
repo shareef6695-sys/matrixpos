@@ -18,7 +18,7 @@ export default async function ImportPage() {
           <p className="mb-2 text-slate-600">The first row must be headers. Only <b>name</b> and <b>price</b> are required. Rows whose barcode or SKU already exists are updated.</p>
           <table className="table text-xs">
             <tbody>
-              {[["name", "Product name"], ["price", "Selling price inc. VAT, e.g. 1.25"], ["barcode", "EAN-13 or other barcode"], ["sku", "Your code"], ["plu", "Short code for scale labels"], ["vat", "20, 5, 0 or exempt"], ["unit", "each or kg"], ["category", "Created if new"], ["cost", "Cost price ex. VAT"], ["min_age", "16 or 18"], ["stock", "Quantity in the chosen store (kg for weighed)"], ["reorder_level", "Low stock alert level"]].map(([c, d]) => <tr key={c}><td className="font-mono">{c}</td><td>{d}</td></tr>)}
+              {[["name", "Product name"], ["name_ar", "Arabic name, for GCC receipts (optional)"], ["price", "Selling price inc. VAT, e.g. 1.25"], ["barcode", "EAN-13 or other barcode"], ["sku", "Your code"], ["plu", "Short code for scale labels"], ["vat", "The rate (20, 15, 5, 0) or exempt"], ["unit", "each or kg"], ["category", "Created if new"], ["cost", "Cost price ex. VAT"], ["min_age", "16 or 18"], ["stock", "Quantity in the chosen store (kg for weighed)"], ["reorder_level", "Low stock alert level"]].map(([c, d]) => <tr key={c}><td className="font-mono">{c}</td><td>{d}</td></tr>)}
             </tbody>
           </table>
           <a className="btn-secondary mt-3" href="data:text/csv;charset=utf-8,name,price,barcode,vat,unit,category,stock%0AMilk 4 pint,1.55,5000000000001,0,each,Dairy,24%0ABananas,0.99,,0,kg,Fruit,10" download="matrixpos-template.csv">Download template</a>

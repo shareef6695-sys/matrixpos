@@ -356,7 +356,7 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
       vat: basket.vat.map((v) => ({ vatCode: v.vatCode, vatRate: v.vatRate, grossPence: sign * v.grossPence, vatPence: sign * v.vatPence })),
       payments: tenders.map((t) => ({ ...t, amountPence: sign * t.amountPence })),
       pricingId: boot.pricingId ?? null, cashierProof: boot.cashierProof ?? null, approvals,
-      _cashier: user.name, _promotions: [...names.values()].map((p) => ({ name: p.name, savingPence: p.savingPence })), _customer: customer?.name ?? null,
+      _cashier: user.name, _promotions: [...names.values()].map((p) => ({ name: p.name, savingPence: p.savingPence })), _customer: customer?.name ?? null, _originalReceiptNo: refundOf?.receiptNo ?? null,
     };
     await enqueue(sale);
     // Update local stock so the till shows live counts even when offline.

@@ -21,8 +21,8 @@ export const GET = apiRoute("GET /api/admin/export", async (req: Request) => {
 
   if (type === "products") {
     const products = await db.product.findMany({ where: { organizationId: s.orgId }, include: { barcodes: true, category: true, stockLevels: true }, orderBy: { name: "asc" } });
-    body = csv([["name", "price", "barcode", "sku", "plu", "vat", "unit", "category", "cost", "min_age", "stock", "reorder_level", "active"],
-      ...products.map((x) => [x.name, p(x.pricePence), x.barcodes[0]?.code, x.sku, x.plu, VAT(x.vatCode), x.unit === "PER_KG" ? "kg" : "each", x.category?.name, p(x.costPence), x.minAge, x.stockLevels.reduce((a, l) => a + l.quantity, 0) / (x.unit === "PER_KG" ? 1000 : 1), x.reorderLevel, x.active])]);
+    body = csv([["name", "name_ar", "price", "barcode", "sku", "plu", "vat", "unit", "category", "cost", "min_age", "stock", "reorder_level", "active"],
+      ...products.map((x) => [x.name, x.nameAr, p(x.pricePence), x.barcodes[0]?.code, x.sku, x.plu, VAT(x.vatCode), x.unit === "PER_KG" ? "kg" : "each", x.category?.name, p(x.costPence), x.minAge, x.stockLevels.reduce((a, l) => a + l.quantity, 0) / (x.unit === "PER_KG" ? 1000 : 1), x.reorderLevel, x.active])]);
     name = "products.csv";
   } else if (type === "sales") {
     const from = url.searchParams.get("from") ?? localDate(new Date(), region.timeZone);
