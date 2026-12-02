@@ -176,6 +176,9 @@ model Store {
   town           String?
   postcode       String?
   phone          String?
+  // Saudi national address, needed on ZATCA e-invoices: 4-digit building number and district.
+  buildingNo     String?
+  district       String?
   createdAt      DateTime     @default(now())
 
   registers      Register[]
@@ -202,6 +205,7 @@ model Register {
 
   sales  Sale[]
   shifts Shift[]
+  zatca  ZatcaDevice?
 
   @@unique([storeId, number])
 }
@@ -429,6 +433,7 @@ model Sale {
   lines    SaleLine[]
   payments Payment[]
   vatLines SaleVat[]
+  zatca    ZatcaInvoice?
 
   @@unique([organizationId, receiptNo])
   @@index([organizationId, storeId, createdAt])
@@ -1552,4 +1557,59 @@ model HqYearEnd {
   taxPence    Int      @default(0) // Corporation Tax put aside
   closedById  String?
   closedAt    DateTime @default(now())
+}
+
+// ---------- ZATCA e-invoicing (Saudi Arabia, Phase 2) ----------
+
+enum ZatcaEnv {
+  SANDBOX // ZATCA developer portal, for trying it out
+  SIMULATION // Fatoora simulation portal, real VAT number, nothing reported for real
+  PRODUCTION
+}
+
+/** A till registered with ZATCA as an e-invoicing device ("EGS unit"), with its own key and certificate. */
+model ZatcaDevice {
+  id                  String    @id @default(cuid())
+  organizationId      String
+  register            Register  @relation(fields: [registerId], references: [id], onDelete: Cascade)
+  registerId          String    @unique
+  env                 ZatcaEnv
+  serial              String // EGS serial number sent in the CSR
+  privateKey          String // secp256k1, PEM, encrypted at rest
+  certificate         String // CSID certificate (base64 DER) used to sign invoices
+  secret              String // CSID API secret, encrypted at rest
+  complianceRequestId String?
+  // Invoice chain: counter (ICV) and hash of the last invoice (PIH for the next one).
+  icv                 Int       @default(0)
+  lastHash            String
+  createdAt           DateTime  @default(now())
+  activatedAt         DateTime?
+
+  invoices ZatcaInvoice[]
+}
+
+/** The signed e-invoice (or credit note) for a sale, and where it is with ZATCA. */
+model ZatcaInvoice {
+  saleId         String      @id
+  sale           Sale        @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  organizationId String
+  device         ZatcaDevice @relation(fields: [deviceId], references: [id])
+  deviceId       String
+  profile        String // SIMPLIFIED (B2C, reported) or STANDARD (B2B, cleared)
+  uuid           String
+  icv            Int
+  hash           String
+  qr             String
+  xml            String
+  // PENDING, REPORTED, CLEARED, WARNING (accepted with warnings), REJECTED (needs fixing), FAILED (will retry)
+  status         String      @default("PENDING")
+  messages       Json?
+  attempts       Int         @default(0)
+  nextAttemptAt  DateTime    @default(now())
+  sentAt         DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@unique([deviceId, icv])
+  @@index([status, nextAttemptAt])
+  @@index([organizationId, status])
 }

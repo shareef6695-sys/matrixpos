@@ -369,7 +369,12 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
       for (const l of basket.lines) if (l.productId && next[l.productId] != null) next[l.productId] = (next[l.productId] as number) - sign * l.quantity;
       return next;
     });
-    flush().then((r) => setPending(r.remaining)).catch(() => {});
+    flush().then((r) => {
+      setPending(r.remaining);
+      // Saudi tills registered with ZATCA: show the signed invoice's QR code on the receipt.
+      const qr = r.qr[sale.id];
+      if (qr) setOverlay((o) => (o?.kind === "receipt" && o.sale.id === sale.id ? { ...o, sale: { ...o.sale, _zatcaQr: qr } } : o));
+    }).catch(() => {});
     queued().then((q) => setPending(q.length));
     setOverlay({ kind: "receipt", sale });
     clearSale();

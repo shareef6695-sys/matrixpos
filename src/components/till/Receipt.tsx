@@ -15,7 +15,7 @@ export function Receipt({ sale, boot }: { sale: QueuedSale; boot: Bootstrap }) {
         kind: sale.kind, receiptNo: sale.receiptNo, originalReceiptNo: sale._originalReceiptNo, createdAt: sale.createdAt,
         lines: sale.lines.map((l) => ({ ...l, nameAr: l.productId ? arabic.get(l.productId) : null })),
         totalPence: sale.totalPence, discountPence: sale.discountPence, changePence: sale.changePence,
-        payments: sale.payments, vat: sale.vat, cashier: sale._cashier, customer: sale._customer,
+        payments: sale.payments, vat: sale.vat, cashier: sale._cashier, customer: sale._customer, zatcaQr: sale._zatcaQr,
       }} />
   );
 }

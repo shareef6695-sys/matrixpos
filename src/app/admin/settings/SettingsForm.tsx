@@ -52,7 +52,7 @@ export function SettingsForm({ org, flags: f, keys, locked = [] }: { org: { name
           <div><label className="label">{t("Business name")}</label><input name="name" className="input" defaultValue={org.name} /></div>
           {c.bilingual && <div><label className="label">Business name in Arabic{c.zatca && " (as registered with ZATCA)"}</label><input name="nameAr" dir="rtl" lang="ar" className="input" defaultValue={org.nameAr} /></div>}
           <div><label className="label">{c.code === "GB" ? "VAT number" : c.taxIdLabel}</label><input name="vatNumber" className="input" defaultValue={org.vatNumber} placeholder={c.taxIdExample} /></div>
-          <div><label className="label">{c.code === "GB" ? "Company number" : "Commercial registration (CR) number"}</label><input name="companyNo" className="input" defaultValue={org.companyNo} /></div>
+          <div><label className="label">{t(c.code === "GB" ? "Company number" : "Commercial registration (CR) number")}</label><input name="companyNo" className="input" defaultValue={org.companyNo} /></div>
         </div>
         <div><label className="label">{t("Receipt footer")}</label><textarea name="receiptFooter" className="input" rows={2} defaultValue={org.receiptFooter} /></div>
       </div>

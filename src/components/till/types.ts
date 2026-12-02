@@ -45,5 +45,5 @@ export interface QueuedSale {
   payments: Tender[];
   pricingId?: string | null; cashierProof?: string | null; approvals?: string[];
   // display-only, stripped before sync
-  _cashier?: string; _promotions?: { name: string; savingPence: number }[]; _customer?: string | null; _originalReceiptNo?: string | null;
+  _cashier?: string; _promotions?: { name: string; savingPence: number }[]; _customer?: string | null; _originalReceiptNo?: string | null; _zatcaQr?: string | null;
 }
