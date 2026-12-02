@@ -1,3 +1,4 @@
+import { signSale, sendInvoice } from "./zatca";
 import "server-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -161,6 +162,7 @@ export async function recordSale(orgId: string, storeId: string, registerId: str
   if (s.customerId && !customer) throw new UserError("Unknown loyalty customer");
 
   let original = null;
+  let originalReceiptNo: string | null = null;
   if (s.kind === "REFUND") {
     const o = s.originalSaleId
       ? await db.sale.findFirst({ where: { id: s.originalSaleId, organizationId: orgId, kind: "SALE", status: "COMPLETED" }, include: { lines: true } })
@@ -168,6 +170,7 @@ export async function recordSale(orgId: string, storeId: string, registerId: str
     if (!o) throw new UserError("The receipt being refunded wasn't found");
     const earlier = await db.saleLine.findMany({ where: { sale: { originalSaleId: o.id, organizationId: orgId, status: "COMPLETED" } } });
     original = { lines: o.lines, refunded: earlier };
+    originalReceiptNo = o.receiptNo;
   }
 
   const checkCtx = {
@@ -210,7 +213,7 @@ export async function recordSale(orgId: string, storeId: string, registerId: str
   const products = await db.product.findMany({ where: { id: { in: productIds }, organizationId: orgId }, select: { id: true, trackStock: true } });
   const known = new Map(products.map((p) => [p.id, p]));
 
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     if (s.kind === "REFUND" && original) {
       // Two refunds of the same receipt sent at the same moment could each pass the check above and together pay
       // back more than was bought. Lock the original sale and check again against the refunds saved so far.
@@ -265,8 +268,16 @@ export async function recordSale(orgId: string, storeId: string, registerId: str
       await tx.customer.updateMany({ where: { id: customer.id, organizationId: orgId }, data: { points: { increment: pts } } });
     }
     await postSale(tx, orgId, s.id);
-    return { id: s.id, duplicate: false };
+    // Saudi tills registered with ZATCA: the sale becomes a signed e-invoice in the same transaction.
+    const zatcaQr = await signSale(tx, orgId, registerId, {
+      id: s.id, receiptNo: s.receiptNo, kind: s.kind, createdAt: at, totalPence: checked.totalPence,
+      lines: checked.lines, payments, originalReceiptNo,
+    });
+    return { id: s.id, duplicate: false, zatcaQr };
   });
+  // Report it to ZATCA straight away; /api/cron/zatca retries anything that didn't go.
+  if (result.zatcaQr) void sendInvoice(s.id).catch(() => {});
+  return result;
 }
 
 // ---------- Shift / Z report ----------

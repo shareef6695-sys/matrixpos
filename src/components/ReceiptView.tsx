@@ -134,7 +134,7 @@ export function ReceiptView({ r, poweredBy }: { r: ReceiptData; poweredBy?: stri
       <div>{bi ? "Invoice" : "Receipt"}{bi && <> · <bdi dir="rtl">{AR.receipt}</bdi></>}: <bdi>{r.receiptNo}</bdi></div>
       {code && (
         <div className="mt-2 flex justify-center">
-          <svg viewBox={`-2 -2 ${code.size + 4} ${code.size + 4}`} width={132} height={132} shapeRendering="crispEdges" aria-label="ZATCA QR code">
+          <svg viewBox={`-2 -2 ${code.size + 4} ${code.size + 4}`} width={r.zatcaQr ? 160 : 132} height={r.zatcaQr ? 160 : 132} shapeRendering="crispEdges" aria-label="ZATCA QR code">
             <rect x={-2} y={-2} width={code.size + 4} height={code.size + 4} fill="#fff" />
             <path d={code.path} fill="#000" />
           </svg>

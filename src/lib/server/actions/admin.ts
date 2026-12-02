@@ -206,8 +206,10 @@ export async function updatePurchaseOrder(f: FormData) {
 
 export async function voidSale(f: FormData) {
   const s = await requireAdmin("MANAGER");
-  const sale = await db.sale.findFirst({ where: { id: str(f, "id"), organizationId: s.orgId }, include: { lines: { include: { product: true } } } });
+  const sale = await db.sale.findFirst({ where: { id: str(f, "id"), organizationId: s.orgId }, include: { lines: { include: { product: true } }, zatca: { select: { saleId: true } } } });
   if (!sale || sale.status === "VOIDED") return;
+  // A ZATCA e-invoice can't be cancelled once issued; it is reversed with a credit note (a refund at the till).
+  if (sale.zatca) redirect(`/admin/sales/${sale.id}?zatcaVoid=1`);
   await db.$transaction(async (tx) => {
     await tx.sale.update({ where: { id: sale.id }, data: { status: "VOIDED" } });
     await postSaleVoid(tx, s.orgId, sale.id, s.userId);
@@ -351,6 +353,8 @@ export async function saveStore(f: FormData) {
   const data = {
     name: str(f, "name"), code: str(f, "code").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "S",
     addressLine1: optional(f, "addressLine1"), addressLine2: optional(f, "addressLine2"), town: optional(f, "town"), postcode: optional(f, "postcode")?.toUpperCase() ?? null, phone: optional(f, "phone"),
+    // Saudi national address (only shown for Saudi businesses).
+    ...(f.has("buildingNo") ? { buildingNo: optional(f, "buildingNo"), district: optional(f, "district") } : {}),
   };
   if (!data.name) return;
   if (id) await db.store.updateMany({ where: { id, organizationId: s.orgId }, data });

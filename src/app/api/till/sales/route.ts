@@ -18,14 +18,16 @@ export const POST = apiRoute("POST /api/till/sales", async (req: Request) => {
   const parsed = z.object({ sales: z.array(z.unknown()).max(200) }).safeParse(body);
   if (!parsed.success) return fail("Invalid request");
 
-  const results: { id: string; ok: boolean; error?: string }[] = [];
+  const results: { id: string; ok: boolean; error?: string; zatcaQr?: string | null }[] = [];
   for (const raw of parsed.data.sales) {
     const s = saleSchema.safeParse(raw);
     const id = (raw as { id?: string })?.id ?? "unknown";
     if (!s.success) { results.push({ id, ok: false, error: s.error.issues[0]?.message }); continue; }
     try {
       const r = await recordSale(device.orgId, ctx.register.storeId, ctx.register.id, s.data, { tillUserId });
-      results.push({ id, ok: !!r, error: r ? undefined : "Not allowed" });
+      // Saudi tills registered with ZATCA get the signed invoice's QR code back for the receipt.
+      const zatcaQr = r && "zatcaQr" in r ? r.zatcaQr : r?.duplicate ? (await db.zatcaInvoice.findUnique({ where: { saleId: id }, select: { qr: true } }))?.qr : null;
+      results.push({ id, ok: !!r, error: r ? undefined : "Not allowed", ...(zatcaQr ? { zatcaQr } : {}) });
     } catch (e) {
       results.push({ id, ok: false, error: await publicMessage(e, `sync sale ${id}`, "This sale couldn't be saved") });
     }
