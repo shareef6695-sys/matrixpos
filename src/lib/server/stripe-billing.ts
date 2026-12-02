@@ -2,7 +2,7 @@ import "server-only";
 import Stripe from "stripe";
 import { db } from "./db";
 import { applyPlanToSettings } from "./billing";
-import { planById, PLANS, type PlanId } from "@/lib/plans";
+import { planById, planPrice, PLANS, type PlanId } from "@/lib/plans";
 
 // MatrixPOS's own Stripe account, for charging shops their subscription.
 // (Separate from each shop's Stripe Terminal keys, which are stored in their settings.)
@@ -23,16 +23,17 @@ export function stripe() {
 
 type Cycle = "MONTHLY" | "YEARLY";
 
-/** The price's lookup key includes the amount, so changing a price in plans.ts creates a new Stripe price automatically. */
-const lookupKey = (plan: PlanId, cycle: Cycle) => {
-  const p = planById(plan);
-  return `matrixpos_${plan.toLowerCase()}_${cycle.toLowerCase()}_${cycle === "YEARLY" ? p.yearlyPence : p.monthlyPence}`;
-};
+/**
+ * The price's lookup key includes the amount (and the currency, except pounds, to keep existing keys), so changing a
+ * price in plans.ts creates a new Stripe price automatically.
+ */
+const lookupKey = (plan: PlanId, cycle: Cycle, currency: string) =>
+  `matrixpos_${plan.toLowerCase()}_${cycle.toLowerCase()}_${currency === "GBP" ? "" : `${currency.toLowerCase()}_`}${planPrice(plan, cycle, currency)}`;
 
-/** Finds or creates the Stripe price for a plan and billing cycle. */
-export async function priceFor(plan: PlanId, cycle: Cycle) {
+/** Finds or creates the Stripe price for a plan, billing cycle and currency. */
+export async function priceFor(plan: PlanId, cycle: Cycle, currency = "GBP") {
   const s = stripe();
-  const key = lookupKey(plan, cycle);
+  const key = lookupKey(plan, cycle, currency);
   const found = await s.prices.list({ lookup_keys: [key], active: true, limit: 1 });
   if (found.data[0]) return found.data[0].id;
   const p = planById(plan);
@@ -40,8 +41,8 @@ export async function priceFor(plan: PlanId, cycle: Cycle) {
   const product = products.data[0] ?? (await s.products.create({ name: `MatrixPOS ${p.name}`, description: p.tagline, metadata: { matrixpos_plan: plan } }));
   const price = await s.prices.create({
     product: product.id,
-    currency: "gbp",
-    unit_amount: cycle === "YEARLY" ? p.yearlyPence : p.monthlyPence,
+    currency: currency.toLowerCase(),
+    unit_amount: planPrice(plan, cycle, currency),
     recurring: { interval: cycle === "YEARLY" ? "year" : "month" },
     tax_behavior: "exclusive",
     lookup_key: key,

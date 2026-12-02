@@ -53,6 +53,7 @@ export async function platformShops() {
       town: o.stores.map((s) => s.town || s.postcode).find(Boolean) ?? null,
       sales30: s30.get(o.id)?._count ?? 0,
       takings30: s30.get(o.id)?._sum.totalPence ?? 0,
+      currency: o.currency,
       lastSale,
       trading: !!lastSale && lastSale.getTime() > now - 7 * DAY,
       mrr: !internal && (status === "ACTIVE" || status === "PAST_DUE") ? mrrPence(o.plan, o.billingCycle) : 0,

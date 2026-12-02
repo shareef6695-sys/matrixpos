@@ -1,4 +1,4 @@
-// Subscription plans. Prices are in pence, excluding VAT. Edit here to change pricing everywhere.
+// Subscription plans. Prices are in minor units (pence, halalas, fils, cents), excluding VAT. Edit here to change pricing everywhere.
 
 export type PlanId = "STARTER" | "BUSINESS" | "ENTERPRISE";
 export type BillingStatus = "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
@@ -66,6 +66,40 @@ export const PLANS: Plan[] = [
 ];
 
 export const planById = (id: string): Plan => PLANS.find((p) => p.id === id) ?? PLANS[1];
+
+/**
+ * Businesses pay in their local currency, pounds or US dollars. Prices per plan as [monthly, yearly].
+ * GBP matches monthlyPence/yearlyPence above. Round local prices rather than converted ones, so they read well.
+ */
+export type BillingCurrency = "GBP" | "USD" | "SAR" | "AED";
+export const BILLING_CURRENCIES: BillingCurrency[] = ["GBP", "USD", "SAR", "AED"];
+const PRICES: Record<PlanId, Record<BillingCurrency, [number, number]>> = {
+  STARTER: { GBP: [1200, 12000], USD: [1500, 15000], SAR: [5900, 59000], AED: [5900, 59000] },
+  BUSINESS: { GBP: [2400, 24000], USD: [2900, 29000], SAR: [11900, 119000], AED: [11900, 119000] },
+  ENTERPRISE: { GBP: [4900, 48000], USD: [5900, 59000], SAR: [23900, 239000], AED: [23900, 239000] },
+};
+
+export const isBillingCurrency = (c: string): c is BillingCurrency => (BILLING_CURRENCIES as string[]).includes(c);
+
+/** Price of a plan for one billing period, in minor units of the currency (2 decimals for all billing currencies). */
+export function planPrice(plan: string, cycle: string, currency: string): number {
+  const row = PRICES[planById(plan).id][isBillingCurrency(currency) ? currency : "GBP"];
+  return cycle === "YEARLY" ? row[1] : row[0];
+}
+
+/** Currencies a business can pay in: its own (when we bill in it), pounds and dollars. */
+export function billingCurrenciesFor(localCurrency: string): BillingCurrency[] {
+  return [...new Set([isBillingCurrency(localCurrency) ? localCurrency : "GBP", "GBP", "USD"] as BillingCurrency[])];
+}
+
+/** Plan highlights in the business's own terms (VAT authority, receipts). */
+export function highlightsFor(p: Plan, country: string): string[] {
+  if (country === "GB") return p.highlights;
+  const tax = country === "SA" ? "Saudi VAT, ZATCA e-invoices" : country === "AE" ? "UAE VAT, FTA tax invoices" : "Local VAT";
+  return p.highlights.map((h) => h
+    .replace("UK VAT, Challenge 25, weighed goods", `${tax}, Arabic receipts, weighed goods`)
+    .replace("Accounts and HMRC VAT return", "Accounts and VAT return"));
+}
 export const planAllows = (id: string, f: PlanFeature) => planById(id).features.includes(f);
 
 /** Monthly recurring revenue in pence for one shop (yearly plans spread over 12 months). */

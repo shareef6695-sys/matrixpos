@@ -2,6 +2,7 @@ import Link from "next/link";
 import { platformShops, planRequests, type ShopRow } from "@/lib/server/platform";
 import { Stat } from "@/components/admin";
 import { formatGBP } from "@/lib/pos/money";
+import { formatMoney, type CurrencyCode } from "@/lib/region";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { planById } from "@/lib/plans";
 import { StatusBadge } from "./StatusBadge";
@@ -40,7 +41,8 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
   const paying = count((r) => r.status === "ACTIVE" || r.status === "PAST_DUE");
   const trials = count((r) => r.status === "TRIAL");
   const ending = count((r) => FILTERS[2][2](r, now));
-  const takings30 = shops.reduce((n, r) => n + r.takings30, 0);
+  // Pounds only: shops abroad take their own currency, shown on their rows.
+  const takings30 = shops.filter((r) => r.currency === "GBP").reduce((n, r) => n + r.takings30, 0);
   const shopsTotal = shops.reduce((n, r) => n + r.stores, 0);
 
   // Sign-ups per week for the last 12 weeks
@@ -81,7 +83,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
         <Stat label="Monthly revenue" value={formatGBP(mrr)} sub={`${paying} paying · ${formatGBP(mrr * 12)} a year`} />
         <Stat label="Businesses" value={String(shops.length)} sub={`${shopsTotal} shops · ${new7} new this week, ${new30} this month`} />
         <Stat label="On trial" value={String(trials)} sub={`${ending} ending in the next 7 days`} />
-        <Stat label="Trading this week" value={`${trading} of ${shops.length}`} sub={`${formatGBP(takings30)} taken through MatrixPOS in 30 days`} />
+        <Stat label="Trading this week" value={`${trading} of ${shops.length}`} sub={`${formatGBP(takings30)} taken in UK shops in 30 days`} />
       </div>
 
       <div className="mb-6 grid gap-4 lg:grid-cols-3">
@@ -163,7 +165,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
                   <td className="whitespace-nowrap">{fmtDate(r.createdAt)}</td>
                   <td className="text-end tabular-nums">{r.stores} / {r.registers}</td>
                   <td className="text-end tabular-nums">{r.sales30}</td>
-                  <td className="text-end tabular-nums">{formatGBP(r.takings30)}</td>
+                  <td className="text-end tabular-nums">{formatMoney(r.takings30, r.currency as CurrencyCode)}</td>
                   <td className="whitespace-nowrap">
                     {r.lastSale ? fmtDate(r.lastSale) : <span className="text-slate-400">Never</span>}
                     {r.trading && <span className="ms-1 inline-block h-2 w-2 rounded-full bg-emerald-500" title="Traded in the last 7 days" />}
