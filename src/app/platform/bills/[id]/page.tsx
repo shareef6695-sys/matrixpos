@@ -45,10 +45,10 @@ export default async function BillPage({ params, searchParams }: { params: Promi
       <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
         <div className="card overflow-x-auto p-0">
           <table className="table">
-            <thead><tr><th>Description</th><th>Account</th><th className="text-right">Amount</th>{b.taxMinor > 0 && <th className="text-right">VAT</th>}</tr></thead>
+            <thead><tr><th>Description</th><th>Account</th><th className="text-end">Amount</th>{b.taxMinor > 0 && <th className="text-end">VAT</th>}</tr></thead>
             <tbody>
-              {b.lines.map((l) => <tr key={l.id}><td>{l.description}</td><td className="text-sm">{name.get(l.accountId) ?? "?"}</td><td className="text-right tabular-nums">{formatMoney(l.netMinor, b.currency)}</td>{b.taxMinor > 0 && <td className="text-right tabular-nums">{formatMoney(l.taxMinor, b.currency)}</td>}</tr>)}
-              <tr className="font-bold"><td colSpan={2} className="text-right">Total</td><td className="text-right tabular-nums" colSpan={b.taxMinor > 0 ? 2 : 1}>{formatMoney(b.totalMinor, b.currency)}</td></tr>
+              {b.lines.map((l) => <tr key={l.id}><td>{l.description}</td><td className="text-sm">{name.get(l.accountId) ?? "?"}</td><td className="text-end tabular-nums">{formatMoney(l.netMinor, b.currency)}</td>{b.taxMinor > 0 && <td className="text-end tabular-nums">{formatMoney(l.taxMinor, b.currency)}</td>}</tr>)}
+              <tr className="font-bold"><td colSpan={2} className="text-end">Total</td><td className="text-end tabular-nums" colSpan={b.taxMinor > 0 ? 2 : 1}>{formatMoney(b.totalMinor, b.currency)}</td></tr>
             </tbody>
           </table>
           {b.currency !== "GBP" && <p className="px-4 pb-3 text-xs text-slate-500">At £1 = {Number(b.perGbp)} {b.currency}.</p>}
@@ -61,7 +61,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
               {b.payments.map((p) => (
                 <li key={p.id} className="flex items-start justify-between gap-2">
                   <span>{fmtDate(p.date)} · {name.get(p.bankAccountId) ?? "Bank"}{p.reference ? ` · ${p.reference}` : ""}{b.currency !== "GBP" && <div className="text-xs text-slate-500">{formatGBP(p.gbpPence)}</div>}</span>
-                  <span className="text-right tabular-nums">{formatMoney(p.amountMinor, b.currency)}
+                  <span className="text-end tabular-nums">{formatMoney(p.amountMinor, b.currency)}
                     {edit && !b.isExpense && <form action={deleteBillPayment}><input type="hidden" name="id" value={p.id} /><button className="text-xs text-red-600">Delete</button></form>}</span>
                 </li>
               ))}

@@ -35,17 +35,17 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
       <Tabs base="/platform/bills" current={TABS.some(([k]) => k === f) ? f : "all"} tabs={TABS} />
       <div className="card overflow-x-auto p-0">
         <table className="table">
-          <thead><tr><th>Date</th><th>Paid to</th><th>Reference</th><th>Due</th><th>Status</th><th className="text-right">Total</th><th className="text-right">Left to pay</th></tr></thead>
+          <thead><tr><th>Date</th><th>Paid to</th><th>Reference</th><th>Due</th><th>Status</th><th className="text-end">Total</th><th className="text-end">Left to pay</th></tr></thead>
           <tbody>
             {bills.map((b) => (
               <tr key={b.id}>
                 <td>{fmtDate(b.date)}</td>
-                <td><Link href={`/platform/bills/${b.id}`} className="font-semibold text-violet-700">{b.payee}</Link>{b.isExpense && <span className="badge ml-1 bg-slate-100 text-slate-600">Expense</span>}</td>
+                <td><Link href={`/platform/bills/${b.id}`} className="font-semibold text-violet-700">{b.payee}</Link>{b.isExpense && <span className="badge ms-1 bg-slate-100 text-slate-600">Expense</span>}</td>
                 <td className="text-xs">{b.reference}</td>
                 <td className={(b.status === "OPEN" || b.status === "PARTIAL") && b.dueDate.getTime() + DAY < now ? "font-semibold text-red-700" : ""}>{b.isExpense ? "" : fmtDate(b.dueDate)}</td>
                 <td><Pill s={b.status} map={BILL_STATUS} /></td>
-                <td className="text-right tabular-nums">{formatMoney(b.totalMinor, b.currency)}</td>
-                <td className="text-right tabular-nums">{b.status === "OPEN" || b.status === "PARTIAL" ? formatMoney(b.totalMinor - b.paidMinor, b.currency) : ""}</td>
+                <td className="text-end tabular-nums">{formatMoney(b.totalMinor, b.currency)}</td>
+                <td className="text-end tabular-nums">{b.status === "OPEN" || b.status === "PARTIAL" ? formatMoney(b.totalMinor - b.paidMinor, b.currency) : ""}</td>
               </tr>
             ))}
             {!bills.length && <tr><td colSpan={7} className="text-center text-slate-500">Nothing here yet.</td></tr>}

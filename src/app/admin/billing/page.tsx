@@ -11,12 +11,14 @@ import { seller } from "@/lib/legal";
 import { CloseAccount } from "./CloseAccount";
 import { cancelClosure } from "@/lib/server/actions/account";
 import { CLOSURE_DAYS } from "@/lib/server/account";
+import { getT } from "@/lib/i18n/server";
 
 export const metadata = { title: "Plan & billing" };
 
 const limit = (n: number, max: number | null) => (max == null ? `${n} (unlimited)` : `${n} of ${max}`);
 
 export default async function Billing({ searchParams }: { searchParams: Promise<{ card?: string }> }) {
+  const t = await getT();
   const { card } = await searchParams;
   const s = await requireAdmin("MANAGER", { allowLocked: true });
   const [org, stores, registers, staff, lastRequest, invoices] = await Promise.all([
@@ -34,7 +36,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
 
   return (
     <div className="max-w-6xl">
-      <PageHeader title="Plan & billing" sub="Your MatrixPOS subscription" />
+      <PageHeader title={t("Plan & billing")} sub={t("Your MatrixPOS subscription")} />
       {stripeMode() === "test" && (
         <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           Card payments are in <b>test mode</b>: use card 4242 4242 4242 4242. No real money is taken.
@@ -42,15 +44,15 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
       )}
       {card === "success" && (
         <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-          <strong>Thank you, your card payment went through.</strong> Your plan updates within a minute. Receipts are emailed to you by Stripe.
+          <strong>{t("Thank you, your card payment went through.")}</strong> Your plan updates within a minute. Receipts are emailed to you by Stripe.
         </div>
       )}
-      {card === "portal-error" && <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">The card management page couldn&apos;t open. Please try again in a minute.</div>}
-      {card === "cancelled" && <div className="mb-6 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">Card payment cancelled. Nothing was charged.</div>}
+      {card === "portal-error" && <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">{t("The card management page couldn't open. Please try again in a minute.")}</div>}
+      {card === "cancelled" && <div className="mb-6 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">{t("Card payment cancelled. Nothing was charged.")}</div>}
       {org.closureRequestedAt && (
         <form action={cancelClosure} className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
-          <span><strong>Your account is closing.</strong> All data will be deleted on {fmtDate(new Date(org.closureRequestedAt.getTime() + CLOSURE_DAYS * 86_400_000))}.</span>
-          {s.role === "OWNER" && <button className="btn-primary">Keep my account</button>}
+          <span><strong>{t("Your account is closing.")}</strong> All data will be deleted on {fmtDate(new Date(org.closureRequestedAt.getTime() + CLOSURE_DAYS * 86_400_000))}.</span>
+          {s.role === "OWNER" && <button className="btn-primary">{t("Keep my account")}</button>}
         </form>
       )}
       {!org.closureRequestedAt && access.message && (
@@ -59,14 +61,14 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
         </div>
       )}
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Plan" value={plan.name} sub={`${org.billingCycle === "YEARLY" ? "Yearly" : "Monthly"} billing`} />
+        <Stat label={t("Plan")} value={plan.name} sub={`${org.billingCycle === "YEARLY" ? "Yearly" : "Monthly"} billing`} />
         <Stat
-          label="Status"
+          label={t("Status")}
           value={STATUS_LABEL[access.status]}
           sub={access.status === "TRIAL" ? `Trial ends ${fmtDate(org.trialEndsAt!)}` : org.paidUntil ? `Paid until ${fmtDate(org.paidUntil)}` : undefined}
         />
-        <Stat label="Shops" value={limit(stores, plan.maxStores)} />
-        <Stat label="Tills / staff" value={`${registers} / ${staff}`} sub={`Plan allows ${plan.maxRegisters ?? "unlimited"} tills, ${plan.maxStaff ?? "unlimited"} staff`} />
+        <Stat label={t("Shops")} value={limit(stores, plan.maxStores)} />
+        <Stat label={t("Tills / staff")} value={`${registers} / ${staff}`} sub={`Plan allows ${plan.maxRegisters ?? "unlimited"} tills, ${plan.maxStaff ?? "unlimited"} staff`} />
       </div>
       {req?.plan && (
         <p className="mb-6 text-sm text-slate-600">
@@ -75,10 +77,10 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
       )}
       {invoices.length > 0 && (
         <div className="card mb-8 p-0">
-          <h2 className="px-5 pt-4 font-semibold">Invoices</h2>
+          <h2 className="px-5 pt-4 font-semibold">{t("Invoices")}</h2>
           <div className="overflow-x-auto">
             <table className="table">
-              <thead><tr><th>Number</th><th>Date</th><th>Description</th><th>Status</th><th className="text-right">Total</th><th /></tr></thead>
+              <thead><tr><th>{t("Number")}</th><th>{t("Date")}</th><th>{t("Description")}</th><th>{t("Status")}</th><th className="text-end">{t("Total")}</th><th /></tr></thead>
               <tbody>
                 {invoices.map((i) => (
                   <tr key={i.id}>
@@ -90,8 +92,8 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
                         {i.status === "PAID" ? `Paid${i.method === "CARD" ? " by card" : ""}` : i.status === "VOID" ? "Cancelled" : `Due ${i.dueAt ? fmtDate(i.dueAt) : ""}`}
                       </span>
                     </td>
-                    <td className="text-right tabular-nums">{formatGBP(i.totalPence)}</td>
-                    <td className="text-right"><a href={`/invoice/${i.id}`} className="font-semibold text-brand-700 hover:underline">View / PDF</a></td>
+                    <td className="text-end tabular-nums">{formatGBP(i.totalPence)}</td>
+                    <td className="text-end"><a href={`/invoice/${i.id}`} className="font-semibold text-brand-700 hover:underline">{t("View / PDF")}</a></td>
                   </tr>
                 ))}
               </tbody>
@@ -99,26 +101,26 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
           </div>
         </div>
       )}
-      {s.role === "OWNER" ? <PlanPicker current={org.plan} paying={org.billingStatus === "ACTIVE"} card={stripeBillingEnabled()} subscribed={!!org.stripeSubscriptionId} vat={seller().chargeVat} /> : <p className="text-sm text-slate-600">Ask the business owner to choose a plan.</p>}
+      {s.role === "OWNER" ? <PlanPicker current={org.plan} paying={org.billingStatus === "ACTIVE"} card={stripeBillingEnabled()} subscribed={!!org.stripeSubscriptionId} vat={seller().chargeVat} /> : <p className="text-sm text-slate-600">{t("Ask the business owner to choose a plan.")}</p>}
       <div className="card mt-8 text-sm text-slate-600">
-        <h2 className="mb-2 font-semibold text-slate-900">How payment works</h2>
+        <h2 className="mb-2 font-semibold text-slate-900">{t("How payment works")}</h2>
         {stripeBillingEnabled() ? (
           <p>Pay by debit or credit card and your plan renews automatically, with an invoice emailed each time. Card payments are handled securely by Stripe. We never see your card number. You can also ask for an invoice and pay by bank transfer.{seller().chargeVat ? " Prices exclude VAT." : ""}</p>
         ) : (
           <p>When you choose a plan, we send an invoice to your email. Pay by bank transfer and your account is marked as paid.{seller().chargeVat ? " Prices exclude VAT." : ""}</p>
         )}
-        {contact && <p className="mt-2">Questions about billing? Email <a className="font-semibold text-brand-700" href={`mailto:${contact}`}>{contact}</a>.</p>}
+        {contact && <p className="mt-2">{t("Questions about billing? Email")} <a className="font-semibold text-brand-700" href={`mailto:${contact}`}>{contact}</a>.</p>}
       </div>
       {s.role === "OWNER" && (
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           <div className="card text-sm text-slate-600">
-            <h2 className="mb-2 font-semibold text-slate-900">Download your data</h2>
+            <h2 className="mb-2 font-semibold text-slate-900">{t("Download your data")}</h2>
             <p className="mb-4">One file with everything your business holds in MatrixPOS: products, stock, sales, customers, staff, suppliers and accounts. Use it for your records or to move to another system.</p>
-            <a href="/api/admin/export-all" className="btn-secondary">Download all data (JSON)</a>
+            <a href="/api/admin/export-all" className="btn-secondary">{t("Download all data (JSON)")}</a>
           </div>
           {!org.closureRequestedAt && (
             <div className="card text-sm text-slate-600">
-              <h2 className="mb-2 font-semibold text-slate-900">Close your account</h2>
+              <h2 className="mb-2 font-semibold text-slate-900">{t("Close your account")}</h2>
               <p className="mb-4">Stops your subscription and permanently deletes your business data after {CLOSURE_DAYS} days. Download your data first if you need it. You may need to keep sales and VAT records for 6 years for HMRC.</p>
               <CloseAccount name={org.name} />
             </div>

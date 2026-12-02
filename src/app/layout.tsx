@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { LangProvider } from "@/components/I18n";
+import { getLang } from "@/lib/i18n/server";
+import { dirOf } from "@/lib/i18n";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -34,10 +37,11 @@ export const dynamic = "force-dynamic";
 
 export const viewport: Viewport = { themeColor: "#0f766e", width: "device-width", initialScale: 1 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const lang = await getLang();
   return (
-    <html lang="en-GB">
-      <body className="antialiased">{children}</body>
+    <html lang={lang === "ar" ? "ar" : "en-GB"} dir={dirOf(lang)}>
+      <body className="antialiased"><LangProvider lang={lang}>{children}</LangProvider></body>
     </html>
   );
 }

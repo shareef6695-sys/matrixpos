@@ -26,7 +26,7 @@ export default async function CreditNote({ params, searchParams }: { params: Pro
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
           <Link href={`/platform/invoices/${inv.id}`} className="text-sm text-slate-500">← Invoice {inv.number}</Link>
-          <h1 className="text-2xl font-bold tracking-tight">Credit note {c.number}{c.status === "VOID" && <span className="badge ml-2 bg-slate-200 text-slate-600">Void</span>}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Credit note {c.number}{c.status === "VOID" && <span className="badge ms-2 bg-slate-200 text-slate-600">Void</span>}</h1>
         </div>
         <div className="flex gap-2">
           <DocActions pdf={`/api/hq/pdf/credit/${c.id}`} whatsapp={c.status === "VOID" ? null : {

@@ -50,7 +50,7 @@ export default async function Chart() {
                   return (
                     <details key={a.id} className={`card py-2 ${a.archived ? "opacity-60" : ""}`}>
                       <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm">
-                        <span><span className="font-mono text-xs text-slate-500">{a.code}</span> <b>{a.name}</b>{a.isBank && <span className="badge ml-1 bg-sky-100 text-sky-800">Bank {a.currency}</span>}{a.systemKey && <span className="badge ml-1 bg-slate-100 text-slate-600">Automatic</span>}</span>
+                        <span><span className="font-mono text-xs text-slate-500">{a.code}</span> <b>{a.name}</b>{a.isBank && <span className="badge ms-1 bg-sky-100 text-sky-800">Bank {a.currency}</span>}{a.systemKey && <span className="badge ms-1 bg-slate-100 text-slate-600">Automatic</span>}</span>
                         <span className="flex items-center gap-3 tabular-nums">
                           {a.isBank && a.currency !== "GBP" && b ? <span className="text-xs text-slate-500">{formatMoney(b.foreign, a.currency)}</span> : null}
                           {formatGBP(b?.balance ?? 0)}

@@ -19,7 +19,7 @@ export async function InvoiceDocument({ inv }: { inv: SubscriptionInvoice }) {
           {s.companyNumber && <div>Registered in England and Wales, company no. {s.companyNumber}</div>}
           {s.vatNumber && <div>VAT no. {s.vatNumber}</div>}
         </div>
-        <div className="text-right">
+        <div className="text-end">
           <div className="text-2xl font-bold tracking-tight">{paid ? "Receipt" : inv.status === "VOID" ? "Invoice (cancelled)" : "Invoice"}</div>
           <div className="mt-1 font-mono">{inv.number}</div>
           <div className="mt-3">Date: {fmtDate(inv.issuedAt)}</div>
@@ -41,8 +41,8 @@ export async function InvoiceDocument({ inv }: { inv: SubscriptionInvoice }) {
 
       <table className="mt-8 w-full">
         <thead>
-          <tr className="border-b border-slate-300 text-left text-xs uppercase tracking-wide text-slate-500">
-            <th className="py-2">Description</th><th className="py-2 text-right">Amount</th>
+          <tr className="border-b border-slate-300 text-start text-xs uppercase tracking-wide text-slate-500">
+            <th className="py-2">Description</th><th className="py-2 text-end">Amount</th>
           </tr>
         </thead>
         <tbody>
@@ -51,13 +51,13 @@ export async function InvoiceDocument({ inv }: { inv: SubscriptionInvoice }) {
               {inv.description}
               {inv.periodStart && inv.periodEnd && <div className="text-xs text-slate-500">{fmtDate(inv.periodStart)} to {fmtDate(inv.periodEnd)}</div>}
             </td>
-            <td className="py-3 text-right tabular-nums">{formatGBP(inv.netPence)}</td>
+            <td className="py-3 text-end tabular-nums">{formatGBP(inv.netPence)}</td>
           </tr>
         </tbody>
         <tfoot className="tabular-nums">
-          <tr><td className="pt-3 text-right">Subtotal</td><td className="pt-3 text-right">{formatGBP(inv.netPence)}</td></tr>
-          {inv.vatPence > 0 && <tr><td className="text-right">VAT at 20%</td><td className="text-right">{formatGBP(inv.vatPence)}</td></tr>}
-          <tr className="text-base font-bold"><td className="pt-2 text-right">Total</td><td className="pt-2 text-right">{formatGBP(inv.totalPence)}</td></tr>
+          <tr><td className="pt-3 text-end">Subtotal</td><td className="pt-3 text-end">{formatGBP(inv.netPence)}</td></tr>
+          {inv.vatPence > 0 && <tr><td className="text-end">VAT at 20%</td><td className="text-end">{formatGBP(inv.vatPence)}</td></tr>}
+          <tr className="text-base font-bold"><td className="pt-2 text-end">Total</td><td className="pt-2 text-end">{formatGBP(inv.totalPence)}</td></tr>
         </tfoot>
       </table>
 

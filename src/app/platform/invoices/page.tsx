@@ -40,7 +40,7 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
       <Tabs base="/platform/invoices" current={TABS.some(([k]) => k === f) ? f : "all"} tabs={TABS} />
       <div className="card overflow-x-auto p-0">
         <table className="table">
-          <thead><tr><th>Number</th><th>Client</th><th>Date</th><th>Due</th><th>Status</th><th className="text-right">Total</th><th className="text-right">Left to pay</th></tr></thead>
+          <thead><tr><th>Number</th><th>Client</th><th>Date</th><th>Due</th><th>Status</th><th className="text-end">Total</th><th className="text-end">Left to pay</th></tr></thead>
           <tbody>
             {invoices.map((i) => {
               const late = (i.status === "SENT" || i.status === "PARTIAL") && i.dueDate.getTime() + DAY < now.getTime();
@@ -49,8 +49,8 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
                   <td><Link href={`/platform/invoices/${i.id}`} className="font-mono text-xs font-semibold text-violet-700">{i.number}</Link></td>
                   <td>{i.client.name}</td><td>{fmtDate(i.issueDate)}</td><td className={late ? "font-semibold text-red-700" : ""}>{fmtDate(i.dueDate)}</td>
                   <td><Pill s={i.status} map={INVOICE_STATUS} /></td>
-                  <td className="text-right tabular-nums">{formatMoney(i.totalMinor, i.currency)}</td>
-                  <td className="text-right tabular-nums">{i.status === "VOID" || i.status === "DRAFT" ? "" : formatMoney(i.totalMinor - i.paidMinor, i.currency)}</td>
+                  <td className="text-end tabular-nums">{formatMoney(i.totalMinor, i.currency)}</td>
+                  <td className="text-end tabular-nums">{i.status === "VOID" || i.status === "DRAFT" ? "" : formatMoney(i.totalMinor - i.paidMinor, i.currency)}</td>
                 </tr>
               );
             })}

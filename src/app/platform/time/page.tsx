@@ -90,13 +90,13 @@ export default async function Time({ searchParams }: { searchParams: Promise<{ w
       </div>
       <div className="card mb-6 overflow-x-auto p-0">
         <table className="table min-w-[760px] text-sm">
-          <thead><tr><th>Project and task</th>{days.map((d) => <th key={d} className={`text-right ${d === today ? "text-violet-700" : ""}`}>{new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone: "UTC" })}</th>)}<th className="text-right">Total</th></tr></thead>
+          <thead><tr><th>Project and task</th>{days.map((d) => <th key={d} className={`text-end ${d === today ? "text-violet-700" : ""}`}>{new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone: "UTC" })}</th>)}<th className="text-end">Total</th></tr></thead>
           <tbody>
             {[...rows.values()].map((r) => (
-              <tr key={r.label}><td><Link href={r.href} className="hover:text-violet-700">{r.label}</Link></td>{r.byDay.map((m, i) => <td key={i} className="text-right tabular-nums">{m ? fmtMinutes(m) : ""}</td>)}<td className="text-right font-semibold tabular-nums">{fmtMinutes(r.byDay.reduce((a, b) => a + b, 0))}</td></tr>
+              <tr key={r.label}><td><Link href={r.href} className="hover:text-violet-700">{r.label}</Link></td>{r.byDay.map((m, i) => <td key={i} className="text-end tabular-nums">{m ? fmtMinutes(m) : ""}</td>)}<td className="text-end font-semibold tabular-nums">{fmtMinutes(r.byDay.reduce((a, b) => a + b, 0))}</td></tr>
             ))}
             {!rows.size && <tr><td colSpan={9} className="text-center text-slate-500">No time this week.</td></tr>}
-            <tr className="font-bold"><td>Total</td>{dayTotals.map((m, i) => <td key={i} className="text-right tabular-nums">{m ? fmtMinutes(m) : ""}</td>)}<td className="text-right tabular-nums">{fmtMinutes(dayTotals.reduce((a, b) => a + b, 0))}</td></tr>
+            <tr className="font-bold"><td>Total</td>{dayTotals.map((m, i) => <td key={i} className="text-end tabular-nums">{m ? fmtMinutes(m) : ""}</td>)}<td className="text-end tabular-nums">{fmtMinutes(dayTotals.reduce((a, b) => a + b, 0))}</td></tr>
           </tbody>
         </table>
       </div>
@@ -111,7 +111,7 @@ export default async function Time({ searchParams }: { searchParams: Promise<{ w
                   <tr key={e.id}>
                     <td className="whitespace-nowrap">{fmtDate(e.date)}</td>
                     <td>{e.project.name}{e.task ? ` · ${e.task.title}` : ""}<div className="text-xs text-slate-500">{e.description}</div></td>
-                    <td className="text-right tabular-nums">{fmtMinutes(e.minutes)}</td>
+                    <td className="text-end tabular-nums">{fmtMinutes(e.minutes)}</td>
                     <td className="text-xs">{e.billable ? (e.invoiceId ? "Invoiced" : "Billable") : "Not billable"}</td>
                     <td>{!e.invoiceId && (h.can("projects.edit") || (mine && h.can("time.log"))) && <form action={deleteTime}><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value="/platform/time" /><button className="text-xs text-red-600">Delete</button></form>}</td>
                   </tr>

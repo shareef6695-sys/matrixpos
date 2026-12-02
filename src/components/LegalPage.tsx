@@ -14,7 +14,7 @@ export function LegalPage({ title, children }: { title: string; children: React.
           <Link href="/dpa" className="hover:text-slate-900">DPA</Link>
         </nav>
       </header>
-      <article className="mx-auto max-w-3xl px-4 pb-16 text-[15px] leading-relaxed text-slate-700 [&_h2]:mb-2 [&_h2]:mt-8 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-slate-900 [&_li]:mt-1 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-6">
+      <article className="mx-auto max-w-3xl px-4 pb-16 text-[15px] leading-relaxed text-slate-700 [&_h2]:mb-2 [&_h2]:mt-8 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-slate-900 [&_li]:mt-1 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:ps-6">
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">{title}</h1>
         <p className="text-sm text-slate-500">Last updated {LEGAL.updated}</p>
         {children}

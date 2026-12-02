@@ -102,7 +102,7 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
 
       <div className="card overflow-x-auto p-0">
         <table className="table min-w-[720px]">
-          <thead><tr><th className="w-[45%]">Item and description</th><th className="w-20 text-right">Qty</th><th className="w-32 text-right">Price ({currency})</th><th className="w-20 text-right">Disc %</th>{chargeVat && <th className="w-20 text-right">VAT %</th>}<th className="w-28 text-right">Amount</th><th /></tr></thead>
+          <thead><tr><th className="w-[45%]">Item and description</th><th className="w-20 text-end">Qty</th><th className="w-32 text-end">Price ({currency})</th><th className="w-20 text-end">Disc %</th>{chargeVat && <th className="w-20 text-end">VAT %</th>}<th className="w-28 text-end">Amount</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => {
               const amount = documentTotals([{ description: "x", quantity: Number(r.quantity) || 0, unitMinor: parseMoney(r.unit, currency) ?? 0, discountPct: Number(r.discountPct) || 0, taxPct: 0 }]).totalMinor;
@@ -115,11 +115,11 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
                     </select>
                     <textarea className="input min-h-16" value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} placeholder="Description" aria-label="Description" />
                   </td>
-                  <td><input className="input text-right" inputMode="decimal" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} aria-label="Quantity" /></td>
-                  <td><input className="input text-right" inputMode="decimal" value={r.unit} onChange={(e) => update(r.key, { unit: e.target.value })} placeholder="0.00" aria-label="Price" /></td>
-                  <td><input className="input text-right" inputMode="decimal" value={r.discountPct} onChange={(e) => update(r.key, { discountPct: e.target.value })} placeholder="0" aria-label="Discount percent" /></td>
-                  {chargeVat && <td><input className="input text-right" inputMode="decimal" value={r.taxPct} onChange={(e) => update(r.key, { taxPct: e.target.value })} placeholder="20" aria-label="VAT percent" /></td>}
-                  <td className="pt-4 text-right tabular-nums">{formatMoney(amount, currency)}</td>
+                  <td><input className="input text-end" inputMode="decimal" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} aria-label="Quantity" /></td>
+                  <td><input className="input text-end" inputMode="decimal" value={r.unit} onChange={(e) => update(r.key, { unit: e.target.value })} placeholder="0.00" aria-label="Price" /></td>
+                  <td><input className="input text-end" inputMode="decimal" value={r.discountPct} onChange={(e) => update(r.key, { discountPct: e.target.value })} placeholder="0" aria-label="Discount percent" /></td>
+                  {chargeVat && <td><input className="input text-end" inputMode="decimal" value={r.taxPct} onChange={(e) => update(r.key, { taxPct: e.target.value })} placeholder="20" aria-label="VAT percent" /></td>}
+                  <td className="pt-4 text-end tabular-nums">{formatMoney(amount, currency)}</td>
                   <td className="pt-3"><button type="button" className="text-xs text-red-600" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : [blank()]))}>Remove</button></td>
                 </tr>
               );
@@ -130,9 +130,9 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
           <button type="button" className="btn-secondary" onClick={() => setRows((rs) => [...rs, blank()])}>Add line</button>
           <table className="text-sm tabular-nums">
             <tbody>
-              {totals.discountMinor > 0 && <tr><td className="pr-6 text-right text-slate-500">Discount</td><td className="text-right">-{formatMoney(totals.discountMinor, currency)}</td></tr>}
-              {totals.taxMinor > 0 && <tr><td className="pr-6 text-right text-slate-500">VAT</td><td className="text-right">{formatMoney(totals.taxMinor, currency)}</td></tr>}
-              <tr className="text-base font-bold"><td className="pr-6 text-right">Total</td><td className="text-right">{formatMoney(totals.totalMinor, currency)}</td></tr>
+              {totals.discountMinor > 0 && <tr><td className="pe-6 text-end text-slate-500">Discount</td><td className="text-end">-{formatMoney(totals.discountMinor, currency)}</td></tr>}
+              {totals.taxMinor > 0 && <tr><td className="pe-6 text-end text-slate-500">VAT</td><td className="text-end">{formatMoney(totals.taxMinor, currency)}</td></tr>}
+              <tr className="text-base font-bold"><td className="pe-6 text-end">Total</td><td className="text-end">{formatMoney(totals.totalMinor, currency)}</td></tr>
             </tbody>
           </table>
         </div>

@@ -17,10 +17,10 @@ export default async function Currencies() {
       <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
         <div className="card overflow-x-auto p-0">
           <table className="table">
-            <thead><tr><th>Currency</th><th>Date</th><th className="text-right">£1 buys</th><th /></tr></thead>
+            <thead><tr><th>Currency</th><th>Date</th><th className="text-end">£1 buys</th><th /></tr></thead>
             <tbody>
               {rates.map((r) => (
-                <tr key={r.id}><td className="font-semibold">{r.currency}</td><td>{fmtDate(r.date)}</td><td className="text-right tabular-nums">{Number(r.perGbp)}</td>
+                <tr key={r.id}><td className="font-semibold">{r.currency}</td><td>{fmtDate(r.date)}</td><td className="text-end tabular-nums">{Number(r.perGbp)}</td>
                   <td>{h.can("fx.edit") && <form action={deleteRate}><input type="hidden" name="id" value={r.id} /><button className="text-xs text-red-600">Delete</button></form>}</td></tr>
               ))}
               {!rates.length && <tr><td colSpan={4} className="text-center text-slate-500">No rates yet. Add one before invoicing in another currency, or type the rate on the invoice itself.</td></tr>}

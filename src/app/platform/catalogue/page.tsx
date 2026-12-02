@@ -46,7 +46,7 @@ export default async function Catalogue() {
           {items.map((i) => (
             <details key={i.id} id={i.id} className={`card ${i.active ? "" : "opacity-60"}`}>
               <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
-                <span><b>{i.name}</b> {i.sku && <span className="font-mono text-xs text-slate-500">{i.sku}</span>} <span className="badge bg-slate-100 text-slate-700">{ITEM_KIND_LABEL[i.kind]}</span>{!i.active && <span className="badge ml-1 bg-slate-200">Not for sale</span>}</span>
+                <span><b>{i.name}</b> {i.sku && <span className="font-mono text-xs text-slate-500">{i.sku}</span>} <span className="badge bg-slate-100 text-slate-700">{ITEM_KIND_LABEL[i.kind]}</span>{!i.active && <span className="badge ms-1 bg-slate-200">Not for sale</span>}</span>
                 <span className="tabular-nums">{i.priceMinor ? `${formatMoney(i.priceMinor, i.currency)} / ${i.unit}` : "Quoted"}</span>
               </summary>
               {i.description && <p className="mt-2 text-sm text-slate-600">{i.description}</p>}

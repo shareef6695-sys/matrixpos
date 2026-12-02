@@ -13,14 +13,14 @@ export function PricingCards({ current, action, vat = false }: { current?: strin
       <div className="mb-8 flex items-center justify-center gap-3 text-sm">
         <button type="button" onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 font-semibold ${!yearly ? "bg-slate-900 text-white" : "text-slate-600"}`}>Monthly</button>
         <button type="button" onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 font-semibold ${yearly ? "bg-slate-900 text-white" : "text-slate-600"}`}>
-          Yearly <span className={`ml-1 ${yearly ? "text-brand-100" : "text-brand-700"}`}>2 months free</span>
+          Yearly <span className={`ms-1 ${yearly ? "text-brand-100" : "text-brand-700"}`}>2 months free</span>
         </button>
       </div>
       <div className="grid gap-5 md:grid-cols-3">
         {PLANS.map((p) => (
           <div key={p.id} className={`card relative flex flex-col ${p.popular ? "ring-2 ring-brand-600" : ""}`}>
             {p.popular && <span className="badge absolute -top-3 left-1/2 -translate-x-1/2 bg-brand-600 px-3 py-1 text-white">Most popular</span>}
-            {current === p.id && <span className="badge absolute right-4 top-4 bg-slate-900 text-white">Your plan</span>}
+            {current === p.id && <span className="badge absolute end-4 top-4 bg-slate-900 text-white">Your plan</span>}
             <h3 className="text-lg font-bold text-slate-900">{p.name}</h3>
             <p className="text-sm text-slate-500">{p.tagline}</p>
             <div className="mt-4 flex items-baseline gap-1">

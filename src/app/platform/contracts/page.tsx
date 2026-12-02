@@ -45,7 +45,7 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
       <Tabs base="/platform/contracts" current={TABS.some(([k]) => k === f) ? f : "all"} tabs={TABS} />
       <div className="card overflow-x-auto p-0">
         <table className="table">
-          <thead><tr><th>Contract</th><th>Client</th><th>Type</th><th>Status</th><th>Ends</th><th className="text-right">Per term</th></tr></thead>
+          <thead><tr><th>Contract</th><th>Client</th><th>Type</th><th>Status</th><th>Ends</th><th className="text-end">Per term</th></tr></thead>
           <tbody>
             {shown.map((c) => {
               const s = state(c);
@@ -56,7 +56,7 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
                   <td className="text-sm">{CONTRACT_KIND_LABEL[c.kind]}</td>
                   <td><Pill s={c.status} map={CONTRACT_STATUS} />{s !== "none" && <> <Pill s={s} map={RENEWAL} /></>}</td>
                   <td className="whitespace-nowrap text-sm">{c.endDate ? <>{fmtDate(c.endDate)}{c.status === "ACTIVE" && <div className="text-xs text-slate-500">{(() => { const d = daysLeft(londonDate(c.endDate), today); return d < 0 ? `${-d} days ago` : d === 0 ? "today" : `in ${d} days`; })()}{c.autoRenew ? " · renews itself" : ""}</div>}</> : "Rolling"}</td>
-                  <td className="text-right tabular-nums">{c.valueMinor ? formatMoney(c.valueMinor, c.currency) : ""}<div className="text-xs text-slate-500">{c.renewMonths} months</div></td>
+                  <td className="text-end tabular-nums">{c.valueMinor ? formatMoney(c.valueMinor, c.currency) : ""}<div className="text-xs text-slate-500">{c.renewMonths} months</div></td>
                 </tr>
               );
             })}

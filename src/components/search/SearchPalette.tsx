@@ -278,7 +278,7 @@ export function SearchPalette({ commands, kinds, userKey, endpoint, placeholder,
           <span><kbd className="font-sans font-semibold">↵</kbd> open</span>
           <span><kbd className="font-sans font-semibold">Ctrl ↵</kbd> new tab</span>
           <span><kbd className="font-sans font-semibold">Esc</kbd> close</span>
-          <span className="ml-auto">{footnote}</span>
+          <span className="ms-auto">{footnote}</span>
         </div>
       </div>
     </div>

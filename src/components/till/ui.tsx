@@ -1,4 +1,5 @@
 "use client";
+import { t } from "./lang";
 import { useEffect } from "react";
 
 export function Modal({ title, onClose, children, wide = false }: { title: string; onClose?: () => void; children: React.ReactNode; wide?: boolean }) {
@@ -13,7 +14,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
       <div className={`max-h-[95vh] w-full overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl ${wide ? "sm:max-w-3xl" : "sm:max-w-md"}`}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-3">
           <h2 className="text-lg font-bold">{title}</h2>
-          {onClose && <button onClick={onClose} className="rounded-lg px-2 py-1 text-2xl leading-none text-slate-400 hover:bg-slate-100" aria-label="Close">×</button>}
+          {onClose && <button onClick={onClose} className="rounded-lg px-2 py-1 text-2xl leading-none text-slate-400 hover:bg-slate-100" aria-label={t("Close")}>×</button>}
         </div>
         <div className="p-5">{children}</div>
       </div>
@@ -22,7 +23,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
 }
 
 /** Touch-friendly numeric keypad. Works with a physical keyboard too. */
-export function Keypad({ value, onChange, onEnter, maxLength = 9, mask = false, decimal = false, enterLabel = "Enter" }: {
+export function Keypad({ value, onChange, onEnter, maxLength = 9, mask = false, decimal = false, enterLabel = t("Enter") }: {
   value: string; onChange: (v: string) => void; onEnter?: () => void; maxLength?: number; mask?: boolean; decimal?: boolean; enterLabel?: string;
 }) {
   useEffect(() => {
@@ -48,7 +49,7 @@ export function Keypad({ value, onChange, onEnter, maxLength = 9, mask = false, 
       <div className="mb-3 flex h-14 items-center justify-center rounded-xl bg-slate-100 text-3xl font-bold tracking-widest tabular-nums">
         {mask ? "•".repeat(value.length) : value || <span className="text-slate-300">0</span>}
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div dir="ltr" className="grid grid-cols-3 gap-2">
         {keys.map((k) => (
           <button key={k} type="button" onClick={() => press(k)} className="h-14 rounded-xl bg-white text-xl font-semibold ring-1 ring-slate-200 active:bg-slate-100">{k}</button>
         ))}

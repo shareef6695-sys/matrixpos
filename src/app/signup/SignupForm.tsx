@@ -1,5 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
+import { useT } from "@/components/I18n";
 import { signup } from "@/lib/server/actions/auth";
 import { PLANS, TRIAL_DAYS } from "@/lib/plans";
 import { formatGBP } from "@/lib/pos/money";
@@ -7,16 +8,17 @@ import { COUNTRIES, LAUNCHED_COUNTRIES, CURRENCIES, type CountryCode } from "@/l
 
 export function SignupForm({ plan = "BUSINESS", vat = false, initialCountry = "GB" }: { plan?: string; vat?: boolean; initialCountry?: string }) {
   const [state, action, pending] = useActionState(signup, undefined);
+  const t = useT();
   const [cc, setCc] = useState<CountryCode>((initialCountry in COUNTRIES ? initialCountry : "GB") as CountryCode);
   const c = COUNTRIES[cc];
   const uk = cc === "GB";
   const f = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <div><label className="label" htmlFor={name}>{label}</label><input className="input" id={name} name={name} {...props} /></div>
+    <div><label className="label" htmlFor={name}>{t(label)}</label><input className="input" id={name} name={name} {...props} /></div>
   );
   return (
     <form action={action} className="space-y-4">
       <div>
-        <label className="label" htmlFor="country">Country</label>
+        <label className="label" htmlFor="country">{t("Country")}</label>
         <select id="country" name="country" className="input" value={cc} onChange={(e) => setCc(e.target.value as CountryCode)}>
           {LAUNCHED_COUNTRIES.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
         </select>
@@ -37,7 +39,7 @@ export function SignupForm({ plan = "BUSINESS", vat = false, initialCountry = "G
         {f("pin", "Till PIN", { required: true, inputMode: "numeric", pattern: "\\d{4,6}", placeholder: "4-6 digits" })}
       </div>
       <div>
-        <label className="label" htmlFor="plan">Plan</label>
+        <label className="label" htmlFor="plan">{t("Plan")}</label>
         <select id="plan" name="plan" className="input" defaultValue={plan}>
           {PLANS.map((p) => <option key={p.id} value={p.id}>{p.name}: {formatGBP(p.monthlyPence)}/month{vat ? " + VAT" : ""}</option>)}
         </select>

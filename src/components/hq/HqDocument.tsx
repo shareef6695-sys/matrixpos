@@ -35,7 +35,7 @@ export async function HqDocument({ d }: { d: DocData }) {
           {s.companyNumber && <div>Registered in England and Wales, company no. {s.companyNumber}</div>}
           {s.vatNumber && <div>VAT no. {s.vatNumber}</div>}
         </div>
-        <div className="text-right">
+        <div className="text-end">
           <div className="text-2xl font-bold tracking-tight">{heading}</div>
           <div className="mt-1 font-mono">{d.number}</div>
           <div className="mt-3">Date: {fmtDate(d.issueDate)}</div>
@@ -55,37 +55,37 @@ export async function HqDocument({ d }: { d: DocData }) {
 
       <table className="mt-6 w-full">
         <thead>
-          <tr className="border-b border-slate-300 text-left text-xs uppercase tracking-wide text-slate-500">
-            <th className="py-2">Description</th><th className="py-2 pl-4 text-right">Qty</th><th className="py-2 pl-4 text-right">Price</th>
-            {anyDiscount && <th className="py-2 pl-4 text-right">Discount</th>}
-            {anyTax && <th className="py-2 pl-4 text-right">VAT</th>}
-            <th className="py-2 pl-4 text-right">Amount</th>
+          <tr className="border-b border-slate-300 text-start text-xs uppercase tracking-wide text-slate-500">
+            <th className="py-2">Description</th><th className="py-2 ps-4 text-end">Qty</th><th className="py-2 ps-4 text-end">Price</th>
+            {anyDiscount && <th className="py-2 ps-4 text-end">Discount</th>}
+            {anyTax && <th className="py-2 ps-4 text-end">VAT</th>}
+            <th className="py-2 ps-4 text-end">Amount</th>
           </tr>
         </thead>
         <tbody>
           {d.lines.map((l) => (
             <tr key={l.id} className="border-b border-slate-100 align-top">
-              <td className="whitespace-pre-line py-3 pr-3">{l.description}</td>
-              <td className="whitespace-nowrap py-3 pl-4 text-right tabular-nums">{qty(l.quantity)}</td>
-              <td className="whitespace-nowrap py-3 pl-4 text-right tabular-nums">{formatMoney(l.unitMinor, d.currency)}</td>
-              {anyDiscount && <td className="whitespace-nowrap py-3 pl-4 text-right tabular-nums">{Number(l.discountPct) ? `${Number(l.discountPct)}%` : ""}</td>}
-              {anyTax && <td className="whitespace-nowrap py-3 pl-4 text-right tabular-nums">{Number(l.taxPct)}%</td>}
-              <td className="whitespace-nowrap py-3 pl-4 text-right tabular-nums">{formatMoney(l.amountMinor, d.currency)}</td>
+              <td className="whitespace-pre-line py-3 pe-3">{l.description}</td>
+              <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{qty(l.quantity)}</td>
+              <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{formatMoney(l.unitMinor, d.currency)}</td>
+              {anyDiscount && <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{Number(l.discountPct) ? `${Number(l.discountPct)}%` : ""}</td>}
+              {anyTax && <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{Number(l.taxPct)}%</td>}
+              <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{formatMoney(l.amountMinor, d.currency)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <table className="ml-auto mt-3 tabular-nums">
+      <table className="ms-auto mt-3 tabular-nums">
         <tbody>
           {d.discountMinor > 0 && <>
-            <tr><td className="pr-6 text-right">Subtotal</td><td className="text-right">{formatMoney(d.subtotalMinor, d.currency)}</td></tr>
-            <tr><td className="pr-6 text-right">Discount</td><td className="text-right">-{formatMoney(d.discountMinor, d.currency)}</td></tr>
+            <tr><td className="pe-6 text-end">Subtotal</td><td className="text-end">{formatMoney(d.subtotalMinor, d.currency)}</td></tr>
+            <tr><td className="pe-6 text-end">Discount</td><td className="text-end">-{formatMoney(d.discountMinor, d.currency)}</td></tr>
           </>}
-          {d.taxMinor > 0 && <tr><td className="pr-6 text-right">VAT</td><td className="text-right">{formatMoney(d.taxMinor, d.currency)}</td></tr>}
-          <tr className="text-base font-bold"><td className="pr-6 pt-2 text-right">{d.kind === "credit" ? "Total credited" : "Total"} ({d.currency})</td><td className="pt-2 text-right">{formatMoney(d.totalMinor, d.currency)}</td></tr>
+          {d.taxMinor > 0 && <tr><td className="pe-6 text-end">VAT</td><td className="text-end">{formatMoney(d.taxMinor, d.currency)}</td></tr>}
+          <tr className="text-base font-bold"><td className="pe-6 pt-2 text-end">{d.kind === "credit" ? "Total credited" : "Total"} ({d.currency})</td><td className="pt-2 text-end">{formatMoney(d.totalMinor, d.currency)}</td></tr>
           {d.kind === "invoice" && (d.paidMinor ?? 0) > 0 && <>
-            <tr><td className="pr-6 text-right">Paid</td><td className="text-right">-{formatMoney(d.paidMinor!, d.currency)}</td></tr>
-            <tr className="font-bold"><td className="pr-6 text-right">Left to pay</td><td className="text-right">{formatMoney(due, d.currency)}</td></tr>
+            <tr><td className="pe-6 text-end">Paid</td><td className="text-end">-{formatMoney(d.paidMinor!, d.currency)}</td></tr>
+            <tr className="font-bold"><td className="pe-6 text-end">Left to pay</td><td className="text-end">{formatMoney(due, d.currency)}</td></tr>
           </>}
         </tbody>
       </table>

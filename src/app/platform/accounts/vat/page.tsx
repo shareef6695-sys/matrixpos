@@ -102,7 +102,7 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ hm
       <div className="card overflow-x-auto p-0">
         <h2 className="p-4 pb-0 font-semibold">Returns</h2>
         <table className="table">
-          <thead><tr><th>Period</th><th>Due</th><th className="text-right">To pay (or back)</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Period</th><th>Due</th><th className="text-end">To pay (or back)</th><th>Status</th><th /></tr></thead>
           <tbody>
             {quarters.map((q) => {
               const r = byPeriod.get(`${q.start}|${q.end}`);
@@ -111,9 +111,9 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ hm
                 <tr key={q.start}>
                   <td>{fmtDate(q.start)} to {fmtDate(q.end)}</td>
                   <td className={late ? "font-semibold text-red-700" : ""}>{fmtDate(q.due)}</td>
-                  <td className="text-right tabular-nums">{r ? formatGBP(r.box5) : ""}</td>
+                  <td className="text-end tabular-nums">{r ? formatGBP(r.box5) : ""}</td>
                   <td>{r?.status === "FILED" ? <span className="badge bg-emerald-100 text-emerald-800">Filed{r.submittedToHmrc ? " with HMRC" : ""}</span> : q.end >= today ? <span className="badge bg-slate-100 text-slate-700">In progress</span> : r ? <span className="badge bg-amber-100 text-amber-800">Draft</span> : <span className="badge bg-amber-100 text-amber-800">To do</span>}</td>
-                  <td className="text-right">
+                  <td className="text-end">
                     {r ? <Link href={`/platform/accounts/vat/${r.id}`} className="text-violet-700">Open</Link> : edit && (
                       <form action={prepareVatReturn}>
                         <input type="hidden" name="start" value={q.start} /><input type="hidden" name="end" value={q.end} /><input type="hidden" name="due" value={q.due} />
@@ -126,9 +126,9 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ hm
             })}
             {returns.filter((r) => !quarters.some((q) => byPeriod.get(`${q.start}|${q.end}`)?.id === r.id)).map((r) => (
               <tr key={r.id}>
-                <td>{fmtDate(r.periodStart)} to {fmtDate(r.periodEnd)}</td><td>{fmtDate(r.dueDate)}</td><td className="text-right tabular-nums">{formatGBP(r.box5)}</td>
+                <td>{fmtDate(r.periodStart)} to {fmtDate(r.periodEnd)}</td><td>{fmtDate(r.dueDate)}</td><td className="text-end tabular-nums">{formatGBP(r.box5)}</td>
                 <td><span className={`badge ${r.status === "FILED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{r.status === "FILED" ? "Filed" : "Draft"}</span></td>
-                <td className="text-right"><Link href={`/platform/accounts/vat/${r.id}`} className="text-violet-700">Open</Link></td>
+                <td className="text-end"><Link href={`/platform/accounts/vat/${r.id}`} className="text-violet-700">Open</Link></td>
               </tr>
             ))}
             {!quarters.length && !returns.length && <tr><td colSpan={5} className="text-slate-500">Save your registration date and quarters above to see your returns.</td></tr>}
