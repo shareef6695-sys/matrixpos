@@ -58,7 +58,7 @@ export function LandingTemplate({ slug }: { slug: string }) {
       <section className="border-t border-slate-200 bg-white py-16">
         <div className="mx-auto max-w-6xl px-4">
           <h2 className="mb-8 text-center text-3xl font-extrabold tracking-tight text-slate-900">One flat price, no contract</h2>
-          <PricingCards vat={seller().chargeVat} />
+          <PricingCards vat={seller().chargeVat} currencies={["GBP", "USD", "SAR", "AED"]} />
         </div>
       </section>
       <section className="mx-auto max-w-3xl px-4 py-16">

@@ -4,7 +4,7 @@ import { db } from "@/lib/server/db";
 import { requireAdmin } from "@/lib/server/auth";
 import { audit } from "@/lib/server/till";
 import { applyPlanToSettings, requirePlatformAdmin } from "@/lib/server/billing";
-import { PLANS, planById } from "@/lib/plans";
+import { PLANS, planById, billingCurrenciesFor, type BillingCurrency } from "@/lib/plans";
 import type { FormState } from "./auth";
 import { redirect } from "next/navigation";
 import { appUrl } from "@/lib/server/email";
@@ -105,7 +105,9 @@ export async function payByCard(_: FormState, f: FormData): Promise<FormState> {
   let url: string;
   try {
     const st = stripe();
-    const price = await priceFor(plan, cycle);
+    const price = await priceFor(plan, cycle, org.billingCurrency);
+    // UK VAT only for UK businesses; abroad it's the customer's reverse charge.
+    const ukVat = seller().chargeVat && org.country === "GB";
 
     // Already paying by card: switch the subscription to the new plan, with a pro-rata adjustment on the next invoice.
     // Ids saved while using test keys don't exist with live keys (and the other way round): forget them and start fresh.
@@ -116,9 +118,11 @@ export async function payByCard(_: FormState, f: FormData): Promise<FormState> {
         org.stripeSubscriptionId = null;
         await db.organization.update({ where: { id: org.id }, data: { stripeSubscriptionId: null } });
       } else if (sub.status !== "canceled") {
+        if (sub.currency.toUpperCase() !== org.billingCurrency)
+          return { error: `Your card plan is billed in ${sub.currency.toUpperCase()}. To pay in ${org.billingCurrency}, cancel it under "Manage card & invoices" first, or switch back to ${sub.currency.toUpperCase()}.` };
         await st.subscriptions.update(sub.id, {
-          items: [{ id: sub.items.data[0].id, price, ...(seller().chargeVat ? {} : { tax_rates: "" as const }) }],
-          ...(seller().chargeVat ? {} : { default_tax_rates: "" as const }),
+          items: [{ id: sub.items.data[0].id, price, ...(ukVat ? {} : { tax_rates: "" as const }) }],
+          ...(ukVat ? {} : { default_tax_rates: "" as const }),
           proration_behavior: "create_prorations", cancel_at_period_end: false,
         });
         await syncSubscription(await st.subscriptions.retrieve(sub.id));
@@ -144,7 +148,7 @@ export async function payByCard(_: FormState, f: FormData): Promise<FormState> {
       mode: "subscription",
       customer,
       client_reference_id: org.id,
-      line_items: [{ price, quantity: 1, ...(seller().chargeVat ? { tax_rates: [await vatRate()] } : {}) }],
+      line_items: [{ price, quantity: 1, ...(ukVat ? { tax_rates: [await vatRate()] } : {}) }],
       subscription_data: { metadata: { orgId: org.id } },
       metadata: { orgId: org.id, plan, cycle },
       billing_address_collection: "required",
@@ -204,4 +208,15 @@ async function syncStripeInvoices(orgId: string) {
   if (!org?.stripeCustomerId || !stripeBillingEnabled()) return;
   const list = await stripe().invoices.list({ customer: org.stripeCustomerId, limit: 50 }).catch(() => null);
   for (const inv of list?.data ?? []) if (inv.status !== "draft") await saveStripeInvoice(inv, orgId);
+}
+
+/** Which currency the business pays its subscription in: its local currency, pounds or dollars. Owners only. */
+export async function setBillingCurrency(f: FormData) {
+  const s = await requireAdmin("OWNER", { allowLocked: true });
+  const org = await db.organization.findUniqueOrThrow({ where: { id: s.orgId }, select: { currency: true, billingCurrency: true } });
+  const currency = String(f.get("currency") ?? "");
+  if (!billingCurrenciesFor(org.currency).includes(currency as BillingCurrency) || currency === org.billingCurrency) return;
+  await db.organization.update({ where: { id: s.orgId }, data: { billingCurrency: currency } });
+  await audit(s.orgId, s.userId, "billing.currency", { from: org.billingCurrency, to: currency });
+  revalidatePath("/admin/billing");
 }

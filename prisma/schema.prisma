@@ -97,6 +97,8 @@ model Organization {
   plan                 Plan          @default(BUSINESS)
   billingStatus        BillingStatus @default(TRIAL)
   billingCycle         BillingCycle  @default(MONTHLY)
+  // What the business pays MatrixPOS in: GBP, USD, or its local currency (SAR, AED). See src/lib/plans.ts.
+  billingCurrency      String        @default("GBP")
   trialEndsAt          DateTime?
   paidUntil            DateTime?
   billingNote          String?
@@ -179,6 +181,8 @@ model Store {
   // Saudi national address, needed on ZATCA e-invoices: 4-digit building number and district.
   buildingNo     String?
   district       String?
+  // UAE: which emirate the store is in, for the VAT201 return (sales are reported per emirate).
+  emirate        String?
   createdAt      DateTime     @default(now())
 
   registers      Register[]
@@ -707,6 +711,7 @@ model SubscriptionInvoice {
   description     String
   periodStart     DateTime?
   periodEnd       DateTime?
+  currency        String        @default("GBP") // amounts below are minor units of this currency
   netPence        Int
   vatPence        Int
   totalPence      Int

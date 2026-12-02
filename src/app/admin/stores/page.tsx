@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/admin";
 import { saveStore, saveRegister } from "@/lib/server/actions/admin";
 import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
+import { EMIRATES } from "@/lib/server/gcc-vat";
 
 export const metadata = { title: "Stores & tills" };
 
@@ -18,6 +19,7 @@ export default async function Stores({ searchParams }: { searchParams: Promise<{
   const org = await db.organization.findUniqueOrThrow({ where: { id: s.orgId }, select: { country: true } });
   // Saudi stores use the national address, which ZATCA e-invoices need.
   const saudi = org.country === "SA";
+  const uae = org.country === "AE";
   const storeFields = (st?: (typeof stores)[number]) => (
     <div className="grid gap-2 sm:grid-cols-3">
       {st && <input type="hidden" name="id" value={st.id} />}
@@ -32,6 +34,14 @@ export default async function Stores({ searchParams }: { searchParams: Promise<{
       <div><label className="label">{t(saudi ? "City" : "Town")}</label><input name="town" className="input" defaultValue={st?.town ?? ""} /></div>
       <div><label className="label">{t(saudi ? "Postal code" : "Postcode")}</label><input name="postcode" className="input" defaultValue={st?.postcode ?? ""} /></div>
       <div><label className="label">{t("Phone")}</label><input name="phone" className="input" defaultValue={st?.phone ?? ""} /></div>
+      {uae && (
+        <div><label className="label">{t("Emirate")}</label>
+          <select name="emirate" className="input" defaultValue={st?.emirate ?? ""}>
+            <option value="">—</option>
+            {EMIRATES.map((e) => <option key={e} value={e}>{t(e)}</option>)}
+          </select>
+        </div>
+      )}
     </div>
   );
   return (

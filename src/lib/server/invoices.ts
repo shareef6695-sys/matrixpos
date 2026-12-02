@@ -3,15 +3,22 @@ import { randomBytes } from "node:crypto";
 import type Stripe from "stripe";
 import { db } from "./db";
 import { appUrl, sendEmail } from "./email";
-import { planById } from "@/lib/plans";
+import { planById, planPrice } from "@/lib/plans";
 import { seller } from "@/lib/legal";
 import { companyDetails } from "./company";
-import { formatGBP } from "@/lib/pos/money";
+import { formatMoney, type CurrencyCode } from "@/lib/region";
 
 const DAY = 86_400_000;
 const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" });
 
-export const vatOn = (netPence: number) => (seller().chargeVat ? Math.round(netPence * 0.2) : 0);
+/**
+ * UK VAT at 20% when MatrixPOS charges VAT and the business is in the UK. Businesses abroad (Saudi Arabia, the UAE)
+ * buy a service from a UK supplier: outside the scope of UK VAT, and they account for any local VAT themselves
+ * under the reverse charge.
+ */
+export const vatOn = (netPence: number, country = "GB") => (seller().chargeVat && country === "GB" ? Math.round(netPence * 0.2) : 0);
+
+const money = (minor: number, currency: string) => formatMoney(minor, currency as CurrencyCode);
 
 // Letters and digits that can't be mixed up when read out or typed (no 0/O, 1/I/L).
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -54,8 +61,9 @@ export async function createBankInvoice(orgId: string, opts: { paid?: boolean } 
   const b = await billTo(orgId);
   const plan = planById(b.org.plan);
   const cycle = b.org.billingCycle;
-  const net = cycle === "YEARLY" ? plan.yearlyPence : plan.monthlyPence;
-  const vat = vatOn(net);
+  const currency = b.org.billingCurrency;
+  const net = planPrice(plan.id, cycle, currency);
+  const vat = vatOn(net, b.org.country);
   const start = new Date(Math.max(Date.now(), b.org.paidUntil?.getTime() ?? 0));
   const end = addCycle(start, cycle);
   const now = new Date();
@@ -63,7 +71,7 @@ export async function createBankInvoice(orgId: string, opts: { paid?: boolean } 
     data: {
       organizationId: orgId, number: await nextNumber(), method: "BANK",
       description: `MatrixPOS ${plan.name} plan, ${cycle === "YEARLY" ? "yearly" : "monthly"}`,
-      periodStart: start, periodEnd: end, netPence: net, vatPence: vat, totalPence: net + vat,
+      periodStart: start, periodEnd: end, currency, netPence: net, vatPence: vat, totalPence: net + vat,
       dueAt: new Date(now.getTime() + seller().paymentDays * DAY),
       ...(opts.paid ? { status: "PAID" as const, paidAt: now } : {}),
       billToName: b.billToName, billToEmail: b.billToEmail, billToAddress: b.billToAddress, billToVatNumber: b.billToVatNumber,
@@ -105,7 +113,7 @@ export async function saveStripeInvoice(inv: Stripe.Invoice, orgId: string) {
     description: line?.description ?? "MatrixPOS subscription",
     periodStart: line?.period?.start ? new Date(line.period.start * 1000) : null,
     periodEnd: line?.period?.end ? new Date(line.period.end * 1000) : null,
-    netPence: net, vatPence: inv.total - net, totalPence: inv.total,
+    currency: inv.currency.toUpperCase(), netPence: net, vatPence: inv.total - net, totalPence: inv.total,
     issuedAt: new Date((inv.status_transitions?.finalized_at ?? inv.created) * 1000),
     dueAt: inv.due_date ? new Date(inv.due_date * 1000) : null,
     paidAt: paid && inv.status_transitions?.paid_at ? new Date(inv.status_transitions.paid_at * 1000) : null,
@@ -130,8 +138,8 @@ export async function emailInvoice(id: string) {
     `Hello ${inv.billToName},`,
     "",
     paid
-      ? `Thank you for your payment of ${formatGBP(inv.totalPence)}${inv.method === "CARD" ? " by card" : ""}. Here is your receipt for invoice ${inv.number}.`
-      : `Here is invoice ${inv.number} for ${formatGBP(inv.totalPence)}, due by ${inv.dueAt ? fmt(inv.dueAt) : "the due date"}.`,
+      ? `Thank you for your payment of ${money(inv.totalPence, inv.currency)}${inv.method === "CARD" ? " by card" : ""}. Here is your receipt for invoice ${inv.number}.`
+      : `Here is invoice ${inv.number} for ${money(inv.totalPence, inv.currency)}, due by ${inv.dueAt ? fmt(inv.dueAt) : "the due date"}.`,
     "",
     `${inv.description}${inv.periodStart && inv.periodEnd ? ` (${fmt(inv.periodStart)} to ${fmt(inv.periodEnd)})` : ""}`,
     "",

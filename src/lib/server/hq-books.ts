@@ -6,6 +6,7 @@ import {
   type Balance, type HqKey, type HqLineDraft,
 } from "@/lib/hq/books";
 import { fmtDate } from "@/lib/dates";
+import { rateFor } from "./hq";
 
 type Tx = Prisma.TransactionClient | PrismaClient;
 
@@ -161,21 +162,27 @@ export async function postBillPayment(tx: Tx, id: string, userId?: string | null
   });
 }
 
+/** Used only until a rate for the currency is added under Currencies in Matrix HQ. */
+const FALLBACK_PER_GBP: Record<string, number> = { USD: 1.27, SAR: 4.76, AED: 4.66 };
+
 /**
  * MatrixPOS subscription invoices are Matrix Infotech sales too. Issued: Dr debtors / Cr MatrixPOS subscriptions
  * and VAT. Paid: into the Stripe balance for card payments, otherwise the main bank account. Voided: reversed.
  */
 export async function postPosInvoice(tx: Tx, id: string) {
   const i = await tx.subscriptionInvoice.findUniqueOrThrow({ where: { id } });
+  // Shops abroad pay in USD, SAR or AED: booked in pounds at the stored rate for the invoice date.
+  const perGbp = (await rateFor(i.currency, i.issuedAt)) ?? FALLBACK_PER_GBP[i.currency] ?? 1;
+  const gbp = Math.round(i.totalPence / perGbp);
   await postHq(tx, {
     date: i.issuedAt, source: "POS_INVOICE", sourceId: i.id, reference: i.number, memo: `MatrixPOS: ${i.billToName}`,
-    lines: invoiceJournal({ currency: "GBP", perGbp: 1, totalMinor: i.totalPence, taxMinor: i.vatPence, lines: [{ account: { key: "SALES_POS" }, amountMinor: i.netPence }] }),
+    lines: invoiceJournal({ currency: i.currency, perGbp, totalMinor: i.totalPence, taxMinor: i.vatPence, lines: [{ account: { key: "SALES_POS" }, amountMinor: i.netPence }] }),
   });
   if (i.status === "PAID") {
     const bank = await tx.hqAccount.findFirst({ where: { systemKey: i.method === "CARD" ? "PAYMENTS" : "BANK" } }) ?? (await bankAccount(tx, null));
     if (bank) await postHq(tx, {
       date: i.paidAt ?? i.issuedAt, source: "POS_PAYMENT", sourceId: i.id, reference: i.number, memo: `MatrixPOS payment: ${i.billToName}`,
-      lines: receiptJournal({ amountMinor: i.totalPence, currency: "GBP", invoicePerGbp: 1, gbpPence: i.totalPence, bank: { id: bank.id }, bankForeignMinor: i.totalPence }),
+      lines: receiptJournal({ amountMinor: i.totalPence, currency: i.currency, invoicePerGbp: perGbp, gbpPence: gbp, bank: { id: bank.id }, bankForeignMinor: gbp }),
     });
   }
   if (i.status === "VOID") {

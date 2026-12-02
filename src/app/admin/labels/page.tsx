@@ -98,7 +98,7 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
           </form>
         )}
       </div>
-      <LabelSheet initial={items} catalogue={picker} initialKind={kind} initialFormat={format} qrBase={`${base}/admin/products/`} date={f.date(date)} reference={ref} store={store} />
+      <LabelSheet initial={items} catalogue={picker} initialKind={kind} initialFormat={format} qrBase={`${base}/admin/products/`} date={f.date(date)} reference={ref} store={store} currency={f.region.currency} />
     </div>
   );
 }

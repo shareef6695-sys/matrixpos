@@ -1,10 +1,11 @@
 import { requireAdmin } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
 import { PageHeader, Stat } from "@/components/admin";
-import { accessFor, planById, STATUS_LABEL } from "@/lib/plans";
+import { accessFor, billingCurrenciesFor, planById, STATUS_LABEL, type BillingCurrency } from "@/lib/plans";
 import { platformEmails } from "@/lib/server/billing";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
-import { formatGBP } from "@/lib/pos/money";
+import { formatMoney, type CurrencyCode } from "@/lib/region";
+import { setBillingCurrency } from "@/lib/server/actions/billing";
 import { PlanPicker } from "./PlanPicker";
 import { stripeBillingEnabled, stripeMode } from "@/lib/server/stripe-billing";
 import { seller } from "@/lib/legal";
@@ -92,7 +93,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
                         {i.status === "PAID" ? `Paid${i.method === "CARD" ? " by card" : ""}` : i.status === "VOID" ? "Cancelled" : `Due ${i.dueAt ? fmtDate(i.dueAt) : ""}`}
                       </span>
                     </td>
-                    <td className="text-end tabular-nums">{formatGBP(i.totalPence)}</td>
+                    <td className="text-end tabular-nums">{formatMoney(i.totalPence, i.currency as CurrencyCode)}</td>
                     <td className="text-end"><a href={`/invoice/${i.id}`} className="font-semibold text-brand-700 hover:underline">{t("View / PDF")}</a></td>
                   </tr>
                 ))}
@@ -101,13 +102,21 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
           </div>
         </div>
       )}
-      {s.role === "OWNER" ? <PlanPicker current={org.plan} paying={org.billingStatus === "ACTIVE"} card={stripeBillingEnabled()} subscribed={!!org.stripeSubscriptionId} vat={seller().chargeVat} /> : <p className="text-sm text-slate-600">{t("Ask the business owner to choose a plan.")}</p>}
+      {s.role === "OWNER" && (
+        <form action={setBillingCurrency} className="mb-6 flex flex-wrap items-center justify-center gap-2 text-sm">
+          <span className="text-slate-600">{t("Pay in")}</span>
+          {billingCurrenciesFor(org.currency).map((c) => (
+            <button key={c} name="currency" value={c} className={`rounded-full px-3 py-1 font-semibold ${org.billingCurrency === c ? "bg-brand-600 text-white" : "text-slate-600 ring-1 ring-slate-200"}`}>{c}</button>
+          ))}
+        </form>
+      )}
+      {s.role === "OWNER" ? <PlanPicker current={org.plan} paying={org.billingStatus === "ACTIVE"} card={stripeBillingEnabled()} subscribed={!!org.stripeSubscriptionId} vat={seller().chargeVat && org.country === "GB"} currency={org.billingCurrency as BillingCurrency} country={org.country} /> : <p className="text-sm text-slate-600">{t("Ask the business owner to choose a plan.")}</p>}
       <div className="card mt-8 text-sm text-slate-600">
         <h2 className="mb-2 font-semibold text-slate-900">{t("How payment works")}</h2>
         {stripeBillingEnabled() ? (
-          <p>Pay by debit or credit card and your plan renews automatically, with an invoice emailed each time. Card payments are handled securely by Stripe. We never see your card number. You can also ask for an invoice and pay by bank transfer.{seller().chargeVat ? " Prices exclude VAT." : ""}</p>
+          <p>Pay by debit or credit card and your plan renews automatically, with an invoice emailed each time. Card payments are handled securely by Stripe. We never see your card number. You can also ask for an invoice and pay by bank transfer.{seller().chargeVat && org.country === "GB" ? " Prices exclude VAT." : ""}</p>
         ) : (
-          <p>When you choose a plan, we send an invoice to your email. Pay by bank transfer and your account is marked as paid.{seller().chargeVat ? " Prices exclude VAT." : ""}</p>
+          <p>When you choose a plan, we send an invoice to your email. Pay by bank transfer and your account is marked as paid.{seller().chargeVat && org.country === "GB" ? " Prices exclude VAT." : ""}</p>
         )}
         {contact && <p className="mt-2">{t("Questions about billing? Email")} <a className="font-semibold text-brand-700" href={`mailto:${contact}`}>{contact}</a>.</p>}
       </div>
@@ -121,7 +130,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
           {!org.closureRequestedAt && (
             <div className="card text-sm text-slate-600">
               <h2 className="mb-2 font-semibold text-slate-900">{t("Close your account")}</h2>
-              <p className="mb-4">Stops your subscription and permanently deletes your business data after {CLOSURE_DAYS} days. Download your data first if you need it. You may need to keep sales and VAT records for 6 years for HMRC.</p>
+              <p className="mb-4">Stops your subscription and permanently deletes your business data after {CLOSURE_DAYS} days. Download your data first if you need it. You may need to keep sales and VAT records for {org.country === "GB" ? "6 years for HMRC" : org.country === "AE" ? "5 years for the FTA" : org.country === "SA" ? "6 years for ZATCA" : "several years for your tax authority"}.</p>
               <CloseAccount name={org.name} />
             </div>
           )}

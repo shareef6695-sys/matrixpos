@@ -1,6 +1,7 @@
 import type { SubscriptionInvoice } from "@prisma/client";
 import { Logo } from "./Logo";
-import { formatGBP } from "@/lib/pos/money";
+import { formatMoney, type CurrencyCode } from "@/lib/region";
+import { seller } from "@/lib/legal";
 import { fmtDate } from "@/lib/dates";
 import { companyDetails } from "@/lib/server/company";
 
@@ -8,6 +9,7 @@ import { companyDetails } from "@/lib/server/company";
 export async function InvoiceDocument({ inv }: { inv: SubscriptionInvoice }) {
   const s = await companyDetails();
   const paid = inv.status === "PAID";
+  const money = (n: number) => formatMoney(n, inv.currency as CurrencyCode);
   return (
     <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
       <div className="flex flex-wrap items-start justify-between gap-6">
@@ -51,17 +53,19 @@ export async function InvoiceDocument({ inv }: { inv: SubscriptionInvoice }) {
               {inv.description}
               {inv.periodStart && inv.periodEnd && <div className="text-xs text-slate-500">{fmtDate(inv.periodStart)} to {fmtDate(inv.periodEnd)}</div>}
             </td>
-            <td className="py-3 text-end tabular-nums">{formatGBP(inv.netPence)}</td>
+            <td className="py-3 text-end tabular-nums">{money(inv.netPence)}</td>
           </tr>
         </tbody>
         <tfoot className="tabular-nums">
-          <tr><td className="pt-3 text-end">Subtotal</td><td className="pt-3 text-end">{formatGBP(inv.netPence)}</td></tr>
-          {inv.vatPence > 0 && <tr><td className="text-end">VAT at 20%</td><td className="text-end">{formatGBP(inv.vatPence)}</td></tr>}
-          <tr className="text-base font-bold"><td className="pt-2 text-end">Total</td><td className="pt-2 text-end">{formatGBP(inv.totalPence)}</td></tr>
+          <tr><td className="pt-3 text-end">Subtotal</td><td className="pt-3 text-end">{money(inv.netPence)}</td></tr>
+          {inv.vatPence > 0 && <tr><td className="text-end">VAT at 20%</td><td className="text-end">{money(inv.vatPence)}</td></tr>}
+          <tr className="text-base font-bold"><td className="pt-2 text-end">Total</td><td className="pt-2 text-end">{money(inv.totalPence)}</td></tr>
         </tfoot>
       </table>
 
-      {!inv.vatPence && <p className="mt-6 text-xs text-slate-500">{s.name} is not registered for VAT, so no VAT has been charged.</p>}
+      {!inv.vatPence && (seller().chargeVat
+        ? <p className="mt-6 text-xs text-slate-500">Supply of services to a business outside the UK: outside the scope of UK VAT. The customer accounts for any VAT due in their own country under the reverse charge.</p>
+        : <p className="mt-6 text-xs text-slate-500">{s.name} is not registered for VAT, so no VAT has been charged.</p>)}
       {inv.status === "OPEN" && inv.method === "BANK" && s.bank.length > 0 && (
         <div className="mt-8 rounded-lg bg-slate-50 p-4 print:border print:border-slate-300">
           <div className="font-semibold">How to pay</div>

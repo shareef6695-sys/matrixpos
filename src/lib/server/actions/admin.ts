@@ -7,6 +7,7 @@ import { requireAdmin, hash, hashPin, compare, passwordProblem } from "@/lib/ser
 import { nextCounter, audit } from "@/lib/server/till";
 import { postSaleVoid, postStockAdjustment } from "@/lib/server/accounting";
 import { orgRegion } from "@/lib/server/region";
+import { EMIRATES } from "@/lib/server/gcc-vat";
 import { LAUNCHED_COUNTRIES, parseMoney, vatCodesFor } from "@/lib/region";
 import type { FormState } from "./auth";
 import { eraseStaffMember } from "@/lib/server/account";
@@ -355,6 +356,8 @@ export async function saveStore(f: FormData) {
     addressLine1: optional(f, "addressLine1"), addressLine2: optional(f, "addressLine2"), town: optional(f, "town"), postcode: optional(f, "postcode")?.toUpperCase() ?? null, phone: optional(f, "phone"),
     // Saudi national address (only shown for Saudi businesses).
     ...(f.has("buildingNo") ? { buildingNo: optional(f, "buildingNo"), district: optional(f, "district") } : {}),
+    // UAE emirate, for the VAT201 return.
+    ...(f.has("emirate") ? { emirate: EMIRATES.find((e) => e === optional(f, "emirate")) ?? null } : {}),
   };
   if (!data.name) return;
   if (id) await db.store.updateMany({ where: { id, organizationId: s.orgId }, data });

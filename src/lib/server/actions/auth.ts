@@ -1,4 +1,5 @@
 "use server";
+import { billingCurrenciesFor } from "@/lib/plans";
 import { LAUNCHED_COUNTRIES } from "@/lib/region";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -133,7 +134,7 @@ export async function signup(_: FormState, form: FormData): Promise<FormState> {
 
   const org = await db.organization.create({
     data: {
-      name: d.business, slug, vatNumber, country: c.code, currency: c.currency,
+      name: d.business, slug, vatNumber, country: c.code, currency: c.currency, billingCurrency: billingCurrenciesFor(c.currency)[0],
       termsAcceptedAt: new Date(), termsVersion: LEGAL.version,
       // Everyone starts on a free trial. The platform owner's own business is never locked once their email is confirmed.
       plan: d.plan, billingStatus: "TRIAL", trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 86_400_000),

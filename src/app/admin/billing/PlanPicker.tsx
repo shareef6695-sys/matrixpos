@@ -3,8 +3,9 @@ import { useActionState } from "react";
 import { PricingCards } from "@/components/Pricing";
 import { requestPlan, payByCard, openCardPortal } from "@/lib/server/actions/billing";
 import { useT } from "@/components/I18n";
+import type { BillingCurrency } from "@/lib/plans";
 
-export function PlanPicker({ current, paying, card, subscribed, vat }: { current: string; paying: boolean; card: boolean; subscribed: boolean; vat: boolean }) {
+export function PlanPicker({ current, paying, card, subscribed, vat, currency, country }: { current: string; paying: boolean; card: boolean; subscribed: boolean; vat: boolean; currency: BillingCurrency; country: string }) {
   const t = useT();
   const [state, action, pending] = useActionState(requestPlan, undefined);
   const [cardState, cardAction, cardPending] = useActionState(payByCard, undefined);
@@ -14,9 +15,11 @@ export function PlanPicker({ current, paying, card, subscribed, vat }: { current
     <div>
       {msg?.ok && <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{msg.ok}</div>}
       {msg?.error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{msg.error}</div>}
-      <PricingCards
+      <PricingCards key={currency}
         current={current}
         vat={vat}
+        currency={currency}
+        country={country}
         action={(p, yearly) => {
           const fields = (
             <>

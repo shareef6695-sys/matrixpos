@@ -73,7 +73,7 @@ export default function Home() {
             <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Simple pricing, less than the big names</h2>
             <p className="mt-3 text-slate-600">One flat price per business, not per till. No contracts, no setup fees and no share of your card takings.</p>
           </div>
-          <PricingCards vat={seller().chargeVat} />
+          <PricingCards vat={seller().chargeVat} currencies={["GBP", "USD", "SAR", "AED"]} />
           <p className="mt-6 text-center text-xs text-slate-500">{seller().chargeVat ? "Prices exclude VAT. " : "No VAT to add. "}Yearly plans are paid up front.</p>
         </div>
       </section>

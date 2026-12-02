@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
 import { requirePlatformAdmin } from "@/lib/server/billing";
 import { Stat } from "@/components/admin";
-import { formatGBP } from "@/lib/pos/money";
+import { formatMoney, type CurrencyCode } from "@/lib/region";
+import { planPrice } from "@/lib/plans";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { displayStatus, planById } from "@/lib/plans";
 import { platformQuick, platformInvoice } from "@/lib/server/actions/billing";
@@ -75,8 +76,8 @@ export default async function PlatformShop({ params, searchParams }: { params: P
       )}
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Signed up" value={fmtDate(org.createdAt)} sub={org.trialEndsAt ? `Trial ends ${fmtDate(org.trialEndsAt)}` : undefined} />
-        <Stat label="Takings, 30 days" value={formatGBP(s30._sum.totalPence ?? 0)} sub={`${s30._count} sales`} />
-        <Stat label="Takings, all time" value={formatGBP(allTime._sum.totalPence ?? 0)} sub={`${allTime._count} sales`} />
+        <Stat label="Takings, 30 days" value={formatMoney(s30._sum.totalPence ?? 0, org.currency as CurrencyCode)} sub={`${s30._count} sales`} />
+        <Stat label="Takings, all time" value={formatMoney(allTime._sum.totalPence ?? 0, org.currency as CurrencyCode)} sub={`${allTime._count} sales`} />
         <Stat label="Last sale" value={last ? fmtDate(last.createdAt) : "Never"} sub={`${org._count.products} products · ${org._count.customers} loyalty customers`} />
       </div>
 
@@ -89,8 +90,8 @@ export default async function PlatformShop({ params, searchParams }: { params: P
               {org.stripeCustomerId && <> <a href={`https://dashboard.stripe.com/customers/${org.stripeCustomerId}`} target="_blank" rel="noreferrer" className="font-semibold text-brand-700">Open in Stripe</a></>}
             </p>
             <div className="mb-4 flex flex-wrap gap-2">
-              {invAct("send", `Send invoice (${formatGBP(org.billingCycle === "YEARLY" ? plan.yearlyPence : plan.monthlyPence)}${seller().chargeVat ? " + VAT" : ""})`)}
-              {quick("paid", `Mark paid for ${org.billingCycle === "YEARLY" ? "a year" : "a month"} (${formatGBP(org.billingCycle === "YEARLY" ? plan.yearlyPence : plan.monthlyPence)}${seller().chargeVat ? " + VAT" : ""})`, "btn-primary")}
+              {invAct("send", `Send invoice (${formatMoney(planPrice(plan.id, org.billingCycle, org.billingCurrency), org.billingCurrency as CurrencyCode)}${seller().chargeVat && org.country === "GB" ? " + VAT" : ""})`)}
+              {quick("paid", `Mark paid for ${org.billingCycle === "YEARLY" ? "a year" : "a month"} (${formatMoney(planPrice(plan.id, org.billingCycle, org.billingCurrency), org.billingCurrency as CurrencyCode)}${seller().chargeVat && org.country === "GB" ? " + VAT" : ""})`, "btn-primary")}
               {quick("extend7", "Extend trial 7 days")}
               {quick("extend14", "Extend trial 14 days")}
               {status === "SUSPENDED" || status === "CANCELLED" ? quick("reactivate", "Reactivate") : quick("suspend", "Suspend", "btn-danger")}
@@ -112,7 +113,7 @@ export default async function PlatformShop({ params, searchParams }: { params: P
                         <td><a href={`/invoice/${i.id}`} className="font-mono text-brand-700 hover:underline">{i.number}</a><div className="text-xs text-slate-500">{i.method === "CARD" ? "card" : "bank transfer"}{i.emailedAt ? " · emailed" : ""}</div></td>
                         <td className="whitespace-nowrap">{fmtDate(i.issuedAt)}</td>
                         <td>{i.status === "PAID" ? `Paid ${i.paidAt ? fmtDate(i.paidAt) : ""}` : i.status === "VOID" ? "Cancelled" : `Due ${i.dueAt ? fmtDate(i.dueAt) : ""}`}</td>
-                        <td className="text-end tabular-nums">{formatGBP(i.totalPence)}</td>
+                        <td className="text-end tabular-nums">{formatMoney(i.totalPence, i.currency as CurrencyCode)}</td>
                         <td>
                           <div className="flex flex-wrap justify-end gap-2 text-xs">
                             {i.status === "OPEN" && i.method === "BANK" && invAct("paid", "Mark paid", i.id, "font-semibold text-emerald-700 hover:underline")}

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { barcodeSymbol } from "@/lib/pos/barcode-svg";
 import { qrPath } from "@/lib/qr";
-import { formatGBP } from "@/lib/pos/money";
+import { formatMoney, type CurrencyCode } from "@/lib/region";
 import { LABEL_FORMATS, formatById, paginate, type LabelFormat } from "@/lib/labels";
 
 export type LabelItem = { productId: string; name: string; pricePence: number; perKg: boolean; barcode: string | null; plu: string | null };
@@ -12,9 +12,10 @@ type Show = { qr: boolean; price: boolean; date: boolean };
 
 const searchText = (p: LabelItem) => `${p.name} ${p.barcode ?? ""} ${p.plu ?? ""}`.toLowerCase();
 
-export function LabelSheet({ initial, catalogue, initialKind, initialFormat, qrBase, date, reference, store }: {
-  initial: Row[]; catalogue: LabelItem[]; initialKind: Kind; initialFormat: string; qrBase: string; date: string; reference: string | null; store: string | null;
+export function LabelSheet({ initial, catalogue, initialKind, initialFormat, qrBase, date, reference, store, currency = "GBP" }: {
+  initial: Row[]; catalogue: LabelItem[]; initialKind: Kind; initialFormat: string; qrBase: string; date: string; reference: string | null; store: string | null; currency?: CurrencyCode;
 }) {
+  const formatGBP = (n: number) => formatMoney(n, currency);
   const [rows, setRows] = useState<Row[]>(initial);
   const [kind, setKind] = useState<Kind>(initialKind);
   const [formatId, setFormatId] = useState(initialFormat);
@@ -36,7 +37,7 @@ export function LabelSheet({ initial, catalogue, initialKind, initialFormat, qrB
 
   const render = (r: Row | null, i: number) => (
     <div key={i} className="label-cell" style={{ width: `${fmt.w}mm`, height: `${fmt.h}mm` }}>
-      {r && <Label row={r} fmt={fmt} kind={kind} show={show} qr={qrs.get(r.productId)!} date={date} reference={reference} store={store} />}
+      {r && <Label row={r} fmt={fmt} kind={kind} show={show} qr={qrs.get(r.productId)!} date={date} reference={reference} store={store} currency={currency} />}
     </div>
   );
 
@@ -143,12 +144,12 @@ function printCss(fmt: LabelFormat) {
 }`;
 }
 
-function Label({ row, fmt, kind, show, qr, date, reference, store }: {
-  row: Row; fmt: LabelFormat; kind: Kind; show: Show; qr: { size: number; path: string }; date: string; reference: string | null; store: string | null;
+function Label({ row, fmt, kind, show, qr, date, reference, store, currency }: {
+  row: Row; fmt: LabelFormat; kind: Kind; show: Show; qr: { size: number; path: string }; date: string; reference: string | null; store: string | null; currency: CurrencyCode;
 }) {
   const { w, h } = fmt;
   const pad = Math.min(2, h * 0.07);
-  const price = `${formatGBP(row.pricePence)}${row.perKg ? "/kg" : ""}`;
+  const price = `${formatMoney(row.pricePence, currency)}${row.perKg ? "/kg" : ""}`;
   const sym = row.barcode ? barcodeSymbol(row.barcode) : null;
   const meta = [date, reference, store].filter(Boolean).join(" · ");
   // On small labels with a barcode the QR would squeeze the bars too thin, so it only appears when there is room.
