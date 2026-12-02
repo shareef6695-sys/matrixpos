@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { salesReport, lowStock } from "@/lib/server/reports";
-import { londonDate, addDays, fmtDateTime } from "@/lib/dates";
-import { formatGBP } from "@/lib/pos/money";
+import { addDays } from "@/lib/dates";
+
 import { PageHeader, Stat } from "@/components/admin";
 
 export const metadata = { title: "Dashboard" };
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ welcome?: string; denied?: string }> }) {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const sp = await searchParams;
-  const today = londonDate();
+  const today = f.today();
   const hour = parseInt(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(new Date()), 10);
   const [todayR, weekR, low, recent, counts] = await Promise.all([
     salesReport(s.orgId, today, today),
@@ -42,10 +44,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Takings today" value={formatGBP(todayR.net)} sub={`${todayR.count} sales`} />
-        <Stat label="Average basket" value={formatGBP(todayR.avgBasket)} />
-        <Stat label="VAT collected today" value={formatGBP(todayR.vat)} />
-        <Stat label="Last 7 days" value={formatGBP(weekR.net)} sub={`${weekR.count} sales`} />
+        <Stat label="Takings today" value={f.money(todayR.net)} sub={`${todayR.count} sales`} />
+        <Stat label="Average basket" value={f.money(todayR.avgBasket)} />
+        <Stat label="VAT collected today" value={f.money(todayR.vat)} />
+        <Stat label="Last 7 days" value={f.money(weekR.net)} sub={`${weekR.count} sales`} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
@@ -54,7 +56,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <div className="flex h-48 items-end gap-2">
             {weekR.byDay.map((d) => (
               <div key={d.day} className="flex flex-1 flex-col items-center gap-1">
-                <div className="text-[10px] tabular-nums text-slate-500">{d.gross ? formatGBP(d.gross).replace(/\.\d\d$/, "") : ""}</div>
+                <div className="text-[10px] tabular-nums text-slate-500">{d.gross ? f.money(d.gross).replace(/\.\d\d$/, "") : ""}</div>
                 <div className="w-full rounded-t-md bg-brand-600" style={{ height: `${(d.gross / max) * 150}px`, minHeight: 2 }} />
                 <div className="text-xs text-slate-500">{new Date(d.day + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short" })}</div>
               </div>
@@ -77,15 +79,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="card">
           <h2 className="mb-3 font-semibold">Best sellers today</h2>
           {todayR.topProducts.length === 0 ? <p className="text-sm text-slate-500">No sales yet today.</p> : (
-            <table className="table"><tbody>{todayR.topProducts.slice(0, 6).map((p) => <tr key={p.name}><td>{p.name}</td><td className="text-right text-slate-500">{p.weighed ? `${(p.qty / 1000).toFixed(2)}kg` : p.qty}</td><td className="text-right font-semibold">{formatGBP(p.revenue)}</td></tr>)}</tbody></table>
+            <table className="table"><tbody>{todayR.topProducts.slice(0, 6).map((p) => <tr key={p.name}><td>{p.name}</td><td className="text-right text-slate-500">{p.weighed ? `${(p.qty / 1000).toFixed(2)}kg` : p.qty}</td><td className="text-right font-semibold">{f.money(p.revenue)}</td></tr>)}</tbody></table>
           )}
         </div>
         <div className="card">
           <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Recent sales</h2><Link className="text-sm text-brand-700" href="/admin/sales">View all</Link></div>
           {recent.length === 0 ? <p className="text-sm text-slate-500">No sales yet.</p> : (
             <table className="table"><tbody>{recent.map((r) => (
-              <tr key={r.id}><td><Link className="font-medium text-brand-700" href={`/admin/sales/${r.id}`}>{r.receiptNo}</Link><div className="text-xs text-slate-400">{fmtDateTime(r.createdAt)} · {r.store.name} · {r.user.name}</div></td>
-                <td className="text-right font-semibold">{r.kind === "REFUND" && <span className="badge mr-2 bg-red-100 text-red-700">Refund</span>}{formatGBP(r.totalPence)}</td></tr>
+              <tr key={r.id}><td><Link className="font-medium text-brand-700" href={`/admin/sales/${r.id}`}>{r.receiptNo}</Link><div className="text-xs text-slate-400">{f.dateTime(r.createdAt)} · {r.store.name} · {r.user.name}</div></td>
+                <td className="text-right font-semibold">{r.kind === "REFUND" && <span className="badge mr-2 bg-red-100 text-red-700">Refund</span>}{f.money(r.totalPence)}</td></tr>
             ))}</tbody></table>
           )}
         </div>

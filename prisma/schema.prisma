@@ -82,10 +82,13 @@ model Organization {
   id            String   @id @default(cuid())
   name          String
   slug          String   @unique
-  vatNumber     String? // e.g. GB123456789
-  companyNo     String?
+  vatNumber     String? // GB123456789, Saudi 15-digit VAT number, UAE TRN...
+  companyNo     String? // Companies House number, or commercial registration (CR) number in the GCC
   receiptFooter String?
   brandColor    String   @default("#0f766e")
+  // ISO country code (GB, SA, AE). Sets the VAT rates, currency, time zone and receipt wording (src/lib/region.ts).
+  // Fixed once the business has made a sale.
+  country       String   @default("GB")
   currency      String   @default("GBP")
   createdAt     DateTime @default(now())
 

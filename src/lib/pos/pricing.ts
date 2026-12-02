@@ -87,7 +87,13 @@ const PROMO_ORDER: PromotionRule["type"][] = ["MEAL_DEAL", "MULTIBUY_PRICE", "BU
  * (so mixed-VAT deals report VAT correctly), and builds the VAT summary.
  * Each unit is used by at most one promotion.
  */
-export function priceBasket<T extends CartLine>(cart: T[], promotions: PromotionRule[], now = new Date()): PricedBasket<T> {
+export function priceBasket<T extends CartLine>(
+  cart: T[],
+  promotions: PromotionRule[],
+  now = new Date(),
+  /** The business's VAT rates (regionFor(country).rates). Defaults to UK. */
+  rates: Record<VatCode, number> = VAT_RATES,
+): PricedBasket<T> {
   const gross = cart.map(lineGross);
   const lineDiscount = cart.map(() => 0);
   const lineNames = cart.map(() => new Set<string>());
@@ -194,12 +200,12 @@ export function priceBasket<T extends CartLine>(cart: T[], promotions: Promotion
       grossPence: gross[i],
       discountPence,
       netPence: gross[i] - discountPence,
-      vatRate: VAT_RATES[l.vatCode],
+      vatRate: rates[l.vatCode],
       promotionNames: [...lineNames[i]],
     };
   });
 
-  const vat = vatSummary(lines);
+  const vat = vatSummary(lines, rates);
   const subtotalPence = lines.reduce((a, l) => a + l.grossPence, 0);
   const discountPence = lines.reduce((a, l) => a + l.discountPence, 0);
   return {
@@ -227,9 +233,10 @@ export function tenderStatus(totalPence: number, tenders: { method: TenderMethod
 }
 
 /** Suggested quick-cash buttons: exact, then the next round notes. */
-export function cashSuggestions(totalPence: number): number[] {
+export function cashSuggestions(totalPence: number, decimals = 2): number[] {
   const out = new Set<number>([totalPence]);
-  for (const step of [500, 1000, 2000, 5000]) {
+  // Banknotes of 5, 10, 20 and 50 in the currency's main unit.
+  for (const step of [5, 10, 20, 50].map((n) => n * 10 ** decimals)) {
     const v = Math.ceil(totalPence / step) * step;
     if (v > totalPence) out.add(v);
   }

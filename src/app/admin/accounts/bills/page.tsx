@@ -1,9 +1,10 @@
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
+import { toDecimal } from "@/lib/region";
 import { db } from "@/lib/server/db";
 import { ensureChart } from "@/lib/server/accounting";
 import { PageHeader } from "@/components/admin";
-import { formatGBP } from "@/lib/pos/money";
-import { fmtDate, londonDate } from "@/lib/dates";
+
 import { AccountsTabs } from "../Tabs";
 import { BillForm } from "./BillForm";
 
@@ -11,6 +12,7 @@ export const metadata = { title: "Bills & expenses" };
 
 export default async function Bills({ searchParams }: { searchParams: Promise<{ show?: string; po?: string }> }) {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const sp = await searchParams;
   await ensureChart(s.orgId);
   const [accounts, suppliers, bills, po] = await Promise.all([
@@ -21,7 +23,7 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
   ]);
   const names = new Map(accounts.map((a) => [a.id, a.name]));
   const spendTo = accounts.filter((a) => a.type === "EXPENSE" || a.systemKey === "STOCK" || (a.type === "ASSET" && !a.isBank && !a.systemKey));
-  const prefill = po ? { supplierId: po.supplierId, reference: po.reference, amount: (po.lines.reduce((a, l) => a + (l.costPence ?? 0) * l.receivedQty, 0) / 100).toFixed(2), purchaseOrderId: po.id } : undefined;
+  const prefill = po ? { supplierId: po.supplierId, reference: po.reference, amount: toDecimal(po.lines.reduce((a, l) => a + (l.costPence ?? 0) * l.receivedQty, 0), f.region.currency), purchaseOrderId: po.id } : undefined;
 
   return (
     <div>
@@ -37,16 +39,16 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
             <thead><tr><th>Date</th><th>From</th><th>For</th><th className="text-right">Net</th><th className="text-right">VAT</th><th className="text-right">Total</th><th>Status</th></tr></thead>
             <tbody>{bills.map((b) => (
               <tr key={b.id}>
-                <td>{fmtDate(b.date)}</td><td><b>{b.payee}</b>{b.reference && <div className="text-xs text-slate-400">#{b.reference}</div>}</td>
+                <td>{f.date(b.date)}</td><td><b>{b.payee}</b>{b.reference && <div className="text-xs text-slate-400">#{b.reference}</div>}</td>
                 <td className="text-xs">{names.get(b.accountId)}</td>
-                <td className="text-right">{formatGBP(b.netPence)}</td><td className="text-right">{formatGBP(b.vatPence)}</td><td className="text-right font-semibold">{formatGBP(b.grossPence)}</td>
-                <td>{b.paidAt ? <span className="badge bg-emerald-100 text-emerald-800">Paid {fmtDate(b.paidAt)}</span> : <span className="badge bg-amber-100 text-amber-800">Unpaid</span>}</td>
+                <td className="text-right">{f.money(b.netPence)}</td><td className="text-right">{f.money(b.vatPence)}</td><td className="text-right font-semibold">{f.money(b.grossPence)}</td>
+                <td>{b.paidAt ? <span className="badge bg-emerald-100 text-emerald-800">Paid {f.date(b.paidAt)}</span> : <span className="badge bg-amber-100 text-amber-800">Unpaid</span>}</td>
               </tr>
             ))}</tbody>
           </table>
           {bills.length === 0 && <p className="p-6 text-center text-sm text-slate-500">No bills yet.</p>}
         </div>
-        <div id="new" className="scroll-mt-6"><BillForm today={londonDate()} prefill={prefill}
+        <div id="new" className="scroll-mt-6"><BillForm region={f.region} today={f.today()} prefill={prefill}
           accounts={spendTo.map((a) => ({ id: a.id, label: `${a.code} ${a.name}`, stock: a.systemKey === "STOCK" }))}
           payFrom={accounts.filter((a) => a.isBank).map((a) => ({ id: a.id, label: a.name }))}
           suppliers={suppliers.map((x) => ({ id: x.id, name: x.name }))} /></div>

@@ -1,6 +1,7 @@
-export type VatCode = "STANDARD" | "REDUCED" | "ZERO" | "EXEMPT";
+import type { VatCode } from "../region";
+export type { VatCode };
 
-/** UK VAT rates in basis points (2000 = 20%). */
+/** UK VAT rates in basis points (2000 = 20%). Shops in other countries use regionFor(country).rates. */
 export const VAT_RATES: Record<VatCode, number> = {
   STANDARD: 2000,
   REDUCED: 500,
@@ -37,8 +38,8 @@ export interface VatBand {
   vatPence: number;
 }
 
-/** VAT summary calculated per rate band, the way HMRC expects on a VAT receipt. */
-export function vatSummary(lines: { vatCode: VatCode; netPence: number }[]): VatBand[] {
+/** VAT summary calculated per rate band, the way HMRC, ZATCA and the FTA expect on a receipt. */
+export function vatSummary(lines: { vatCode: VatCode; netPence: number }[], rates: Record<VatCode, number> = VAT_RATES): VatBand[] {
   const bands = new Map<VatCode, number>();
   for (const l of lines) bands.set(l.vatCode, (bands.get(l.vatCode) ?? 0) + l.netPence);
   const order: VatCode[] = ["STANDARD", "REDUCED", "ZERO", "EXEMPT"];
@@ -46,7 +47,7 @@ export function vatSummary(lines: { vatCode: VatCode; netPence: number }[]): Vat
     .filter((c) => bands.has(c))
     .map((vatCode) => {
       const grossPence = bands.get(vatCode)!;
-      const vatRate = VAT_RATES[vatCode];
+      const vatRate = rates[vatCode];
       const vatPence = vatFromGross(grossPence, vatRate);
       return { vatCode, vatRate, grossPence, netPence: grossPence - vatPence, vatPence };
     });

@@ -1,9 +1,10 @@
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { salesReport } from "@/lib/server/reports";
 import { PageHeader, Stat, StoreTabs } from "@/components/admin";
-import { formatGBP } from "@/lib/pos/money";
-import { londonDate, addDays, londonRange, fmtDateTime } from "@/lib/dates";
+
+import { addDays } from "@/lib/dates";
 import { PrintButton } from "../sales/[id]/PrintButton";
 
 export const metadata = { title: "Reports" };
@@ -17,14 +18,15 @@ function quarterStart(ymd: string) {
 
 export default async function Reports({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; store?: string }> }) {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const sp = await searchParams;
-  const today = londonDate();
+  const today = f.today();
   const from = sp.from || addDays(today, -29);
   const to = sp.to || today;
   const stores = await db.store.findMany({ where: { organizationId: s.orgId }, orderBy: { name: "asc" } });
   const [r, zs] = await Promise.all([
     salesReport(s.orgId, from, to, sp.store),
-    db.shift.findMany({ where: { store: { organizationId: s.orgId }, ...(sp.store ? { storeId: sp.store } : {}), closedAt: londonRange(from, to) }, include: { register: { include: { store: true } }, user: true }, orderBy: { closedAt: "desc" }, take: 50 }),
+    db.shift.findMany({ where: { store: { organizationId: s.orgId }, ...(sp.store ? { storeId: sp.store } : {}), closedAt: f.range(from, to) }, include: { register: { include: { store: true } }, user: true }, orderBy: { closedAt: "desc" }, take: 50 }),
   ]);
   const maxDay = Math.max(1, ...r.byDay.map((d) => d.gross));
   const maxHour = Math.max(1, ...r.byHour);
@@ -48,11 +50,11 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
 
       <div className="print-area space-y-6">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-          <Stat label="Gross sales" value={formatGBP(r.gross)} sub={`${r.count} transactions`} />
-          <Stat label="Refunds" value={formatGBP(r.refunds)} />
-          <Stat label="Net takings" value={formatGBP(r.net)} />
-          <Stat label="Average basket" value={formatGBP(r.avgBasket)} />
-          <Stat label="Promotions given" value={formatGBP(r.discounts)} />
+          <Stat label="Gross sales" value={f.money(r.gross)} sub={`${r.count} transactions`} />
+          <Stat label="Refunds" value={f.money(r.refunds)} />
+          <Stat label="Net takings" value={f.money(r.net)} />
+          <Stat label="Average basket" value={f.money(r.avgBasket)} />
+          <Stat label="Promotions given" value={f.money(r.discounts)} />
         </div>
 
         <div className="card">
@@ -60,8 +62,8 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
           <table className="table">
             <thead><tr><th>Rate</th><th className="text-right">Sales inc. VAT</th><th className="text-right">Net</th><th className="text-right">VAT</th></tr></thead>
             <tbody>
-              {r.vatBands.map((v) => <tr key={v.code}><td>{v.code === "EXEMPT" ? "Exempt" : `${v.code.toLowerCase()} ${v.rate / 100}%`}</td><td className="text-right">{formatGBP(v.gross)}</td><td className="text-right">{formatGBP(v.net)}</td><td className="text-right">{formatGBP(v.vat)}</td></tr>)}
-              <tr className="font-bold"><td>Total</td><td className="text-right">{formatGBP(r.vatBands.reduce((a, v) => a + v.gross, 0))}</td><td className="text-right">{formatGBP(r.vatBands.reduce((a, v) => a + v.net, 0))}</td><td className="text-right">{formatGBP(r.vat)}</td></tr>
+              {r.vatBands.map((v) => <tr key={v.code}><td>{v.code === "EXEMPT" ? "Exempt" : `${v.code.toLowerCase()} ${v.rate / 100}%`}</td><td className="text-right">{f.money(v.gross)}</td><td className="text-right">{f.money(v.net)}</td><td className="text-right">{f.money(v.vat)}</td></tr>)}
+              <tr className="font-bold"><td>Total</td><td className="text-right">{f.money(r.vatBands.reduce((a, v) => a + v.gross, 0))}</td><td className="text-right">{f.money(r.vatBands.reduce((a, v) => a + v.net, 0))}</td><td className="text-right">{f.money(r.vat)}</td></tr>
             </tbody>
           </table>
           <p className="mt-2 text-xs text-slate-500">If you use a VAT retail scheme or the Flat Rate Scheme, your accountant may calculate the return differently.</p>
@@ -70,12 +72,12 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="card">
             <h2 className="mb-3 font-semibold">Takings by day</h2>
-            <div className="flex h-40 items-end gap-[2px]">{r.byDay.map((d) => <div key={d.day} title={`${d.day}: ${formatGBP(d.gross)}`} className="flex-1 rounded-t bg-brand-600" style={{ height: `${(d.gross / maxDay) * 100}%`, minHeight: 1 }} />)}</div>
+            <div className="flex h-40 items-end gap-[2px]">{r.byDay.map((d) => <div key={d.day} title={`${d.day}: ${f.money(d.gross)}`} className="flex-1 rounded-t bg-brand-600" style={{ height: `${(d.gross / maxDay) * 100}%`, minHeight: 1 }} />)}</div>
             <div className="mt-1 flex justify-between text-xs text-slate-400"><span>{from}</span><span>{to}</span></div>
           </div>
           <div className="card">
             <h2 className="mb-3 font-semibold">Busiest hours</h2>
-            <div className="flex h-40 items-end gap-[2px]">{r.byHour.map((v, h) => <div key={h} title={`${h}:00 ${formatGBP(v)}`} className="flex-1 rounded-t bg-sky-500" style={{ height: `${(v / maxHour) * 100}%`, minHeight: 1 }} />)}</div>
+            <div className="flex h-40 items-end gap-[2px]">{r.byHour.map((v, h) => <div key={h} title={`${h}:00 ${f.money(v)}`} className="flex-1 rounded-t bg-sky-500" style={{ height: `${(v / maxHour) * 100}%`, minHeight: 1 }} />)}</div>
             <div className="mt-1 flex justify-between text-xs text-slate-400"><span>00:00</span><span>12:00</span><span>23:00</span></div>
           </div>
         </div>
@@ -83,15 +85,15 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="card">
             <h2 className="mb-3 font-semibold">Payment methods</h2>
-            <table className="table"><tbody>{Object.entries(r.byMethod).map(([m, v]) => <tr key={m}><td>{METHOD[m] ?? m}</td><td className="text-right font-semibold">{formatGBP(v)}</td></tr>)}</tbody></table>
+            <table className="table"><tbody>{Object.entries(r.byMethod).map(([m, v]) => <tr key={m}><td>{METHOD[m] ?? m}</td><td className="text-right font-semibold">{f.money(v)}</td></tr>)}</tbody></table>
           </div>
           <div className="card">
             <h2 className="mb-3 font-semibold">By store</h2>
-            <table className="table"><tbody>{Object.entries(r.byStore).map(([m, v]) => <tr key={m}><td>{m}</td><td className="text-right font-semibold">{formatGBP(v)}</td></tr>)}</tbody></table>
+            <table className="table"><tbody>{Object.entries(r.byStore).map(([m, v]) => <tr key={m}><td>{m}</td><td className="text-right font-semibold">{f.money(v)}</td></tr>)}</tbody></table>
           </div>
           <div className="card">
             <h2 className="mb-3 font-semibold">Best sellers</h2>
-            <table className="table"><tbody>{r.topProducts.map((p) => <tr key={p.name}><td className="truncate">{p.name}</td><td className="text-right text-slate-500">{p.weighed ? `${(p.qty / 1000).toFixed(1)}kg` : p.qty}</td><td className="text-right font-semibold">{formatGBP(p.revenue)}</td></tr>)}</tbody></table>
+            <table className="table"><tbody>{r.topProducts.map((p) => <tr key={p.name}><td className="truncate">{p.name}</td><td className="text-right text-slate-500">{p.weighed ? `${(p.qty / 1000).toFixed(1)}kg` : p.qty}</td><td className="text-right font-semibold">{f.money(p.revenue)}</td></tr>)}</tbody></table>
           </div>
         </div>
 
@@ -101,7 +103,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
             <thead><tr><th>Z#</th><th>Closed</th><th>Till</th><th>By</th><th className="text-right">Expected cash</th><th className="text-right">Counted</th><th className="text-right">Over / short</th></tr></thead>
             <tbody>{zs.map((z) => {
               const diff = (z.countedCashPence ?? 0) - (z.expectedCashPence ?? 0);
-              return <tr key={z.id}><td>{z.zNumber}</td><td>{z.closedAt && fmtDateTime(z.closedAt)}</td><td>{z.register.store.name} · {z.register.name}</td><td>{z.user.name}</td><td className="text-right">{formatGBP(z.expectedCashPence ?? 0)}</td><td className="text-right">{formatGBP(z.countedCashPence ?? 0)}</td><td className={`text-right font-semibold ${diff < 0 ? "text-red-600" : diff > 0 ? "text-amber-600" : "text-emerald-700"}`}>{formatGBP(diff)}</td></tr>;
+              return <tr key={z.id}><td>{z.zNumber}</td><td>{z.closedAt && f.dateTime(z.closedAt)}</td><td>{z.register.store.name} · {z.register.name}</td><td>{z.user.name}</td><td className="text-right">{f.money(z.expectedCashPence ?? 0)}</td><td className="text-right">{f.money(z.countedCashPence ?? 0)}</td><td className={`text-right font-semibold ${diff < 0 ? "text-red-600" : diff > 0 ? "text-amber-600" : "text-emerald-700"}`}>{f.money(diff)}</td></tr>;
             })}</tbody>
           </table>
         </div>

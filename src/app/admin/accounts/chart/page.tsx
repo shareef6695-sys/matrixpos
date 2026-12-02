@@ -1,7 +1,8 @@
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { balances } from "@/lib/server/accounting";
 import { PageHeader } from "@/components/admin";
-import { formatGBP } from "@/lib/pos/money";
+
 import { saveLedgerAccount } from "@/lib/server/actions/accounts";
 import { AccountsTabs } from "../Tabs";
 import { db } from "@/lib/server/db";
@@ -12,6 +13,7 @@ const TYPE = { ASSET: "Assets", LIABILITY: "Liabilities", EQUITY: "Capital", INC
 
 export default async function Chart() {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const b = await balances(s.orgId);
   const archived = new Set((await db.ledgerAccount.findMany({ where: { organizationId: s.orgId, archived: true }, select: { id: true } })).map((a) => a.id));
   const owner = s.role === "OWNER";
@@ -36,7 +38,7 @@ export default async function Chart() {
                         <button className="text-xs text-brand-700">Save</button>
                       </form>
                     ) : a.name}{a.isBank && <span className="badge ml-2 bg-sky-100 text-sky-800">bank/cash</span>}</td>
-                    <td className="text-right font-semibold tabular-nums">{formatGBP(a.balance)}</td>
+                    <td className="text-right font-semibold tabular-nums">{f.money(a.balance)}</td>
                   </tr>
                 ))}
               </tbody></table>

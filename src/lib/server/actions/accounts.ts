@@ -5,8 +5,8 @@ import { requireAdmin } from "@/lib/server/auth";
 import { audit } from "@/lib/server/till";
 import { ensureChart, post, postBill, postBillPayment, catchUpSales } from "@/lib/server/accounting";
 import { splitVat } from "@/lib/accounting/ledger";
-import { VAT_RATES, type VatCode } from "@/lib/pos/vat";
-import { parseGBP } from "@/lib/pos/money";
+import type { VatCode } from "@/lib/pos/vat";
+import { orgFormat } from "@/lib/server/region";
 import type { FormState } from "./auth";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -20,18 +20,19 @@ async function ownAccount(orgId: string, id: string, opts: { bank?: boolean } = 
 /** Supplier bill or expense. Amount can be entered including or excluding VAT. Optionally paid straight away. */
 export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
   const s = await requireAdmin();
+  const fm = await orgFormat(s.orgId);
   await ensureChart(s.orgId);
   const account = await ownAccount(s.orgId, str(f, "accountId"));
   if (!account) return { error: "Choose what it was for" };
-  const amount = parseGBP(str(f, "amount"));
+  const amount = fm.parse(str(f, "amount"));
   if (amount == null || amount <= 0) return { error: "Enter the amount" };
   const vatCode = (["STANDARD", "REDUCED", "ZERO", "EXEMPT"].includes(str(f, "vatCode")) ? str(f, "vatCode") : "STANDARD") as VatCode;
-  const rate = VAT_RATES[vatCode];
+  const rate = fm.region.rates[vatCode];
   let netPence: number, vatPence: number;
   if (str(f, "amountIncludes") === "net") { netPence = amount; vatPence = Math.round((amount * rate) / 10000); }
   else ({ netPence, vatPence } = splitVat(amount, rate));
   if (str(f, "vatOverride")) {
-    const v = parseGBP(str(f, "vatOverride"));
+    const v = fm.parse(str(f, "vatOverride"));
     if (v == null || v < 0 || (str(f, "amountIncludes") !== "net" && v > amount)) return { error: "VAT amount is not valid" };
     if (str(f, "amountIncludes") === "net") vatPence = v; else { netPence = amount - v; vatPence = v; }
   }
@@ -56,7 +57,7 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
     if (paidFrom) await postBillPayment(tx, s.orgId, bill, paidFrom.id, date, s.userId);
   });
   revalidatePath("/admin/accounts");
-  return { ok: `Saved ${payee} for £${(grossPence / 100).toFixed(2)}${paidFrom ? `, paid from ${paidFrom.name}` : ", awaiting payment"}.` };
+  return { ok: `Saved ${payee} for ${fm.money(grossPence)}${paidFrom ? `, paid from ${paidFrom.name}` : ", awaiting payment"}.` };
 }
 
 export async function payBill(f: FormData) {
@@ -78,9 +79,10 @@ export async function payBill(f: FormData) {
  */
 export async function moveMoney(_: FormState, f: FormData): Promise<FormState> {
   const s = await requireAdmin();
+  const fm = await orgFormat(s.orgId);
   const from = await ownAccount(s.orgId, str(f, "fromId"));
   const to = await ownAccount(s.orgId, str(f, "toId"));
-  const amount = parseGBP(str(f, "amount"));
+  const amount = fm.parse(str(f, "amount"));
   if (!from || !to || from.id === to.id) return { error: "Choose two different accounts" };
   if (amount == null || amount <= 0) return { error: "Enter the amount" };
   const memo = str(f, "memo") || `${from.name} to ${to.name}`;
@@ -92,18 +94,19 @@ export async function moveMoney(_: FormState, f: FormData): Promise<FormState> {
     ],
   });
   revalidatePath("/admin/accounts");
-  return { ok: `Recorded £${(amount / 100).toFixed(2)}: ${memo}` };
+  return { ok: `Recorded ${fm.money(amount)}: ${memo}` };
 }
 
 /** Manual journal for opening balances and corrections. Lines come as acct_N / dr_N / cr_N fields. */
 export async function manualJournal(_: FormState, f: FormData): Promise<FormState> {
   const s = await requireAdmin("OWNER");
+  const fm = await orgFormat(s.orgId);
   const lines = [];
   for (let i = 0; i < 12; i++) {
     const acct = str(f, `acct_${i}`);
     if (!acct) continue;
-    const debit = parseGBP(str(f, `dr_${i}`) || "0") ?? NaN;
-    const credit = parseGBP(str(f, `cr_${i}`) || "0") ?? NaN;
+    const debit = fm.parse(str(f, `dr_${i}`) || "0") ?? NaN;
+    const credit = fm.parse(str(f, `cr_${i}`) || "0") ?? NaN;
     if (Number.isNaN(debit) || Number.isNaN(credit) || debit < 0 || credit < 0) return { error: `Line ${i + 1}: amounts must be positive numbers` };
     if (!debit && !credit) continue;
     if (!(await ownAccount(s.orgId, acct))) return { error: `Line ${i + 1}: unknown account` };
@@ -111,7 +114,7 @@ export async function manualJournal(_: FormState, f: FormData): Promise<FormStat
   }
   if (lines.length < 2) return { error: "A journal needs at least two lines" };
   const d = lines.reduce((a, l) => a + l.debit, 0), c = lines.reduce((a, l) => a + l.credit, 0);
-  if (d !== c) return { error: `Debits (£${(d / 100).toFixed(2)}) must equal credits (£${(c / 100).toFixed(2)})` };
+  if (d !== c) return { error: `Debits (${fm.money(d)}) must equal credits (${fm.money(c)})` };
   await post(db, s.orgId, { date: ukDate(str(f, "date")), source: "MANUAL", memo: str(f, "memo") || "Manual journal", reference: str(f, "reference") || null, userId: s.userId, lines });
   await audit(s.orgId, s.userId, "journal.manual", { total: d });
   revalidatePath("/admin/accounts");

@@ -158,5 +158,5 @@ export async function vatReturn(orgId: string, range: { gte: Date; lt: Date }) {
   const bills = await db.bill.aggregate({ where: { organizationId: orgId, date: range }, _sum: { netPence: true } });
   const box7 = bills._sum.netPence ?? 0;
   const pounds = (p: number) => Math.trunc(p / 100); // boxes 6-9 are whole pounds
-  return { box1, box2: 0, box3: box1, box4, box5: box1 - box4, box6: pounds(box6), box7: pounds(box7), box8: 0, box9: 0 };
+  return { box1, box2: 0, box3: box1, box4, box5: box1 - box4, box6: pounds(box6), box7: pounds(box7), box8: 0, box9: 0, salesNet: box6, purchasesNet: box7 };
 }

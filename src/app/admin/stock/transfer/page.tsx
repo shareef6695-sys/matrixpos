@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { PageHeader, Empty } from "@/components/admin";
-import { fmtDateTime } from "@/lib/dates";
+
 import { TransferForm } from "./TransferForm";
 
 export const metadata = { title: "Transfer stock" };
 
 export default async function TransferPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const sp = await searchParams;
   const stores = await db.store.findMany({ where: { organizationId: s.orgId }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const products = await db.product.findMany({
@@ -41,7 +43,7 @@ export default async function TransferPage({ searchParams }: { searchParams: Pro
             {transfers.size ? (
               <table className="table"><tbody>{[...transfers.values()].map((t) => (
                 <tr key={t.ref}>
-                  <td><div className="font-medium">{t.ref}</div><div className="text-xs text-slate-500">{t.from} to {t.to} · {t.lines} product{t.lines === 1 ? "" : "s"} · {fmtDateTime(t.at)}</div></td>
+                  <td><div className="font-medium">{t.ref}</div><div className="text-xs text-slate-500">{t.from} to {t.to} · {t.lines} product{t.lines === 1 ? "" : "s"} · {f.dateTime(t.at)}</div></td>
                   <td className="text-right"><Link href={`/admin/labels?transfer=${t.ref}`} className="text-sm font-medium text-brand-700">Labels</Link></td>
                 </tr>
               ))}</tbody></table>

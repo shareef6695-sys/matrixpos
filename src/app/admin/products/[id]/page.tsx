@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/server/auth";
+import { orgRegion } from "@/lib/server/region";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { PageHeader } from "@/components/admin";
-import { fmtDateTime } from "@/lib/dates";
+
 import { ProductForm } from "../ProductForm";
 
 export const metadata = { title: "Edit product" };
 
 export default async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const { id } = await params;
   const [p, categories, suppliers, movements] = await Promise.all([
     db.product.findFirst({ where: { id, organizationId: s.orgId }, include: { barcodes: true, stockLevels: { include: { store: true } } } }),
@@ -22,7 +25,7 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
     <div>
       <PageHeader title={p.name} actions={<Link href={`/admin/labels?product=${p.id}`} className="btn-secondary">Print labels</Link>} />
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
-        <ProductForm product={{ ...p, barcodes: p.barcodes.map((b) => b.code) }} categories={categories} suppliers={suppliers} />
+        <ProductForm product={{ ...p, barcodes: p.barcodes.map((b) => b.code) }} categories={categories} suppliers={suppliers} region={await orgRegion(s.orgId)} />
         <div className="space-y-6">
           <div className="card">
             <h2 className="mb-2 font-semibold">Stock by store</h2>
@@ -30,7 +33,7 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
           </div>
           <div className="card">
             <h2 className="mb-2 font-semibold">Recent stock movements</h2>
-            <ul className="space-y-1 text-xs">{movements.map((m) => <li key={m.id} className="flex justify-between"><span>{fmtDateTime(m.createdAt)} · {m.type.toLowerCase()} · {m.store.name}</span><b className={m.quantity < 0 ? "text-red-600" : "text-emerald-700"}>{m.quantity > 0 ? "+" : ""}{m.quantity}</b></li>)}</ul>
+            <ul className="space-y-1 text-xs">{movements.map((m) => <li key={m.id} className="flex justify-between"><span>{f.dateTime(m.createdAt)} · {m.type.toLowerCase()} · {m.store.name}</span><b className={m.quantity < 0 ? "text-red-600" : "text-emerald-700"}>{m.quantity > 0 ? "+" : ""}{m.quantity}</b></li>)}</ul>
           </div>
         </div>
       </div>

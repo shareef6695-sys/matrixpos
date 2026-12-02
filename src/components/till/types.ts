@@ -1,3 +1,4 @@
+import type { Region } from "@/lib/region";
 import type { VatCode } from "@/lib/pos/vat";
 import type { PromotionRule, PricingUnit, TenderMethod } from "@/lib/pos/pricing";
 
@@ -16,6 +17,8 @@ export interface TillSettings {
 
 export interface Bootstrap {
   device: { storeId: string; registerId: string } | null;
+  /** Country, currency, time zone and VAT rates. Missing on bootstraps cached before this was added (UK). */
+  region?: Region;
   org: { name: string; vatNumber: string | null; receiptFooter: string | null; brandColor: string; companyNo: string | null };
   store: { name: string; code: string; address: string; phone: string | null };
   register: { name: string; number: number; hasStripe: boolean; hasSumUp: boolean; hasDojo: boolean };

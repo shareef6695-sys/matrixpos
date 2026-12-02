@@ -1,8 +1,9 @@
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { ensureChart } from "@/lib/server/accounting";
 import { PageHeader } from "@/components/admin";
-import { londonDate } from "@/lib/dates";
+
 import { AccountsTabs } from "../Tabs";
 import { MoveMoneyForm, JournalForm } from "./Forms";
 
@@ -10,6 +11,7 @@ export const metadata = { title: "Bank & cash" };
 
 export default async function Money() {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   await ensureChart(s.orgId);
   const accounts = await db.ledgerAccount.findMany({ where: { organizationId: s.orgId, archived: false }, orderBy: { code: "asc" } });
   const id = (k: string) => accounts.find((a) => a.systemKey === k)?.id ?? "";
@@ -29,8 +31,8 @@ export default async function Money() {
       <PageHeader title="Bank & cash" sub="Record money moving between accounts. Till sales, refunds and cash drops are booked automatically." />
       <AccountsTabs current="/admin/accounts/money" />
       <div className="grid gap-6 xl:grid-cols-2">
-        <MoveMoneyForm today={londonDate()} presets={presets} accounts={opts} />
-        {s.role === "OWNER" && <JournalForm today={londonDate()} accounts={opts} />}
+        <MoveMoneyForm region={f.region} today={f.today()} presets={presets} accounts={opts} />
+        {s.role === "OWNER" && <JournalForm region={f.region} today={f.today()} accounts={opts} />}
       </div>
     </div>
   );

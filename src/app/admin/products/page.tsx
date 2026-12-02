@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
-import { formatGBP } from "@/lib/pos/money";
-import { VAT_LABELS } from "@/lib/pos/vat";
+
+import { vatLabel } from "@/lib/region";
 import { PageHeader, Empty } from "@/components/admin";
 import { saveCategory, deleteCategory } from "@/lib/server/actions/products";
 
@@ -10,6 +11,7 @@ export const metadata = { title: "Products" };
 
 export default async function Products({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; saved?: string; inactive?: string }> }) {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const sp = await searchParams;
   const q = sp.q?.trim();
   const [products, categories] = await Promise.all([
@@ -57,8 +59,8 @@ export default async function Products({ searchParams }: { searchParams: Promise
                         <div className="flex gap-1 text-xs text-slate-400">{p.sku}{p.plu && <span>PLU {p.plu}</span>}{p.minAge && <span className="badge bg-red-100 text-red-700">{p.minAge}+</span>}{p.quickKey && <span className="badge bg-brand-50 text-brand-700">quick key</span>}</div></td>
                       <td className="font-mono text-xs">{p.barcodes[0]?.code ?? "—"}{p.barcodes.length > 1 && ` +${p.barcodes.length - 1}`}</td>
                       <td>{p.category && <span className="badge text-white" style={{ background: p.category.color }}>{p.category.name}</span>}</td>
-                      <td className="text-xs">{VAT_LABELS[p.vatCode]}</td>
-                      <td className="text-right font-semibold">{formatGBP(p.pricePence)}{p.unit === "PER_KG" && "/kg"}</td>
+                      <td className="text-xs">{vatLabel(p.vatCode, f.region.rates)}</td>
+                      <td className="whitespace-nowrap text-right font-semibold">{f.money(p.pricePence)}{p.unit === "PER_KG" && "/kg"}</td>
                       <td className={`text-right ${p.trackStock && stock <= (p.reorderLevel ?? -1) ? "font-semibold text-red-600" : ""}`}>{!p.trackStock ? "—" : p.unit === "PER_KG" ? `${(stock / 1000).toFixed(1)}kg` : stock}</td>
                     </tr>
                   );

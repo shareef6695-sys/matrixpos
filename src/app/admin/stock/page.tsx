@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
 import { db } from "@/lib/server/db";
 import { PageHeader, StoreTabs } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
 import { adjustStock } from "@/lib/server/actions/admin";
-import { formatGBP } from "@/lib/pos/money";
 
 export const metadata = { title: "Stock" };
 
 export default async function Stock({ searchParams }: { searchParams: Promise<{ store?: string; low?: string; q?: string }> }) {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const sp = await searchParams;
   const stores = await db.store.findMany({ where: { organizationId: s.orgId }, orderBy: { name: "asc" } });
   const storeId = sp.store && stores.some((x) => x.id === sp.store) ? sp.store : stores[0]?.id;
@@ -24,7 +25,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <div>
-      <PageHeader title="Stock" sub={`Stock value at cost: ${formatGBP(Math.round(value))}`} actions={<>{stores.length > 1 && <Link href={`/admin/stock/transfer?from=${storeId}`} className="btn-secondary">Transfer stock</Link>}<Link href="/admin/labels?kind=stock" className="btn-secondary">Print labels</Link><Link href="/admin/purchasing" className="btn-secondary">Reorder</Link></>} />
+      <PageHeader title="Stock" sub={`Stock value at cost: ${f.money(Math.round(value))}`} actions={<>{stores.length > 1 && <Link href={`/admin/stock/transfer?from=${storeId}`} className="btn-secondary">Transfer stock</Link>}<Link href="/admin/labels?kind=stock" className="btn-secondary">Print labels</Link><Link href="/admin/purchasing" className="btn-secondary">Reorder</Link></>} />
       <div className="mb-4 flex flex-wrap gap-2">
         {stores.map((x) => <Link key={x.id} href={`/admin/stock?store=${x.id}${sp.low ? "&low=1" : ""}`} className={`badge px-3 py-1.5 text-sm ${x.id === storeId ? "bg-brand-700 text-white" : "bg-white ring-1 ring-slate-200"}`}>{x.name}</Link>)}
       </div>

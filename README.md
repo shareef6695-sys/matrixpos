@@ -5,6 +5,7 @@ Point of sale for UK supermarkets, convenience stores and small businesses. It r
 - **Till:** barcode scanning with any USB or Bluetooth scanner, quick keys, product search, `6*barcode` quantity entry, weighed goods priced per kg, deli and butcher scale labels (price or weight in the barcode), open-price items, line discounts, voids and refunds with supervisor PINs, and Challenge 25 prompts for age-restricted products.
 - **Payments:** cash with change and quick-cash buttons, split tender, a separate card machine (cashier keys the amount), and integrated Stripe Terminal, SumUp and Dojo. Each business switches on only the methods it uses.
 - **UK VAT:** 20%, 5%, zero-rated and exempt goods, VAT receipts with your VAT number and per-rate summary, and a VAT report for your return.
+- **GCC countries:** each business picks its country (United Kingdom, Saudi Arabia or the United Arab Emirates) when it signs up, and the app sets the VAT rates (20%, 15% or 5%), the local currency (GBP, SAR or AED), the local time zone for business days and reports, and the receipt wording (VAT number, Saudi VAT registration number or UAE TRN). Bahrain, Oman, Qatar and Kuwait are defined in `src/lib/region.ts`, including their 3-decimal currencies, ready to switch on. The country is fixed once a business has made a sale.
 - **Offers:** meal deals, multibuys like "3 for £2", buy X get Y free and percentage off, applied automatically. Each saving is split across the lines it came from, so mixed-VAT deals report VAT correctly.
 - **Works offline:** the till caches the catalogue, keeps selling when the internet drops, and syncs each sale once it's back. Sales are idempotent, so nothing is ever counted twice.
 - **Shifts:** opening float, cash in and out, safe drops, X reports and Z reports with over/short.
@@ -74,6 +75,7 @@ A full scan of the git history on 28 November 2026 found no real secrets ever co
 
 ```
 prisma/              schema, migrations and demo seed
+src/lib/region.ts    countries: VAT rates, currencies, time zones, tax ID formats (pure, unit tested)
 src/lib/pos/         pricing, VAT, offers, barcodes (pure, unit tested)
 src/lib/server/      database, auth, till API logic, card providers, reports
 src/app/till/        the till (client app, works offline)

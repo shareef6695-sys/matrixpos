@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { cashSuggestions, tenderStatus, type TenderMethod } from "@/lib/pos/pricing";
-import { formatGBP, parseGBP } from "@/lib/pos/money";
+import { keyedAmount, money, tillRegion } from "./money";
 import { Keypad, Modal } from "./ui";
 import type { Bootstrap, Tender } from "./types";
 
@@ -35,7 +35,7 @@ export function PaymentModal({ boot, totalPence, saleId, refund, onCancel, onCom
   };
 
   const amountEntered = () => {
-    const p = entry ? parseGBP(entry.includes(".") ? entry : (parseInt(entry, 10) / 100).toFixed(2)) : status.remaining;
+    const p = entry ? keyedAmount(entry) : status.remaining;
     return p ?? 0;
   };
 
@@ -68,8 +68,8 @@ export function PaymentModal({ boot, totalPence, saleId, refund, onCancel, onCom
 
   const due = (
     <div className="mb-4 grid grid-cols-2 gap-3 text-center">
-      <div className="rounded-xl bg-slate-100 p-3"><div className="text-xs uppercase text-slate-500">{refund ? "Refund" : "Total"}</div><div className="text-2xl font-bold tabular-nums">{formatGBP(Math.abs(totalPence))}</div></div>
-      <div className="rounded-xl bg-brand-50 p-3"><div className="text-xs uppercase text-brand-700">{refund ? "To give back" : "Left to pay"}</div><div className="text-2xl font-bold tabular-nums text-brand-800">{formatGBP(status.remaining)}</div></div>
+      <div className="rounded-xl bg-slate-100 p-3"><div className="text-xs uppercase text-slate-500">{refund ? "Refund" : "Total"}</div><div className="text-2xl font-bold tabular-nums">{money(Math.abs(totalPence))}</div></div>
+      <div className="rounded-xl bg-brand-50 p-3"><div className="text-xs uppercase text-brand-700">{refund ? "To give back" : "Left to pay"}</div><div className="text-2xl font-bold tabular-nums text-brand-800">{money(status.remaining)}</div></div>
     </div>
   );
 
@@ -78,13 +78,13 @@ export function PaymentModal({ boot, totalPence, saleId, refund, onCancel, onCom
       {due}
       {tenders.length > 0 && (
         <ul className="mb-4 space-y-1 text-sm">
-          {tenders.map((t, i) => <li key={i} className="flex justify-between rounded-lg bg-slate-50 px-3 py-1.5"><span>{t.method.replace("_", " ").toLowerCase()}</span><span className="font-semibold">{formatGBP(t.amountPence)}</span></li>)}
+          {tenders.map((t, i) => <li key={i} className="flex justify-between rounded-lg bg-slate-50 px-3 py-1.5"><span>{t.method.replace("_", " ").toLowerCase()}</span><span className="font-semibold">{money(t.amountPence)}</span></li>)}
         </ul>
       )}
 
       {step.kind === "choose" && (
         <div className="grid grid-cols-2 gap-3">
-          {s.enableCash && <PayBtn onClick={() => setStep({ kind: "cash" })} label="Cash" icon="💷" />}
+          {s.enableCash && <PayBtn onClick={() => setStep({ kind: "cash" })} label="Cash" icon={tillRegion().country === "GB" ? "💷" : "💵"} />}
           {s.enableCardManual && <PayBtn onClick={() => setStep({ kind: "card" })} label="Card" sub="separate card machine" icon="💳" />}
           {!refund && s.enableStripeTerminal && boot.register.hasStripe && <PayBtn onClick={() => startTerminal("STRIPE_TERMINAL")} label="Stripe" sub="card reader" icon="💳" />}
           {!refund && s.enableSumUp && boot.register.hasSumUp && <PayBtn onClick={() => startTerminal("SUMUP")} label="SumUp" sub="card reader" icon="💳" />}
@@ -98,13 +98,13 @@ export function PaymentModal({ boot, totalPence, saleId, refund, onCancel, onCom
         <div>
           {!refund && (
             <div className="mb-3 grid grid-cols-4 gap-2">
-              {cashSuggestions(status.remaining).map((v) => (
-                <button key={v} onClick={() => add({ method: "CASH", amountPence: v })} className="h-12 rounded-xl bg-emerald-50 font-semibold text-emerald-800 ring-1 ring-emerald-200">{formatGBP(v)}</button>
+              {cashSuggestions(status.remaining, tillRegion().decimals).map((v) => (
+                <button key={v} onClick={() => add({ method: "CASH", amountPence: v })} className="h-12 rounded-xl bg-emerald-50 font-semibold text-emerald-800 ring-1 ring-emerald-200">{money(v)}</button>
               ))}
             </div>
           )}
           <p className="mb-2 text-center text-sm text-slate-500">{refund ? "Cash to give back" : "Cash handed over"} (leave empty for exact)</p>
-          <Keypad value={entry} onChange={setEntry} decimal maxLength={8} onEnter={() => { const a = amountEntered(); if (a > 0) add({ method: "CASH", amountPence: refund ? Math.min(a, status.remaining) : a }); }} enterLabel={entry ? `Cash ${formatGBP(amountEntered())}` : "Exact cash"} />
+          <Keypad value={entry} onChange={setEntry} decimal maxLength={8} onEnter={() => { const a = amountEntered(); if (a > 0) add({ method: "CASH", amountPence: refund ? Math.min(a, status.remaining) : a }); }} enterLabel={entry ? `Cash ${money(amountEntered())}` : "Exact cash"} />
           <button onClick={() => setStep({ kind: "choose" })} className="btn-secondary mt-2 w-full">Back</button>
         </div>
       )}
@@ -112,7 +112,7 @@ export function PaymentModal({ boot, totalPence, saleId, refund, onCancel, onCom
       {step.kind === "card" && (
         <div className="space-y-3">
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-            Key <b>{formatGBP(amountEntered())}</b> into the card machine{refund ? " as a refund" : ""}. Only confirm once it shows <b>Approved</b>.
+            Key <b>{money(amountEntered())}</b> into the card machine{refund ? " as a refund" : ""}. Only confirm once it shows <b>Approved</b>.
           </p>
           <Keypad value={entry} onChange={setEntry} decimal maxLength={8} />
           <input className="input" placeholder="Auth code or last 4 digits (optional)" value={cardRef} onChange={(e) => setCardRef(e.target.value.slice(0, 20))} />

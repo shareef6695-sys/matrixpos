@@ -1,15 +1,16 @@
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/server/auth";
+import { orgFormat } from "@/lib/server/region";
+import { toDecimal } from "@/lib/region";
 import { db } from "@/lib/server/db";
 import { PageHeader } from "@/components/admin";
 import { updatePurchaseOrder, poSave, poSend, poReceive, poCancel } from "@/lib/server/actions/admin";
-import { formatGBP } from "@/lib/pos/money";
-import { fmtDate } from "@/lib/dates";
 
 export const metadata = { title: "Purchase order" };
 
 export default async function PurchaseOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireAdmin();
+  const f = await orgFormat(s.orgId);
   const { id } = await params;
   const po = await db.purchaseOrder.findFirst({
     where: { id, organizationId: s.orgId },
@@ -29,7 +30,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
 
   return (
     <div>
-      <PageHeader title={`${po.reference} · ${po.supplier.name}`} sub={`${po.status.toLowerCase()} · deliver to ${po.store.name} · created ${fmtDate(po.createdAt)}`}
+      <PageHeader title={`${po.reference} · ${po.supplier.name}`} sub={`${po.status.toLowerCase()} · deliver to ${po.store.name} · created ${f.date(po.createdAt)}`}
         actions={<>{po.status !== "CANCELLED" && <a href={`/admin/labels?po=${po.id}`} className="btn-secondary">Print labels</a>}{mail && <a href={mail} className="btn-secondary">Email to supplier</a>}{(po.status === "RECEIVED" || po.status === "PARTIAL") && <a href={`/admin/accounts/bills?po=${po.id}`} className="btn-primary">Enter supplier invoice</a>}</>} />
       <form action={updatePurchaseOrder} className="card overflow-x-auto p-0">
         <input type="hidden" name="id" value={po.id} />
@@ -42,13 +43,13 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                 <td>{l.product.name}</td>
                 <td className="text-right text-slate-500">{l.product.unit === "PER_KG" ? `${(stock / 1000).toFixed(1)}kg` : stock}</td>
                 <td className="text-right">{editable ? <input name={`qty_${l.id}`} type="number" defaultValue={l.quantity} className="input w-20 text-right" /> : l.quantity}</td>
-                <td className="text-right">{editable ? <input name={`cost_${l.id}`} defaultValue={l.costPence != null ? (l.costPence / 100).toFixed(2) : ""} className="input w-24 text-right" /> : l.costPence != null ? formatGBP(l.costPence) : "—"}</td>
+                <td className="text-right">{editable ? <input name={`cost_${l.id}`} defaultValue={l.costPence != null ? toDecimal(l.costPence, f.region.currency) : ""} className="input w-24 text-right" /> : l.costPence != null ? f.money(l.costPence) : "—"}</td>
                 <td className="text-right">{l.receivedQty}</td>
                 {receivable && <td className="text-right"><input name={`recv_${l.id}`} type="number" min={0} defaultValue={Math.max(0, l.quantity - l.receivedQty)} className="input w-20 text-right" /></td>}
               </tr>
             );
           })}</tbody>
-          <tfoot><tr><td colSpan={3} className="text-right font-semibold">Total cost (ex. VAT)</td><td className="text-right font-bold">{formatGBP(total)}</td><td colSpan={2} /></tr></tfoot>
+          <tfoot><tr><td colSpan={3} className="text-right font-semibold">Total cost (ex. VAT)</td><td className="text-right font-bold">{f.money(total)}</td><td colSpan={2} /></tr></tfoot>
         </table>
         <div className="space-y-3 p-4">
           <textarea name="notes" className="input" placeholder="Notes" defaultValue={po.notes ?? ""} disabled={!editable} />

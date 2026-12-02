@@ -6,7 +6,8 @@ import { db } from "@/lib/server/db";
 import { requireAdmin, hash, hashPin, compare, passwordProblem } from "@/lib/server/auth";
 import { nextCounter, audit } from "@/lib/server/till";
 import { postSaleVoid, postStockAdjustment } from "@/lib/server/accounting";
-import { parseGBP } from "@/lib/pos/money";
+import { orgRegion } from "@/lib/server/region";
+import { LAUNCHED_COUNTRIES, parseMoney, vatCodesFor } from "@/lib/region";
 import type { FormState } from "./auth";
 import { eraseStaffMember } from "@/lib/server/account";
 import { overLimit, clampFeatures } from "@/lib/server/billing";
@@ -85,7 +86,7 @@ export async function savePromotion(_: FormState, f: FormData): Promise<FormStat
   const data = {
     name, type, active: f.get("active") === "on",
     quantity: n("quantity"), freeQuantity: n("freeQuantity"), percentOff: n("percentOff"),
-    pricePence: str(f, "price") ? parseGBP(str(f, "price")) : null,
+    pricePence: str(f, "price") ? parseMoney(str(f, "price"), (await orgRegion(s.orgId)).currency) : null,
     startsAt: str(f, "startsAt") ? new Date(str(f, "startsAt")) : null,
     endsAt: str(f, "endsAt") ? new Date(str(f, "endsAt") + "T23:59:59") : null,
   };
@@ -171,7 +172,7 @@ export async function updatePurchaseOrder(f: FormData) {
       if (Number.isNaN(q)) continue;
       if (q <= 0) await db.purchaseOrderLine.delete({ where: { id: l.id } });
       else {
-        const cost = str(f, `cost_${l.id}`) ? parseGBP(str(f, `cost_${l.id}`)) : l.costPence;
+        const cost = str(f, `cost_${l.id}`) ? parseMoney(str(f, `cost_${l.id}`), (await orgRegion(s.orgId)).currency) : l.costPence;
         await db.purchaseOrderLine.update({ where: { id: l.id }, data: { quantity: Math.min(q, 100_000), costPence: cost != null && cost >= 0 ? cost : l.costPence } });
       }
     }
@@ -394,10 +395,28 @@ export async function saveSettings(_: FormState, f: FormData): Promise<FormState
     const v = str(f, k);
     return v === "" ? undefined : v === "-" ? null : v; // blank keeps the saved key, "-" clears it
   };
+  // The country sets VAT rates, currency and time zone. It can only change before the first sale, so every sale,
+  // report and ledger entry of a business is in one currency and one tax system.
+  const current = await db.organization.findUniqueOrThrow({ where: { id: s.orgId }, select: { country: true } });
+  const wanted = str(f, "country") || current.country;
+  const c = LAUNCHED_COUNTRIES.find((x) => x.code === wanted);
+  if (!c) return { error: "Choose your country" };
+  if (c.code !== current.country && (await db.sale.findFirst({ where: { organizationId: s.orgId }, select: { id: true } })))
+    return { error: "The country can't be changed after your first sale" };
+  const vatNumber = c.code === "GB" ? optional(f, "vatNumber") : optional(f, "vatNumber")?.replace(/\s+/g, "") ?? null;
+  if (vatNumber && c.code !== "GB" && !c.taxIdPattern.test(vatNumber)) return { error: `Enter a valid ${c.taxIdLabel}, e.g. ${c.taxIdExample}` };
   const org = await db.organization.update({
     where: { id: s.orgId },
-    data: { name: str(f, "name") || undefined, vatNumber: optional(f, "vatNumber"), companyNo: optional(f, "companyNo"), receiptFooter: optional(f, "receiptFooter") },
+    data: {
+      name: str(f, "name") || undefined, vatNumber, companyNo: optional(f, "companyNo"), receiptFooter: optional(f, "receiptFooter"),
+      country: c.code, currency: c.currency,
+    },
   });
+  // A VAT rate the new country doesn't have (the UK's 5% in Saudi Arabia) becomes the standard rate.
+  if (c.code !== current.country) {
+    const codes = vatCodesFor(c);
+    await db.product.updateMany({ where: { organizationId: s.orgId, vatCode: { notIn: codes } }, data: { vatCode: "STANDARD" } });
+  }
   await db.orgSettings.upsert({
     where: { organizationId: s.orgId },
     create: { organizationId: s.orgId },
