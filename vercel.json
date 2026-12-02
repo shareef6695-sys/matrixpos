@@ -2,6 +2,6 @@
   "regions": ["lhr1"],
   "crons": [
     { "path": "/api/cron/daily", "schedule": "30 3 * * *" },
-    { "path": "/api/cron/zatca", "schedule": "*/10 * * * *" }
+    { "path": "/api/cron/zatca", "schedule": "0 21 * * *" }
   ]
 }

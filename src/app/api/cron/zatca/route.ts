@@ -10,7 +10,8 @@ function matches(given: string | null, secret: string) {
 
 /**
  * Sends Saudi e-invoices that weren't reported straight after the sale (offline tills, ZATCA outages).
- * Run it every 10 minutes or so (vercel.json); ZATCA wants simplified invoices within 24 hours.
+ * vercel.json runs it once a day (midnight Riyadh time), which the Vercel Hobby plan allows. On a paid plan,
+ * set it to run every 10 minutes. ZATCA wants simplified invoices within 24 hours.
  */
 export const GET = apiRoute("GET /api/cron/zatca", async (req: Request) => {
   const secret = process.env.CRON_SECRET;
