@@ -41,9 +41,9 @@ export default async function Ledger({ params, searchParams }: { params: Promise
       </form>
       <div className="card overflow-x-auto p-0">
         <table className="table">
-          <thead><tr><th>Date</th><th>Type</th><th>Details</th><th className="text-right">Debit</th><th className="text-right">Credit</th><th className="text-right">Balance</th>{foreign && <th className="text-right">{a.currency}</th>}</tr></thead>
+          <thead><tr><th>Date</th><th>Type</th><th>Details</th><th className="text-end">Debit</th><th className="text-end">Credit</th><th className="text-end">Balance</th>{foreign && <th className="text-end">{a.currency}</th>}</tr></thead>
           <tbody>
-            {before && <tr className="text-slate-500"><td colSpan={5}>Brought forward</td><td className="text-right tabular-nums">{formatGBP(run)}</td>{foreign && <td className="text-right tabular-nums">{formatMoney(runF, a.currency)}</td>}</tr>}
+            {before && <tr className="text-slate-500"><td colSpan={5}>Brought forward</td><td className="text-end tabular-nums">{formatGBP(run)}</td>{foreign && <td className="text-end tabular-nums">{formatMoney(runF, a.currency)}</td>}</tr>}
             {lines.map((l) => {
               run += balanceOf(a.type, l.debitPence, l.creditPence);
               runF += l.foreignMinor ?? 0;
@@ -52,10 +52,10 @@ export default async function Ledger({ params, searchParams }: { params: Promise
                   <td className="whitespace-nowrap">{fmtDate(l.journal.date)}</td>
                   <td className="whitespace-nowrap text-xs">{SOURCE_LABEL[l.journal.source] ?? l.journal.source}</td>
                   <td className="text-sm">{l.journal.memo}{l.journal.reference ? <span className="font-mono text-xs text-slate-500"> {l.journal.reference}</span> : null}{l.description ? <span className="text-slate-400"> · {l.description}</span> : null}</td>
-                  <td className="text-right tabular-nums">{l.debitPence ? formatGBP(l.debitPence) : ""}</td>
-                  <td className="text-right tabular-nums">{l.creditPence ? formatGBP(l.creditPence) : ""}</td>
-                  <td className="text-right tabular-nums">{formatGBP(run)}</td>
-                  {foreign && <td className="text-right tabular-nums">{formatMoney(runF, a.currency)}</td>}
+                  <td className="text-end tabular-nums">{l.debitPence ? formatGBP(l.debitPence) : ""}</td>
+                  <td className="text-end tabular-nums">{l.creditPence ? formatGBP(l.creditPence) : ""}</td>
+                  <td className="text-end tabular-nums">{formatGBP(run)}</td>
+                  {foreign && <td className="text-end tabular-nums">{formatMoney(runF, a.currency)}</td>}
                 </tr>
               );
             })}

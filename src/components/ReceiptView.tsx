@@ -68,7 +68,7 @@ export function ReceiptView({ r, poweredBy }: { r: ReceiptData; poweredBy?: stri
     : c.code === "GB" ? null : [c.receiptTitle, c.receiptTitleAr];
 
   return (
-    <div className="print-area mx-auto w-[300px] bg-white p-3 font-mono text-[12px] leading-snug text-black">
+    <div dir="ltr" className="print-area mx-auto w-[300px] bg-white p-3 font-mono text-[12px] leading-snug text-black">
       <div className="text-center">
         <div className="text-base font-bold">{r.seller.name}</div>
         {bi && r.seller.nameAr && <div className="text-base font-bold" dir="rtl">{r.seller.nameAr}</div>}
@@ -93,12 +93,12 @@ export function ReceiptView({ r, poweredBy }: { r: ReceiptData; poweredBy?: stri
           </div>
           {bi && l.nameAr && <div className="truncate" dir="rtl">{l.nameAr}</div>}
           {(l.unit === "PER_KG" || Math.abs(l.quantity) > 1) && (
-            <div className="pl-2 text-[11px]">
+            <div className="ps-2 text-[11px]">
               {l.unit === "PER_KG" ? `${formatWeight(Math.abs(l.quantity))} @ ${money(l.unitPricePence)}/kg` : `${Math.abs(l.quantity)} @ ${money(l.unitPricePence)}`}
             </div>
           )}
           {l.discountPence !== 0 && (
-            <div className="flex justify-between pl-2 text-[11px]"><span>{l.promotionName ?? "Discount"}</span><span>-{money(Math.abs(l.discountPence))}</span></div>
+            <div className="flex justify-between ps-2 text-[11px]"><span>{l.promotionName ?? "Discount"}</span><span>-{money(Math.abs(l.discountPence))}</span></div>
           )}
         </div>
       ))}
@@ -115,15 +115,15 @@ export function ReceiptView({ r, poweredBy }: { r: ReceiptData; poweredBy?: stri
       <div className="my-2 border-t border-dashed border-black" />
       <div className="grid grid-cols-4 text-[11px]">
         <span>{bi ? <>VAT<br /><span dir="rtl">الضريبة</span></> : "VAT"}</span>
-        <span className="text-right">{bi ? <>Rate<br />{AR.rate}</> : "Rate"}</span>
-        <span className="text-right">{bi ? <>Net<br />{AR.net}</> : "Net"}</span>
-        <span className="text-right">{bi ? <>VAT<br />{AR.vat.split(" ")[0]}</> : "VAT"}</span>
+        <span className="text-end">{bi ? <>Rate<br />{AR.rate}</> : "Rate"}</span>
+        <span className="text-end">{bi ? <>Net<br />{AR.net}</> : "Net"}</span>
+        <span className="text-end">{bi ? <>VAT<br />{AR.vat.split(" ")[0]}</> : "VAT"}</span>
         {r.vat.map((v) => (
           <span key={v.vatCode} className="contents">
             <span>{VAT_LETTERS[v.vatCode]}</span>
-            <span className="text-right">{v.vatCode === "EXEMPT" ? (bi ? `Exempt ${AR.exempt}` : "Exempt") : `${v.vatRate / 100}%`}</span>
-            <span className="text-right">{money(v.grossPence - v.vatPence)}</span>
-            <span className="text-right">{money(v.vatPence)}</span>
+            <span className="text-end">{v.vatCode === "EXEMPT" ? (bi ? `Exempt ${AR.exempt}` : "Exempt") : `${v.vatRate / 100}%`}</span>
+            <span className="text-end">{money(v.grossPence - v.vatPence)}</span>
+            <span className="text-end">{money(v.vatPence)}</span>
           </span>
         ))}
       </div>

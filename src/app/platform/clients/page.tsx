@@ -35,10 +35,10 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
             <input name="q" defaultValue={needle} className="input max-w-xs" placeholder="Search clients and contacts" />
             {archived === "1" && <input type="hidden" name="archived" value="1" />}
             <button className="btn-secondary">Search</button>
-            <Link href={archived === "1" ? "/platform/clients" : "/platform/clients?archived=1"} className="ml-auto self-center text-sm text-slate-500">{archived === "1" ? "Show current clients" : "Show archived"}</Link>
+            <Link href={archived === "1" ? "/platform/clients" : "/platform/clients?archived=1"} className="ms-auto self-center text-sm text-slate-500">{archived === "1" ? "Show current clients" : "Show archived"}</Link>
           </form>
           <table className="table">
-            <thead><tr><th>Client</th><th>Contact</th><th>Looked after by</th><th className="text-right">Quotes</th><th className="text-right">Invoices</th><th className="text-right">Owed</th></tr></thead>
+            <thead><tr><th>Client</th><th>Contact</th><th>Looked after by</th><th className="text-end">Quotes</th><th className="text-end">Invoices</th><th className="text-end">Owed</th></tr></thead>
             <tbody>
               {clients.map((c) => {
                 const owed = new Map<string, number>();
@@ -48,8 +48,8 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                     <td><Link href={`/platform/clients/${c.id}`} className="font-semibold text-violet-700">{c.name}</Link><div className="text-xs text-slate-500">{[c.town, c.country !== "United Kingdom" ? c.country : null].filter(Boolean).join(", ")}</div></td>
                     <td className="text-xs">{c.email}<br />{c.phone}</td>
                     <td className="text-xs">{c.ownerId ? names[c.ownerId] ?? "" : ""}</td>
-                    <td className="text-right">{c._count.quotes}</td><td className="text-right">{c._count.invoices}</td>
-                    <td className="text-right tabular-nums">{[...owed].map(([cur, n]) => <div key={cur}>{formatMoney(n, cur)}</div>)}</td>
+                    <td className="text-end">{c._count.quotes}</td><td className="text-end">{c._count.invoices}</td>
+                    <td className="text-end tabular-nums">{[...owed].map(([cur, n]) => <div key={cur}>{formatMoney(n, cur)}</div>)}</td>
                   </tr>
                 );
               })}

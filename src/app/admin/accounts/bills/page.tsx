@@ -7,10 +7,12 @@ import { PageHeader } from "@/components/admin";
 
 import { AccountsTabs } from "../Tabs";
 import { BillForm } from "./BillForm";
+import { getT } from "@/lib/i18n/server";
 
 export const metadata = { title: "Bills & expenses" };
 
 export default async function Bills({ searchParams }: { searchParams: Promise<{ show?: string; po?: string }> }) {
+  const t = await getT();
   const s = await requireAdmin();
   const f = await orgFormat(s.orgId);
   const sp = await searchParams;
@@ -27,26 +29,26 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <div>
-      <PageHeader title="Bills & expenses" sub="Supplier invoices, rent, utilities and anything else the business pays for. VAT you pay is reclaimed on your VAT return." />
+      <PageHeader title={t("Bills & expenses")} sub={t("Supplier invoices, rent, utilities and anything else the business pays for. VAT you pay is reclaimed on your VAT return.")} />
       <AccountsTabs current="/admin/accounts/bills" />
       <div className="grid gap-6 xl:grid-cols-[1fr_400px]">
         <div className="card overflow-x-auto p-0">
           <div className="flex gap-2 border-b border-slate-100 p-3 text-sm">
-            <a href="/admin/accounts/bills" className={`badge px-3 py-1 ${sp.show !== "unpaid" ? "bg-brand-700 text-white" : "ring-1 ring-slate-200"}`}>All</a>
-            <a href="/admin/accounts/bills?show=unpaid" className={`badge px-3 py-1 ${sp.show === "unpaid" ? "bg-brand-700 text-white" : "ring-1 ring-slate-200"}`}>Unpaid</a>
+            <a href="/admin/accounts/bills" className={`badge px-3 py-1 ${sp.show !== "unpaid" ? "bg-brand-700 text-white" : "ring-1 ring-slate-200"}`}>{t("All")}</a>
+            <a href="/admin/accounts/bills?show=unpaid" className={`badge px-3 py-1 ${sp.show === "unpaid" ? "bg-brand-700 text-white" : "ring-1 ring-slate-200"}`}>{t("Unpaid")}</a>
           </div>
           <table className="table">
-            <thead><tr><th>Date</th><th>From</th><th>For</th><th className="text-right">Net</th><th className="text-right">VAT</th><th className="text-right">Total</th><th>Status</th></tr></thead>
+            <thead><tr><th>{t("Date")}</th><th>{t("From")}</th><th>{t("For")}</th><th className="text-end">{t("Net")}</th><th className="text-end">{t("VAT")}</th><th className="text-end">{t("Total")}</th><th>{t("Status")}</th></tr></thead>
             <tbody>{bills.map((b) => (
               <tr key={b.id}>
                 <td>{f.date(b.date)}</td><td><b>{b.payee}</b>{b.reference && <div className="text-xs text-slate-400">#{b.reference}</div>}</td>
                 <td className="text-xs">{names.get(b.accountId)}</td>
-                <td className="text-right">{f.money(b.netPence)}</td><td className="text-right">{f.money(b.vatPence)}</td><td className="text-right font-semibold">{f.money(b.grossPence)}</td>
-                <td>{b.paidAt ? <span className="badge bg-emerald-100 text-emerald-800">Paid {f.date(b.paidAt)}</span> : <span className="badge bg-amber-100 text-amber-800">Unpaid</span>}</td>
+                <td className="text-end">{f.money(b.netPence)}</td><td className="text-end">{f.money(b.vatPence)}</td><td className="text-end font-semibold">{f.money(b.grossPence)}</td>
+                <td>{b.paidAt ? <span className="badge bg-emerald-100 text-emerald-800">Paid {f.date(b.paidAt)}</span> : <span className="badge bg-amber-100 text-amber-800">{t("Unpaid")}</span>}</td>
               </tr>
             ))}</tbody>
           </table>
-          {bills.length === 0 && <p className="p-6 text-center text-sm text-slate-500">No bills yet.</p>}
+          {bills.length === 0 && <p className="p-6 text-center text-sm text-slate-500">{t("No bills yet.")}</p>}
         </div>
         <div id="new" className="scroll-mt-6"><BillForm region={f.region} today={f.today()} prefill={prefill}
           accounts={spendTo.map((a) => ({ id: a.id, label: `${a.code} ${a.name}`, stock: a.systemKey === "STOCK" }))}

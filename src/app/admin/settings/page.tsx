@@ -2,11 +2,13 @@ import { requireAdmin } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
 import { PageHeader } from "@/components/admin";
 import { SettingsForm } from "./SettingsForm";
+import { getT } from "@/lib/i18n/server";
 import { PLAN_FEATURES, planAllows } from "@/lib/plans";
 
 export const metadata = { title: "Settings" };
 
 export default async function Settings() {
+  const t = await getT();
   const s = await requireAdmin("OWNER");
   const [org, st, sold] = await Promise.all([
     db.organization.findUnique({ where: { id: s.orgId } }),
@@ -16,7 +18,7 @@ export default async function Settings() {
   const { stripeSecretKey, sumupApiKey, sumupMerchantCode, dojoApiKey, ...flags } = st;
   return (
     <div>
-      <PageHeader title="Settings" sub="Switch on only what your shop needs. Everything else stays out of the way at the till." />
+      <PageHeader title={t("Settings")} sub={t("Switch on only what your shop needs. Everything else stays out of the way at the till.")} />
       <SettingsForm
         org={{ name: org!.name, nameAr: org!.nameAr ?? "", vatNumber: org!.vatNumber ?? "", companyNo: org!.companyNo ?? "", receiptFooter: org!.receiptFooter ?? "", country: org!.country, countryLocked: !!sold }}
         flags={flags}

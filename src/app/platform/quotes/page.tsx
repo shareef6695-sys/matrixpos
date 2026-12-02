@@ -23,10 +23,10 @@ export default async function Quotes({ searchParams }: { searchParams: Promise<{
       <Tabs base="/platform/quotes" current={status ?? "all"} tabs={TABS} />
       <div className="card overflow-x-auto p-0">
         <table className="table">
-          <thead><tr><th>Number</th><th>Client</th><th>Title</th><th>Date</th><th>Valid until</th><th>Status</th><th className="text-right">Total</th></tr></thead>
+          <thead><tr><th>Number</th><th>Client</th><th>Title</th><th>Date</th><th>Valid until</th><th>Status</th><th className="text-end">Total</th></tr></thead>
           <tbody>
             {quotes.map((q) => (
-              <tr key={q.id}><td><Link href={`/platform/quotes/${q.id}`} className="font-mono text-xs font-semibold text-violet-700">{q.number}</Link></td><td>{q.client.name}</td><td>{q.title}</td><td>{fmtDate(q.issueDate)}</td><td>{q.expiryDate ? fmtDate(q.expiryDate) : ""}</td><td><Pill s={q.status} map={QUOTE_STATUS} /></td><td className="text-right tabular-nums">{formatMoney(q.totalMinor, q.currency)}</td></tr>
+              <tr key={q.id}><td><Link href={`/platform/quotes/${q.id}`} className="font-mono text-xs font-semibold text-violet-700">{q.number}</Link></td><td>{q.client.name}</td><td>{q.title}</td><td>{fmtDate(q.issueDate)}</td><td>{q.expiryDate ? fmtDate(q.expiryDate) : ""}</td><td><Pill s={q.status} map={QUOTE_STATUS} /></td><td className="text-end tabular-nums">{formatMoney(q.totalMinor, q.currency)}</td></tr>
             ))}
             {!quotes.length && <tr><td colSpan={7} className="text-center text-slate-500">No quotes here.</td></tr>}
           </tbody>

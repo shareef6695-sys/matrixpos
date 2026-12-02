@@ -23,15 +23,15 @@ function Rows({ title, rows, total, totalLabel }: { title?: string; rows: Balanc
     <>
       {title && <tr><td colSpan={2} className="pt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</td></tr>}
       {rows.map((r) => (
-        <tr key={r.id}><td className="py-1 pl-3"><Link href={`/platform/accounts/ledger/${r.id}`} className="hover:text-violet-700"><span className="font-mono text-xs text-slate-400">{r.code}</span> {r.name}</Link></td><td className="text-right tabular-nums">{formatGBP(r.balance)}</td></tr>
+        <tr key={r.id}><td className="py-1 ps-3"><Link href={`/platform/accounts/ledger/${r.id}`} className="hover:text-violet-700"><span className="font-mono text-xs text-slate-400">{r.code}</span> {r.name}</Link></td><td className="text-end tabular-nums">{formatGBP(r.balance)}</td></tr>
       ))}
-      {total !== undefined && <tr className="font-semibold"><td className="border-t border-slate-200 py-1">{totalLabel}</td><td className="border-t border-slate-200 text-right tabular-nums">{formatGBP(total)}</td></tr>}
+      {total !== undefined && <tr className="font-semibold"><td className="border-t border-slate-200 py-1">{totalLabel}</td><td className="border-t border-slate-200 text-end tabular-nums">{formatGBP(total)}</td></tr>}
     </>
   );
 }
 
 const Total = ({ label, n, big }: { label: string; n: number; big?: boolean }) => (
-  <tr className={big ? "text-base font-bold" : "font-semibold"}><td className="border-t-2 border-slate-300 py-2">{label}</td><td className="border-t-2 border-slate-300 text-right tabular-nums">{formatGBP(n)}</td></tr>
+  <tr className={big ? "text-base font-bold" : "font-semibold"}><td className="border-t-2 border-slate-300 py-2">{label}</td><td className="border-t-2 border-slate-300 text-end tabular-nums">{formatGBP(n)}</td></tr>
 );
 
 async function Aged({ kind }: { kind: "debtors" | "creditors" }) {
@@ -51,19 +51,19 @@ async function Aged({ kind }: { kind: "debtors" | "creditors" }) {
   return (
     <>
       <table className="table">
-        <thead><tr><th>{kind === "debtors" ? "Client" : "Supplier"}</th>{cols.map((c) => <th key={c} className="text-right">{c}</th>)}<th className="text-right">Total</th></tr></thead>
+        <thead><tr><th>{kind === "debtors" ? "Client" : "Supplier"}</th>{cols.map((c) => <th key={c} className="text-end">{c}</th>)}<th className="text-end">Total</th></tr></thead>
         <tbody>
           {[...byWho].sort((a, b) => a[0].localeCompare(b[0])).map(([who, r]) => (
-            <tr key={who}><td>{who}</td>{r.map((n, i) => <td key={i} className="text-right tabular-nums">{n ? formatGBP(n) : ""}</td>)}<td className="text-right font-semibold tabular-nums">{formatGBP(r.reduce((a, b) => a + b, 0))}</td></tr>
+            <tr key={who}><td>{who}</td>{r.map((n, i) => <td key={i} className="text-end tabular-nums">{n ? formatGBP(n) : ""}</td>)}<td className="text-end font-semibold tabular-nums">{formatGBP(r.reduce((a, b) => a + b, 0))}</td></tr>
           ))}
-          <tr className="font-bold">{["Total", ...totals.map(formatGBP), formatGBP(totals.reduce((a, b) => a + b, 0))].map((v, i) => <td key={i} className={i ? "text-right tabular-nums" : ""}>{v}</td>)}</tr>
+          <tr className="font-bold">{["Total", ...totals.map(formatGBP), formatGBP(totals.reduce((a, b) => a + b, 0))].map((v, i) => <td key={i} className={i ? "text-end tabular-nums" : ""}>{v}</td>)}</tr>
         </tbody>
       </table>
       <h3 className="mb-2 mt-6 text-sm font-semibold">Each {kind === "debtors" ? "invoice" : "bill"}</h3>
       <table className="table text-sm">
         <tbody>
           {docs.sort((a, b) => a.due.getTime() - b.due.getTime()).map((d) => (
-            <tr key={d.href}><td><Link href={d.href} className="text-violet-700">{d.ref || "(no reference)"}</Link></td><td>{d.who}</td><td>Due {fmtDate(d.due)}</td><td className="text-right tabular-nums">{formatMoney(d.left, d.currency)}</td></tr>
+            <tr key={d.href}><td><Link href={d.href} className="text-violet-700">{d.ref || "(no reference)"}</Link></td><td>{d.who}</td><td>Due {fmtDate(d.due)}</td><td className="text-end tabular-nums">{formatMoney(d.left, d.currency)}</td></tr>
           ))}
         </tbody>
       </table>
@@ -106,7 +106,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
         <Rows title="Liabilities" rows={b.liabilities} total={b.totalLiabilities} totalLabel="Total liabilities" />
         <Total label="Net assets" n={b.netAssets} big />
         <Rows title="Capital and reserves" rows={b.equity} />
-        <tr><td className="py-1 pl-3">Profit not yet moved to retained profit</td><td className="text-right tabular-nums">{formatGBP(b.profit)}</td></tr>
+        <tr><td className="py-1 ps-3">Profit not yet moved to retained profit</td><td className="text-end tabular-nums">{formatGBP(b.profit)}</td></tr>
         <Total label="Total capital and reserves" n={b.totalEquity} big />
         {b.netAssets !== b.totalEquity && <tr><td colSpan={2} className="pt-3 text-xs text-red-700">These don&apos;t agree, which shouldn&apos;t happen. Please report it.</td></tr>}
       </tbody></table>
@@ -115,10 +115,10 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
     const t = trialBalance(await hqBalances({ lt }));
     body = (
       <table className="table text-sm">
-        <thead><tr><th>Account</th><th className="text-right">Debit</th><th className="text-right">Credit</th></tr></thead>
+        <thead><tr><th>Account</th><th className="text-end">Debit</th><th className="text-end">Credit</th></tr></thead>
         <tbody>
-          {t.rows.map((x) => <tr key={x.id}><td><span className="font-mono text-xs text-slate-400">{x.code}</span> {x.name}</td><td className="text-right tabular-nums">{x.dr ? formatGBP(x.dr) : ""}</td><td className="text-right tabular-nums">{x.cr ? formatGBP(x.cr) : ""}</td></tr>)}
-          <tr className="font-bold"><td>Total</td><td className="text-right tabular-nums">{formatGBP(t.totalDr)}</td><td className="text-right tabular-nums">{formatGBP(t.totalCr)}</td></tr>
+          {t.rows.map((x) => <tr key={x.id}><td><span className="font-mono text-xs text-slate-400">{x.code}</span> {x.name}</td><td className="text-end tabular-nums">{x.dr ? formatGBP(x.dr) : ""}</td><td className="text-end tabular-nums">{x.cr ? formatGBP(x.cr) : ""}</td></tr>)}
+          <tr className="font-bold"><td>Total</td><td className="text-end tabular-nums">{formatGBP(t.totalDr)}</td><td className="text-end tabular-nums">{formatGBP(t.totalCr)}</td></tr>
         </tbody>
       </table>
     );
@@ -132,11 +132,11 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
     const cash = (b: Balance[]) => b.filter((a) => a.isBank).reduce((n, a) => n + a.balance, 0);
     body = (
       <table className="w-full text-sm"><tbody>
-        <tr><td className="py-1">Cash at the start</td><td className="text-right tabular-nums">{formatGBP(cash(opening))}</td></tr>
+        <tr><td className="py-1">Cash at the start</td><td className="text-end tabular-nums">{formatGBP(cash(opening))}</td></tr>
         {(["Operating", "Investing", "Financing"] as const).map((s) => (
           <Fragment key={s}>
             <tr><td colSpan={2} className="pt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">{s}</td></tr>
-            {c.rows.filter((x) => x.section === s).map((x) => <tr key={x.id}><td className="py-1 pl-3"><span className="font-mono text-xs text-slate-400">{x.code}</span> {x.name}</td><td className="text-right tabular-nums">{formatGBP(x.amount)}</td></tr>)}
+            {c.rows.filter((x) => x.section === s).map((x) => <tr key={x.id}><td className="py-1 ps-3"><span className="font-mono text-xs text-slate-400">{x.code}</span> {x.name}</td><td className="text-end tabular-nums">{formatGBP(x.amount)}</td></tr>)}
           </Fragment>
         ))}
         <Total label="Net change in cash" n={c.net} />

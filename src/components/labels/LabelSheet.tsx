@@ -46,15 +46,15 @@ export function LabelSheet({ initial, catalogue, initialKind, initialFormat, qrB
       <div className="no-print grid gap-6 xl:grid-cols-[1fr_340px]">
         <div className="card overflow-x-auto p-0">
           <table className="table">
-            <thead><tr><th>Product</th><th>Barcode</th><th className="text-right">Price</th><th className="text-right">Labels</th><th /></tr></thead>
+            <thead><tr><th>Product</th><th>Barcode</th><th className="text-end">Price</th><th className="text-end">Labels</th><th /></tr></thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.productId}>
                   <td className="font-medium">{r.name}</td>
                   <td className="text-slate-500">{r.barcode ?? (r.perKg ? (r.plu ? `PLU ${r.plu}` : "weighed") : <span className="text-amber-700">none</span>)}</td>
-                  <td className="text-right">{formatGBP(r.pricePence)}{r.perKg && "/kg"}</td>
-                  <td className="text-right"><input type="number" min={0} max={1000} value={r.count} onChange={(e) => setCount(i, e.target.valueAsNumber)} className="input w-20 text-right" aria-label={`Labels for ${r.name}`} /></td>
-                  <td className="text-right"><button type="button" onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))} className="text-sm text-slate-500 hover:text-red-600">Remove</button></td>
+                  <td className="text-end">{formatGBP(r.pricePence)}{r.perKg && "/kg"}</td>
+                  <td className="text-end"><input type="number" min={0} max={1000} value={r.count} onChange={(e) => setCount(i, e.target.valueAsNumber)} className="input w-20 text-end" aria-label={`Labels for ${r.name}`} /></td>
+                  <td className="text-end"><button type="button" onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))} className="text-sm text-slate-500 hover:text-red-600">Remove</button></td>
                 </tr>
               ))}
               {!rows.length && <tr><td colSpan={5} className="p-6 text-center text-slate-500">Add products below to print their labels.</td></tr>}
@@ -63,9 +63,9 @@ export function LabelSheet({ initial, catalogue, initialKind, initialFormat, qrB
           <div className="relative border-t border-slate-100 p-3">
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add a product: type a name, barcode or PLU" className="input" aria-label="Add a product" />
             {matches.length > 0 && (
-              <ul className="absolute left-3 right-3 z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+              <ul className="absolute start-3 end-3 z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
                 {matches.map((p) => (
-                  <li key={p.productId}><button type="button" onClick={() => add(p)} className="flex w-full justify-between px-3 py-2 text-left text-sm hover:bg-slate-50"><span>{p.name}</span><span className="text-slate-500">{p.barcode ?? p.plu ?? ""}</span></button></li>
+                  <li key={p.productId}><button type="button" onClick={() => add(p)} className="flex w-full justify-between px-3 py-2 text-start text-sm hover:bg-slate-50"><span>{p.name}</span><span className="text-slate-500">{p.barcode ?? p.plu ?? ""}</span></button></li>
                 ))}
               </ul>
             )}

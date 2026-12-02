@@ -105,14 +105,14 @@ export default async function PlatformShop({ params, searchParams }: { params: P
             {invoices.length === 0 ? <p className="px-5 pb-4 pt-2 text-sm text-slate-500">No invoices yet.</p> : (
               <div className="overflow-x-auto">
                 <table className="table">
-                  <thead><tr><th>Number</th><th>Date</th><th>Status</th><th className="text-right">Total</th><th /></tr></thead>
+                  <thead><tr><th>Number</th><th>Date</th><th>Status</th><th className="text-end">Total</th><th /></tr></thead>
                   <tbody>
                     {invoices.map((i) => (
                       <tr key={i.id}>
                         <td><a href={`/invoice/${i.id}`} className="font-mono text-brand-700 hover:underline">{i.number}</a><div className="text-xs text-slate-500">{i.method === "CARD" ? "card" : "bank transfer"}{i.emailedAt ? " · emailed" : ""}</div></td>
                         <td className="whitespace-nowrap">{fmtDate(i.issuedAt)}</td>
                         <td>{i.status === "PAID" ? `Paid ${i.paidAt ? fmtDate(i.paidAt) : ""}` : i.status === "VOID" ? "Cancelled" : `Due ${i.dueAt ? fmtDate(i.dueAt) : ""}`}</td>
-                        <td className="text-right tabular-nums">{formatGBP(i.totalPence)}</td>
+                        <td className="text-end tabular-nums">{formatGBP(i.totalPence)}</td>
                         <td>
                           <div className="flex flex-wrap justify-end gap-2 text-xs">
                             {i.status === "OPEN" && i.method === "BANK" && invAct("paid", "Mark paid", i.id, "font-semibold text-emerald-700 hover:underline")}

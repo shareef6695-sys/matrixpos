@@ -91,7 +91,7 @@ export function HqShell({ groups, who, isOwner, initialCollapsed, search, childr
       title={compact ? it.label : undefined}
       aria-label={compact ? it.label : undefined}
       aria-current={active(it.href) ? "page" : undefined}
-      className={`flex items-center gap-3 rounded-lg text-sm ${sub ? "py-1.5 pl-11 pr-3" : `py-2 font-medium ${compact ? "justify-center px-2" : "px-3"}`} ${active(it.href) ? "bg-violet-50 font-semibold text-violet-800" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+      className={`flex items-center gap-3 rounded-lg text-sm ${sub ? "py-1.5 ps-11 pe-3" : `py-2 font-medium ${compact ? "justify-center px-2" : "px-3"}`} ${active(it.href) ? "bg-violet-50 font-semibold text-violet-800" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
     >
       {!sub && <Icon name={it.icon} />}
       {!compact && <span className="truncate">{it.label}</span>}
@@ -118,7 +118,7 @@ export function HqShell({ groups, who, isOwner, initialCollapsed, search, childr
           <div key={gi}>
             <button type="button" onClick={() => setExpanded(isOpen ? null : g.title)} aria-expanded={isOpen} className={`${cls} px-3`}>
               <Icon name={g.icon} />
-              <span className="flex-1 truncate text-left">{g.title}</span>
+              <span className="flex-1 truncate text-start">{g.title}</span>
               <Icon name="chevron" className={`h-4 w-4 text-slate-400 transition-transform ${isOpen ? "rotate-90" : ""}`} />
             </button>
             {isOpen && <div className="mb-1 mt-0.5 space-y-0.5">{g.items.map((it) => <div key={it.href}>{link(it, false, true, onPick)}</div>)}</div>}
@@ -183,7 +183,7 @@ export function HqShell({ groups, who, isOwner, initialCollapsed, search, childr
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-slate-900/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-white shadow-xl">
+          <aside className="absolute inset-y-0 start-0 flex w-72 max-w-[85%] flex-col bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
               <span className="flex items-center gap-2"><Logo className="text-lg" /><span className="badge bg-violet-100 text-violet-800">HQ</span></span>
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Close menu"><Icon name="close" /></button>

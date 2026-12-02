@@ -34,9 +34,9 @@ export function londonRange(from: string, to: string, tz = TZ) {
   return { gte: londonDayStart(from, tz), lt: londonDayStart(addDays(to, 1), tz) };
 }
 
-export const fmtDateTime = (d: Date | string, tz = TZ) =>
-  new Date(d).toLocaleString("en-GB", { timeZone: tz, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-export const fmtDate = (d: Date | string, tz = TZ) => new Date(d).toLocaleDateString("en-GB", { timeZone: tz, day: "2-digit", month: "short", year: "numeric" });
+export const fmtDateTime = (d: Date | string, tz = TZ, locale = "en-GB") =>
+  new Date(d).toLocaleString(locale, { timeZone: tz, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+export const fmtDate = (d: Date | string, tz = TZ, locale = "en-GB") => new Date(d).toLocaleDateString(locale, { timeZone: tz, day: "2-digit", month: "short", year: "numeric" });
 
 /** Shop-local names for the functions above; they read better outside the UK. */
 export const localDate = londonDate;

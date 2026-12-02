@@ -118,17 +118,17 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
         <div className="card">
           <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Open leads</h2>{h.can("leads.view") && <Link href="/platform/leads" className="text-sm font-semibold text-violet-700">Pipeline</Link>}</div>
           <table className="table">
-            <tbody>{pipeline.map((p) => <tr key={p.s}><td>{LEAD_STAGE_LABEL[p.s]}</td><td className="text-right">{p.n}</td><td className="text-right tabular-nums">{formatGBP(p.value)}</td></tr>)}</tbody>
+            <tbody>{pipeline.map((p) => <tr key={p.s}><td>{LEAD_STAGE_LABEL[p.s]}</td><td className="text-end">{p.n}</td><td className="text-end tabular-nums">{formatGBP(p.value)}</td></tr>)}</tbody>
           </table>
           {missingRate.size > 0 && <p className="mt-2 text-xs text-amber-700">Leads in {[...missingRate].join(", ")} are left out of the values until you add an exchange rate.</p>}
         </div>
         <div className="card lg:col-span-2 overflow-x-auto p-0">
           <div className="flex items-center justify-between p-4"><h2 className="font-semibold">Overdue invoices</h2><Link href="/platform/invoices?f=overdue" className="text-sm font-semibold text-violet-700">All overdue</Link></div>
           <table className="table">
-            <thead><tr><th>Invoice</th><th>Client</th><th>Due</th><th className="text-right">Left to pay</th></tr></thead>
+            <thead><tr><th>Invoice</th><th>Client</th><th>Due</th><th className="text-end">Left to pay</th></tr></thead>
             <tbody>
               {overdue.slice(0, 8).map((i) => (
-                <tr key={i.id}><td><Link className="font-mono text-xs font-semibold text-violet-700" href={`/platform/invoices/${i.id}`}>{i.number}</Link></td><td>{i.client.name}</td><td className="text-red-700">{fmtDate(i.dueDate)}</td><td className="text-right tabular-nums">{formatMoney(i.totalMinor - i.paidMinor, i.currency)}</td></tr>
+                <tr key={i.id}><td><Link className="font-mono text-xs font-semibold text-violet-700" href={`/platform/invoices/${i.id}`}>{i.number}</Link></td><td>{i.client.name}</td><td className="text-red-700">{fmtDate(i.dueDate)}</td><td className="text-end tabular-nums">{formatMoney(i.totalMinor - i.paidMinor, i.currency)}</td></tr>
               ))}
               {!overdue.length && <tr><td colSpan={4} className="text-center text-slate-500">Nothing overdue.</td></tr>}
             </tbody>
@@ -137,10 +137,10 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
         <div className="card lg:col-span-2 overflow-x-auto p-0">
           <h2 className="p-4 font-semibold">Latest invoices</h2>
           <table className="table">
-            <thead><tr><th>Invoice</th><th>Client</th><th>Date</th><th>Status</th><th className="text-right">Total</th></tr></thead>
+            <thead><tr><th>Invoice</th><th>Client</th><th>Date</th><th>Status</th><th className="text-end">Total</th></tr></thead>
             <tbody>
               {recent.map((i) => (
-                <tr key={i.id}><td><Link className="font-mono text-xs font-semibold text-violet-700" href={`/platform/invoices/${i.id}`}>{i.number}</Link></td><td>{i.client.name}</td><td>{fmtDate(i.issueDate)}</td><td><Pill s={i.status} map={INVOICE_STATUS} /></td><td className="text-right tabular-nums">{formatMoney(i.totalMinor, i.currency)}</td></tr>
+                <tr key={i.id}><td><Link className="font-mono text-xs font-semibold text-violet-700" href={`/platform/invoices/${i.id}`}>{i.number}</Link></td><td>{i.client.name}</td><td>{fmtDate(i.issueDate)}</td><td><Pill s={i.status} map={INVOICE_STATUS} /></td><td className="text-end tabular-nums">{formatMoney(i.totalMinor, i.currency)}</td></tr>
               ))}
               {!recent.length && <tr><td colSpan={5} className="text-center text-slate-500">No invoices yet. <Link href="/platform/invoices/new" className="font-semibold text-violet-700">Create your first</Link>.</td></tr>}
             </tbody>

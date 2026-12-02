@@ -39,8 +39,8 @@ export default async function VatReturn({ params }: { params: Promise<{ id: stri
                 return (
                   <tr key={i} className={i === 4 ? "text-base font-bold" : ""}>
                     <td className="w-12 py-2 align-top font-mono text-xs text-slate-400">Box {i + 1}</td>
-                    <td className="py-2 pr-3">{label}</td>
-                    <td className="py-2 text-right tabular-nums">{value(n, i)}</td>
+                    <td className="py-2 pe-3">{label}</td>
+                    <td className="py-2 text-end tabular-nums">{value(n, i)}</td>
                   </tr>
                 );
               })}
@@ -52,7 +52,7 @@ export default async function VatReturn({ params }: { params: Promise<{ id: stri
             wages, depreciation, exchange differences and Corporation Tax. Boxes 2, 8 and 9 are for trade in goods with the EU from Northern Ireland, so are nil.
             {" "}Standard accounting (invoice basis) is assumed.
           </p>
-          <p className="mt-2 text-xs">{vatAccounts.map((a) => <Link key={a.id} href={`/platform/accounts/ledger/${a.id}`} className="mr-3 text-violet-700">{a.code} {a.name}</Link>)}</p>
+          <p className="mt-2 text-xs">{vatAccounts.map((a) => <Link key={a.id} href={`/platform/accounts/ledger/${a.id}`} className="me-3 text-violet-700">{a.code} {a.name}</Link>)}</p>
         </div>
         <div className="space-y-4 print:hidden">
           {r.status === "FILED" ? (

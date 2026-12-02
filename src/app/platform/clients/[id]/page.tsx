@@ -52,9 +52,9 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             <div className="card overflow-x-auto p-0">
               <h2 className="p-4 font-semibold">Invoices</h2>
               <table className="table">
-                <thead><tr><th>Number</th><th>Date</th><th>Due</th><th>Status</th><th className="text-right">Total</th><th className="text-right">Left to pay</th></tr></thead>
+                <thead><tr><th>Number</th><th>Date</th><th>Due</th><th>Status</th><th className="text-end">Total</th><th className="text-end">Left to pay</th></tr></thead>
                 <tbody>
-                  {c.invoices.map((i) => <tr key={i.id}><td><Link href={`/platform/invoices/${i.id}`} className="font-mono text-xs font-semibold text-violet-700">{i.number}</Link></td><td>{fmtDate(i.issueDate)}</td><td>{fmtDate(i.dueDate)}</td><td><Pill s={i.status} map={INVOICE_STATUS} /></td><td className="text-right tabular-nums">{formatMoney(i.totalMinor, i.currency)}</td><td className="text-right tabular-nums">{i.status === "VOID" ? "" : formatMoney(i.totalMinor - i.paidMinor, i.currency)}</td></tr>)}
+                  {c.invoices.map((i) => <tr key={i.id}><td><Link href={`/platform/invoices/${i.id}`} className="font-mono text-xs font-semibold text-violet-700">{i.number}</Link></td><td>{fmtDate(i.issueDate)}</td><td>{fmtDate(i.dueDate)}</td><td><Pill s={i.status} map={INVOICE_STATUS} /></td><td className="text-end tabular-nums">{formatMoney(i.totalMinor, i.currency)}</td><td className="text-end tabular-nums">{i.status === "VOID" ? "" : formatMoney(i.totalMinor - i.paidMinor, i.currency)}</td></tr>)}
                   {!c.invoices.length && <tr><td colSpan={6} className="text-center text-slate-500">No invoices yet.</td></tr>}
                 </tbody>
               </table>
@@ -64,9 +64,9 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             <div className="card overflow-x-auto p-0">
               <h2 className="p-4 font-semibold">Quotes</h2>
               <table className="table">
-                <thead><tr><th>Number</th><th>Title</th><th>Date</th><th>Status</th><th className="text-right">Total</th></tr></thead>
+                <thead><tr><th>Number</th><th>Title</th><th>Date</th><th>Status</th><th className="text-end">Total</th></tr></thead>
                 <tbody>
-                  {c.quotes.map((q) => <tr key={q.id}><td><Link href={`/platform/quotes/${q.id}`} className="font-mono text-xs font-semibold text-violet-700">{q.number}</Link></td><td>{q.title}</td><td>{fmtDate(q.issueDate)}</td><td><Pill s={q.status} map={QUOTE_STATUS} /></td><td className="text-right tabular-nums">{formatMoney(q.totalMinor, q.currency)}</td></tr>)}
+                  {c.quotes.map((q) => <tr key={q.id}><td><Link href={`/platform/quotes/${q.id}`} className="font-mono text-xs font-semibold text-violet-700">{q.number}</Link></td><td>{q.title}</td><td>{fmtDate(q.issueDate)}</td><td><Pill s={q.status} map={QUOTE_STATUS} /></td><td className="text-end tabular-nums">{formatMoney(q.totalMinor, q.currency)}</td></tr>)}
                   {!c.quotes.length && <tr><td colSpan={5} className="text-center text-slate-500">No quotes yet.</td></tr>}
                 </tbody>
               </table>
@@ -103,7 +103,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
               {c.contacts.map((p) => (
                 <li key={p.id}>
                   <details>
-                    <summary className="cursor-pointer"><b>{p.name}</b>{p.isPrimary && <span className="badge ml-1 bg-violet-100 text-violet-800">Main</span>} <span className="text-slate-500">{p.jobTitle}</span><div className="text-xs text-slate-500">{[p.email, p.phone].filter(Boolean).join(" · ")}</div></summary>
+                    <summary className="cursor-pointer"><b>{p.name}</b>{p.isPrimary && <span className="badge ms-1 bg-violet-100 text-violet-800">Main</span>} <span className="text-slate-500">{p.jobTitle}</span><div className="text-xs text-slate-500">{[p.email, p.phone].filter(Boolean).join(" · ")}</div></summary>
                     {edit && (
                       <form action={saveContact} className="mt-2 space-y-2">
                         <input type="hidden" name="clientId" value={c.id} /><input type="hidden" name="id" value={p.id} />

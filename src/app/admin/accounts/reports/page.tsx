@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/admin";
 import { addDays, londonDayStart } from "@/lib/dates";
 import { AccountsTabs } from "../Tabs";
 import { PrintButton } from "../../sales/[id]/PrintButton";
+import { getT } from "@/lib/i18n/server";
 
 export const metadata = { title: "Financial reports" };
 
@@ -21,6 +22,7 @@ function quarter(today: string) {
 }
 
 export default async function FinancialReports({ searchParams }: { searchParams: Promise<{ type?: string; from?: string; to?: string }> }) {
+  const t = await getT();
   const s = await requireAdmin();
   const f = await orgFormat(s.orgId);
   const sp = await searchParams;
@@ -39,11 +41,11 @@ export default async function FinancialReports({ searchParams }: { searchParams:
       <AccountsTabs current="/admin/accounts/reports" />
       <div className="no-print mb-4 flex flex-wrap items-end gap-2">
         {TYPES.map(([t, l]) => <Link key={t} href={link(t)} className={t === type ? "btn-primary" : "btn-secondary"}>{l}</Link>)}
-        <form className="ml-auto flex items-end gap-2">
+        <form className="ms-auto flex items-end gap-2">
           <input type="hidden" name="type" value={type} />
-          {type !== "bs" && type !== "tb" && <div><label className="label">From</label><input type="date" name="from" defaultValue={from} className="input" /></div>}
+          {type !== "bs" && type !== "tb" && <div><label className="label">{t("From")}</label><input type="date" name="from" defaultValue={from} className="input" /></div>}
           <div><label className="label">{type === "bs" || type === "tb" ? "As at" : "To"}</label><input type="date" name="to" defaultValue={to} className="input" /></div>
-          <button className="btn-secondary">Run</button>
+          <button className="btn-secondary">{t("Run")}</button>
         </form>
       </div>
       <div className="print-area card max-w-3xl">
@@ -58,33 +60,35 @@ export default async function FinancialReports({ searchParams }: { searchParams:
 
 type Money = (minor: number) => string;
 const Row = ({ l, v, m, bold, indent, href }: { l: string; v: number; m: Money; bold?: boolean; indent?: boolean; href?: string }) => (
-  <tr className={bold ? "font-semibold" : ""}><td className={indent ? "pl-6" : ""}>{href ? <Link className="text-brand-700" href={href}>{l}</Link> : l}</td><td className="text-right tabular-nums">{m(v)}</td></tr>
+  <tr className={bold ? "font-semibold" : ""}><td className={indent ? "ps-6" : ""}>{href ? <Link className="text-brand-700" href={href}>{l}</Link> : l}</td><td className="text-end tabular-nums">{m(v)}</td></tr>
 );
 const acctRows = (list: AccountBalance[], m: Money) => list.map((a) => <Row key={a.id} l={`${a.code} ${a.name}`} v={a.balance} m={m} indent href={`/admin/accounts/journals?account=${a.id}`} />);
 
 async function PL({ orgId, range }: { orgId: string; range: { gte: Date; lt: Date } }) {
+  const t = await getT();
   const f = await orgFormat(orgId);
   const p = await profitAndLoss(orgId, range);
   return (
     <table className="table"><tbody>
-      <tr><td colSpan={2} className="font-bold">Income</td></tr>{acctRows(p.income, f.money)}<Row m={f.money} l="Total income" v={p.totalIncome} bold />
-      <tr><td colSpan={2} className="pt-4 font-bold">Cost of sales</td></tr>{acctRows(p.cos, f.money)}<Row m={f.money} l="Total cost of sales" v={p.totalCos} bold />
+      <tr><td colSpan={2} className="font-bold">{t("Income")}</td></tr>{acctRows(p.income, f.money)}<Row m={f.money} l="Total income" v={p.totalIncome} bold />
+      <tr><td colSpan={2} className="pt-4 font-bold">{t("Cost of sales")}</td></tr>{acctRows(p.cos, f.money)}<Row m={f.money} l="Total cost of sales" v={p.totalCos} bold />
       <Row m={f.money} l={`Gross profit${p.totalIncome ? ` (${((p.grossProfit / p.totalIncome) * 100).toFixed(1)}% margin)` : ""}`} v={p.grossProfit} bold />
-      <tr><td colSpan={2} className="pt-4 font-bold">Overheads</td></tr>{acctRows(p.overheads, f.money)}<Row m={f.money} l="Total overheads" v={p.totalOverheads} bold />
-      <tr className="text-lg font-bold"><td>Net profit</td><td className={`text-right ${p.netProfit < 0 ? "text-red-600" : "text-emerald-700"}`}>{f.money(p.netProfit)}</td></tr>
+      <tr><td colSpan={2} className="pt-4 font-bold">{t("Overheads")}</td></tr>{acctRows(p.overheads, f.money)}<Row m={f.money} l="Total overheads" v={p.totalOverheads} bold />
+      <tr className="text-lg font-bold"><td>{t("Net profit")}</td><td className={`text-end ${p.netProfit < 0 ? "text-red-600" : "text-emerald-700"}`}>{f.money(p.netProfit)}</td></tr>
     </tbody></table>
   );
 }
 
 async function BS({ orgId, asAt }: { orgId: string; asAt: Date }) {
+  const t = await getT();
   const f = await orgFormat(orgId);
   const b = await balanceSheet(orgId, asAt);
   return (
     <table className="table"><tbody>
-      <tr><td colSpan={2} className="font-bold">Assets</td></tr>{acctRows(b.assets, f.money)}<Row m={f.money} l="Total assets" v={b.totalAssets} bold />
-      <tr><td colSpan={2} className="pt-4 font-bold">Liabilities</td></tr>{acctRows(b.liabilities, f.money)}<Row m={f.money} l="Total liabilities" v={b.totalLiabilities} bold />
+      <tr><td colSpan={2} className="font-bold">{t("Assets")}</td></tr>{acctRows(b.assets, f.money)}<Row m={f.money} l="Total assets" v={b.totalAssets} bold />
+      <tr><td colSpan={2} className="pt-4 font-bold">{t("Liabilities")}</td></tr>{acctRows(b.liabilities, f.money)}<Row m={f.money} l="Total liabilities" v={b.totalLiabilities} bold />
       <Row m={f.money} l="Net assets" v={b.netAssets} bold />
-      <tr><td colSpan={2} className="pt-4 font-bold">Capital and reserves</td></tr>{acctRows(b.equity, f.money)}<Row m={f.money} l="Profit to date" v={b.profit} indent />
+      <tr><td colSpan={2} className="pt-4 font-bold">{t("Capital and reserves")}</td></tr>{acctRows(b.equity, f.money)}<Row m={f.money} l="Profit to date" v={b.profit} indent />
       <Row m={f.money} l="Total capital" v={b.totalEquity} bold />
       {b.netAssets !== b.totalEquity && <tr><td colSpan={2} className="text-red-600">Out of balance by {f.money(b.netAssets - b.totalEquity)}</td></tr>}
     </tbody></table>
@@ -92,22 +96,24 @@ async function BS({ orgId, asAt }: { orgId: string; asAt: Date }) {
 }
 
 async function TB({ orgId, asAt }: { orgId: string; asAt: Date }) {
+  const t = await getT();
   const f = await orgFormat(orgId);
   const b = (await balances(orgId, { lt: asAt })).filter((a) => a.debit || a.credit);
   const net = b.map((a) => ({ ...a, dr: Math.max(0, a.debit - a.credit), cr: Math.max(0, a.credit - a.debit) }));
   const d = net.reduce((x, a) => x + a.dr, 0), c = net.reduce((x, a) => x + a.cr, 0);
   return (
     <table className="table">
-      <thead><tr><th>Account</th><th className="text-right">Debit</th><th className="text-right">Credit</th></tr></thead>
+      <thead><tr><th>{t("Account")}</th><th className="text-end">{t("Debit")}</th><th className="text-end">{t("Credit")}</th></tr></thead>
       <tbody>
-        {net.map((a) => <tr key={a.id}><td><Link className="text-brand-700" href={`/admin/accounts/journals?account=${a.id}`}>{a.code} {a.name}</Link></td><td className="text-right">{a.dr ? f.money(a.dr) : ""}</td><td className="text-right">{a.cr ? f.money(a.cr) : ""}</td></tr>)}
-        <tr className="font-bold"><td>Totals</td><td className="text-right">{f.money(d)}</td><td className={`text-right ${d !== c ? "text-red-600" : ""}`}>{f.money(c)}</td></tr>
+        {net.map((a) => <tr key={a.id}><td><Link className="text-brand-700" href={`/admin/accounts/journals?account=${a.id}`}>{a.code} {a.name}</Link></td><td className="text-end">{a.dr ? f.money(a.dr) : ""}</td><td className="text-end">{a.cr ? f.money(a.cr) : ""}</td></tr>)}
+        <tr className="font-bold"><td>{t("Totals")}</td><td className="text-end">{f.money(d)}</td><td className={`text-end ${d !== c ? "text-red-600" : ""}`}>{f.money(c)}</td></tr>
       </tbody>
     </table>
   );
 }
 
 async function VAT({ orgId, range }: { orgId: string; range: { gte: Date; lt: Date } }) {
+  const t = await getT();
   const f = await orgFormat(orgId);
   const v = await vatReturn(orgId, range);
   if (f.country.code !== "GB") {
@@ -121,7 +127,7 @@ async function VAT({ orgId, range }: { orgId: string; range: { gte: Date; lt: Da
     ];
     return (
       <>
-        <table className="table"><tbody>{gcc.map(([d, a], i) => <tr key={d} className={i === gcc.length - 1 ? "font-bold" : ""}><td>{d}</td><td className="text-right tabular-nums">{a}</td></tr>)}</tbody></table>
+        <table className="table"><tbody>{gcc.map(([d, a], i) => <tr key={d} className={i === gcc.length - 1 ? "font-bold" : ""}><td>{d}</td><td className="text-end tabular-nums">{a}</td></tr>)}</tbody></table>
         <p className="mt-4 text-xs text-slate-500">Worked out from your MatrixPOS ledger. Use these figures for your {f.country.authority} VAT return, or give them to your accountant.</p>
       </>
     );
@@ -140,8 +146,8 @@ async function VAT({ orgId, range }: { orgId: string; range: { gte: Date; lt: Da
   return (
     <>
       <table className="table">
-        <thead><tr><th>Box</th><th>Description</th><th className="text-right">Amount</th></tr></thead>
-        <tbody>{rows.map(([b, d, a]) => <tr key={b} className={b === "5" ? "font-bold" : ""}><td>{b}</td><td>{d}</td><td className="text-right tabular-nums">{a}</td></tr>)}</tbody>
+        <thead><tr><th>{t("Box")}</th><th>{t("Description")}</th><th className="text-end">{t("Amount")}</th></tr></thead>
+        <tbody>{rows.map(([b, d, a]) => <tr key={b} className={b === "5" ? "font-bold" : ""}><td>{b}</td><td>{d}</td><td className="text-end tabular-nums">{a}</td></tr>)}</tbody>
       </table>
       <p className="mt-4 text-xs text-slate-500">
         Worked out from your MatrixPOS ledger on standard VAT accounting. Box 7 counts bills and expenses entered under Accounts. Submit through

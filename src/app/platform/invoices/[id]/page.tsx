@@ -89,7 +89,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                 <li key={p.id} className="flex items-start justify-between gap-2">
                   <span>{fmtDate(p.date)} · {p.creditNoteId ? "Credit note" : PAYMENT_METHOD_LABEL[p.method as keyof typeof PAYMENT_METHOD_LABEL] ?? p.method}{p.reference ? ` · ${p.reference}` : ""}
                     {inv.currency !== "GBP" && <div className="text-xs text-slate-500">{formatGBP(p.gbpPence)} at {Number(p.perGbp)}</div>}</span>
-                  <span className="text-right tabular-nums">{formatMoney(p.amountMinor, inv.currency)}
+                  <span className="text-end tabular-nums">{formatMoney(p.amountMinor, inv.currency)}
                     {pay && !p.creditNoteId && <form action={deletePayment}><input type="hidden" name="id" value={p.id} /><button className="text-xs text-red-600">Delete</button></form>}</span>
                 </li>
               ))}

@@ -44,7 +44,7 @@ export function HmrcObligations({ load, prepare, known }: {
                 <tr key={o.periodKey}>
                   <td>{fmt(o.start)} to {fmt(o.end)}</td><td>{fmt(o.due)}</td>
                   <td>{o.status === "F" ? <span className="badge bg-emerald-100 text-emerald-800">Received{o.received ? ` ${fmt(o.received)}` : ""}</span> : <span className="badge bg-amber-100 text-amber-800">Open</span>}</td>
-                  <td className="text-right">
+                  <td className="text-end">
                     {o.status === "O" && (
                       <form action={prepare}>
                         <input type="hidden" name="start" value={o.start} /><input type="hidden" name="end" value={o.end} />

@@ -21,7 +21,7 @@ export function Timeline({ notes, clientId, leadId, canEdit }: { notes: HqNote[]
       )}
       <ul className="space-y-3 text-sm">
         {notes.map((n) => (
-          <li key={n.id} className="border-l-2 border-violet-200 pl-3">
+          <li key={n.id} className="border-s-2 border-violet-200 ps-3">
             <div className="text-xs text-slate-500">{KIND[n.kind] ?? n.kind} · {fmtDateTime(n.createdAt)}{n.userName ? ` · ${n.userName}` : ""}</div>
             <div className="whitespace-pre-line">{n.body}</div>
           </li>

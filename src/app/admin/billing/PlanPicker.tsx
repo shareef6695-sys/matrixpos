@@ -2,8 +2,10 @@
 import { useActionState } from "react";
 import { PricingCards } from "@/components/Pricing";
 import { requestPlan, payByCard, openCardPortal } from "@/lib/server/actions/billing";
+import { useT } from "@/components/I18n";
 
 export function PlanPicker({ current, paying, card, subscribed, vat }: { current: string; paying: boolean; card: boolean; subscribed: boolean; vat: boolean }) {
+  const t = useT();
   const [state, action, pending] = useActionState(requestPlan, undefined);
   const [cardState, cardAction, cardPending] = useActionState(payByCard, undefined);
   const msg = cardState ?? state;
@@ -26,7 +28,7 @@ export function PlanPicker({ current, paying, card, subscribed, vat }: { current
           if (card && subscribed) {
             return isCurrent ? (
               <div className="space-y-2">
-                <form action={openCardPortal}><button className="btn-primary w-full py-3">Manage card & invoices</button></form>
+                <form action={openCardPortal}><button className="btn-primary w-full py-3">{t("Manage card & invoices")}</button></form>
                 <form action={cardAction}>{fields}<button className="w-full text-center text-xs font-semibold text-slate-600 hover:text-slate-900" disabled={busy}>Switch to {yearly ? "yearly" : "monthly"} billing</button></form>
               </div>
             ) : (

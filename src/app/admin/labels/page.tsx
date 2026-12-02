@@ -8,12 +8,14 @@ import { PageHeader } from "@/components/admin";
 import { LabelSheet, type LabelItem } from "@/components/labels/LabelSheet";
 
 import { formatById } from "@/lib/labels";
+import { getT } from "@/lib/i18n/server";
 
 export const metadata = { title: "Print labels" };
 
 type SP = { po?: string; transfer?: string; product?: string | string[]; kind?: string; format?: string };
 
 export default async function LabelsPage({ searchParams }: { searchParams: Promise<SP> }) {
+  const t = await getT();
   const s = await requireAdmin();
   const f = await orgFormat(s.orgId);
   const sp = await searchParams;
@@ -92,7 +94,7 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
             {missing.map((id) => <input key={id} type="hidden" name="productId" value={id} />)}
             <input type="hidden" name="back" value={backHref} />
             <span>{missing.length} product{missing.length === 1 ? " has" : "s have"} no barcode. Their labels show a QR code only until you create one.</span>
-            <button className="btn-primary">Create in-store barcodes</button>
+            <button className="btn-primary">{t("Create in-store barcodes")}</button>
           </form>
         )}
       </div>

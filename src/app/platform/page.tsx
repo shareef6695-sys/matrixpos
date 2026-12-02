@@ -129,10 +129,10 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
           {FILTERS.map(([k, label, fn]) => (
             <Link key={k} href={`/platform?f=${k}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
               className={`badge px-3 py-1.5 text-sm ${filter[0] === k ? "bg-slate-900 text-white" : "bg-white ring-1 ring-slate-200"}`}>
-              {label} <span className="ml-1 opacity-70">{(k === "all" ? all : shops).filter((r) => fn(r, now)).length}</span>
+              {label} <span className="ms-1 opacity-70">{(k === "all" ? all : shops).filter((r) => fn(r, now)).length}</span>
             </Link>
           ))}
-          <form className="ml-auto">
+          <form className="ms-auto">
             <input type="hidden" name="f" value={filter[0]} />
             <input name="q" defaultValue={q} placeholder="Search name, email, town" className="input w-56 py-1.5" />
           </form>
@@ -142,7 +142,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
             <thead>
               <tr>
                 <th>Business</th><th>Owner</th><th>Plan</th><th>Status</th><th>Signed up</th>
-                <th className="text-right">Shops / tills</th><th className="text-right">Sales (30d)</th><th className="text-right">Takings (30d)</th><th>Last sale</th>
+                <th className="text-end">Shops / tills</th><th className="text-end">Sales (30d)</th><th className="text-end">Takings (30d)</th><th>Last sale</th>
               </tr>
             </thead>
             <tbody>
@@ -150,7 +150,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
                 <tr key={r.id}>
                   <td>
                     <Link href={`/platform/${r.id}`} className="font-semibold text-brand-700 hover:underline">{r.name}</Link>
-                    {r.internal && <span className="badge ml-2 bg-violet-100 text-violet-800">Yours</span>}
+                    {r.internal && <span className="badge ms-2 bg-violet-100 text-violet-800">Yours</span>}
                     {r.town && <div className="text-xs text-slate-500">{r.town}</div>}
                   </td>
                   <td><div>{r.owner?.name}</div><div className="text-xs text-slate-500">{r.owner?.email}</div></td>
@@ -161,12 +161,12 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
                     {(r.status === "ACTIVE" || r.status === "PAST_DUE") && r.paidUntil && <div className="text-xs text-slate-500">paid to {fmtDate(r.paidUntil)}</div>}
                   </td>
                   <td className="whitespace-nowrap">{fmtDate(r.createdAt)}</td>
-                  <td className="text-right tabular-nums">{r.stores} / {r.registers}</td>
-                  <td className="text-right tabular-nums">{r.sales30}</td>
-                  <td className="text-right tabular-nums">{formatGBP(r.takings30)}</td>
+                  <td className="text-end tabular-nums">{r.stores} / {r.registers}</td>
+                  <td className="text-end tabular-nums">{r.sales30}</td>
+                  <td className="text-end tabular-nums">{formatGBP(r.takings30)}</td>
                   <td className="whitespace-nowrap">
                     {r.lastSale ? fmtDate(r.lastSale) : <span className="text-slate-400">Never</span>}
-                    {r.trading && <span className="ml-1 inline-block h-2 w-2 rounded-full bg-emerald-500" title="Traded in the last 7 days" />}
+                    {r.trading && <span className="ms-1 inline-block h-2 w-2 rounded-full bg-emerald-500" title="Traded in the last 7 days" />}
                   </td>
                 </tr>
               ))}
@@ -175,7 +175,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
           </table>
         </div>
       </div>
-      <p className="mt-3 text-right text-xs"><a href="/api/platform/export" className="font-semibold text-slate-600 hover:text-slate-900">Download all as CSV</a></p>
+      <p className="mt-3 text-end text-xs"><a href="/api/platform/export" className="font-semibold text-slate-600 hover:text-slate-900">Download all as CSV</a></p>
     </div>
   );
 }

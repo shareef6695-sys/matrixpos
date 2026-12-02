@@ -14,7 +14,7 @@ export function SearchButton({ variant = "bar", label = "Search…", className =
   }
   return (
     <button type="button" onClick={openSearch} aria-keyshortcuts="Control+K Meta+K /"
-      className={`flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-left text-sm text-slate-500 hover:border-slate-300 hover:bg-white ${className}`}>
+      className={`flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-start text-sm text-slate-500 hover:border-slate-300 hover:bg-white ${className}`}>
       {icon}
       <span className="flex-1 truncate">{label}</span>
       <kbd className="rounded border border-slate-200 bg-white px-1.5 text-[11px] font-medium text-slate-500">{mac ? "⌘" : "Ctrl"} K</kbd>

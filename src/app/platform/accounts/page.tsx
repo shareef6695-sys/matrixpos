@@ -60,7 +60,7 @@ export default async function Books() {
         </div>
         <div className="card text-sm">
           <h2 className="mb-3 font-semibold">Getting started</h2>
-          <ol className="list-decimal space-y-1 pl-5 text-slate-600">
+          <ol className="list-decimal space-y-1 ps-5 text-slate-600">
             <li>Check the <Link href="/platform/accounts/chart" className="text-violet-700">chart of accounts</Link> and add any bank accounts you have (with their currency).</li>
             <li>Enter what was in each account on your start date as a <Link href="/platform/accounts/journals" className="text-violet-700">journal</Link> (your opening balances).</li>
             <li>Upload bank statements under <Link href="/platform/bank" className="text-violet-700">Bank</Link> and tick each line off.</li>

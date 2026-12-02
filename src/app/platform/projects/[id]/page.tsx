@@ -130,14 +130,14 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <div className="card overflow-x-auto p-0">
           <h2 className="px-4 pt-4 font-semibold">Time</h2>
           <table className="table text-sm">
-            <thead><tr><th>Date</th><th>Who</th><th>Task and notes</th><th className="text-right">Time</th><th>Billing</th><th /></tr></thead>
+            <thead><tr><th>Date</th><th>Who</th><th>Task and notes</th><th className="text-end">Time</th><th>Billing</th><th /></tr></thead>
             <tbody>
               {p.time.slice(0, 200).map((t) => (
                 <tr key={t.id}>
                   <td className="whitespace-nowrap">{fmtDate(t.date)}</td>
                   <td>{names.get(t.userId) ?? ""}</td>
                   <td>{t.task?.title}{t.task && t.description ? " · " : ""}<span className="text-slate-500">{t.description}</span></td>
-                  <td className="text-right tabular-nums">{fmtMinutes(t.minutes)}</td>
+                  <td className="text-end tabular-nums">{fmtMinutes(t.minutes)}</td>
                   <td className="text-xs">{!t.billable ? "Not billable" : t.invoice ? !money ? "Invoiced" : <Link href={`/platform/invoices/${t.invoiceId}`} className="text-violet-700">{t.invoice.number}</Link> : <span className="text-amber-700">Unbilled</span>}</td>
                   <td>{!t.invoiceId && (edit || (h.can("time.log") && t.userId === h.userId)) && <form action={deleteTime}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="back" value={here} /><button className="text-xs text-red-600">Delete</button></form>}</td>
                 </tr>

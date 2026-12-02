@@ -78,14 +78,14 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
       </div>
       <div className="card overflow-x-auto p-0">
         <table className="table min-w-[640px]">
-          <thead><tr><th>Description</th><th className="w-72">What it was for</th><th className="w-32 text-right">Amount{chargeVat ? " (before VAT)" : ""}</th>{chargeVat && <th className="w-20 text-right">VAT %</th>}<th /></tr></thead>
+          <thead><tr><th>Description</th><th className="w-72">What it was for</th><th className="w-32 text-end">Amount{chargeVat ? " (before VAT)" : ""}</th>{chargeVat && <th className="w-20 text-end">VAT %</th>}<th /></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.key}>
                 <td><input className="input" value={r.description} onChange={(ev) => set(r.key, { description: ev.target.value })} placeholder="e.g. Team plan, November" aria-label="Description" /></td>
                 <td><AccountSelect accounts={accounts} value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} /></td>
-                <td><input className="input text-right" inputMode="decimal" value={r.amount} onChange={(ev) => set(r.key, { amount: ev.target.value })} placeholder="0.00" aria-label="Amount" /></td>
-                {chargeVat && <td><input className="input text-right" inputMode="decimal" value={r.taxPct} onChange={(ev) => set(r.key, { taxPct: ev.target.value })} placeholder="20" aria-label="VAT percent" /></td>}
+                <td><input className="input text-end" inputMode="decimal" value={r.amount} onChange={(ev) => set(r.key, { amount: ev.target.value })} placeholder="0.00" aria-label="Amount" /></td>
+                {chargeVat && <td><input className="input text-end" inputMode="decimal" value={r.taxPct} onChange={(ev) => set(r.key, { taxPct: ev.target.value })} placeholder="20" aria-label="VAT percent" /></td>}
                 <td><button type="button" className="text-xs text-red-600" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : rs))}>Remove</button></td>
               </tr>
             ))}
@@ -93,7 +93,7 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
         </table>
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 p-4">
           <button type="button" className="btn-secondary" onClick={() => setRows((rs) => [...rs, { key: k++, description: "", accountId: rs.at(-1)?.accountId ?? "", amount: "", taxPct: "" }])}>Add line</button>
-          <div className="text-right text-sm tabular-nums">
+          <div className="text-end text-sm tabular-nums">
             {tax > 0 && <div className="text-slate-500">VAT {formatMoney(tax, currency)}</div>}
             <div className="text-base font-bold">Total {formatMoney(net + tax, currency)}</div>
           </div>
@@ -130,21 +130,21 @@ export function JournalForm({ action, accounts, today }: { action: (s: FormState
       </div>
       <div className="overflow-x-auto">
         <table className="table min-w-[640px]">
-          <thead><tr><th className="w-72">Account</th><th>Description</th><th className="w-32 text-right">Debit £</th><th className="w-32 text-right">Credit £</th><th /></tr></thead>
+          <thead><tr><th className="w-72">Account</th><th>Description</th><th className="w-32 text-end">Debit £</th><th className="w-32 text-end">Credit £</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.key}>
                 <td><AccountSelect accounts={accounts.filter((a) => !a.isBank || a.currency === "GBP")} value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} /></td>
                 <td><input className="input" value={r.description} onChange={(e) => set(r.key, { description: e.target.value })} aria-label="Description" /></td>
-                <td><input className="input text-right" inputMode="decimal" value={r.debit} onChange={(e) => set(r.key, { debit: e.target.value, credit: e.target.value ? "" : r.credit })} aria-label="Debit" /></td>
-                <td><input className="input text-right" inputMode="decimal" value={r.credit} onChange={(e) => set(r.key, { credit: e.target.value, debit: e.target.value ? "" : r.debit })} aria-label="Credit" /></td>
+                <td><input className="input text-end" inputMode="decimal" value={r.debit} onChange={(e) => set(r.key, { debit: e.target.value, credit: e.target.value ? "" : r.credit })} aria-label="Debit" /></td>
+                <td><input className="input text-end" inputMode="decimal" value={r.credit} onChange={(e) => set(r.key, { credit: e.target.value, debit: e.target.value ? "" : r.debit })} aria-label="Credit" /></td>
                 <td><button type="button" className="text-xs text-red-600" onClick={() => setRows((rs) => (rs.length > 2 ? rs.filter((x) => x.key !== r.key) : rs))}>Remove</button></td>
               </tr>
             ))}
             <tr className="font-semibold">
               <td><button type="button" className="btn-secondary" onClick={() => setRows((rs) => [...rs, blank()])}>Add line</button></td>
-              <td className="text-right">{d === c ? (d ? "Balanced" : "") : <span className="text-red-700">Out by {formatMoney(Math.abs(d - c), "GBP")}</span>}</td>
-              <td className="text-right tabular-nums">{formatMoney(d, "GBP")}</td><td className="text-right tabular-nums">{formatMoney(c, "GBP")}</td><td />
+              <td className="text-end">{d === c ? (d ? "Balanced" : "") : <span className="text-red-700">Out by {formatMoney(Math.abs(d - c), "GBP")}</span>}</td>
+              <td className="text-end tabular-nums">{formatMoney(d, "GBP")}</td><td className="text-end tabular-nums">{formatMoney(c, "GBP")}</td><td />
             </tr>
           </tbody>
         </table>

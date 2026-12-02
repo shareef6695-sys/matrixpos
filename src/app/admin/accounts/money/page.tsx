@@ -6,10 +6,12 @@ import { PageHeader } from "@/components/admin";
 
 import { AccountsTabs } from "../Tabs";
 import { MoveMoneyForm, JournalForm } from "./Forms";
+import { getT } from "@/lib/i18n/server";
 
 export const metadata = { title: "Bank & cash" };
 
 export default async function Money() {
+  const t = await getT();
   const s = await requireAdmin();
   const f = await orgFormat(s.orgId);
   await ensureChart(s.orgId);
@@ -28,7 +30,7 @@ export default async function Money() {
   const opts = accounts.map((a) => ({ id: a.id, label: `${a.code} ${a.name}` }));
   return (
     <div>
-      <PageHeader title="Bank & cash" sub="Record money moving between accounts. Till sales, refunds and cash drops are booked automatically." />
+      <PageHeader title={t("Bank & cash")} sub={t("Record money moving between accounts. Till sales, refunds and cash drops are booked automatically.")} />
       <AccountsTabs current="/admin/accounts/money" />
       <div className="grid gap-6 xl:grid-cols-2">
         <MoveMoneyForm region={f.region} today={f.today()} presets={presets} accounts={opts} />

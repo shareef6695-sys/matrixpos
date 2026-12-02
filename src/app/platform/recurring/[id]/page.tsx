@@ -51,7 +51,7 @@ export default async function RecurringPage({ params, searchParams }: { params: 
         <h2 className="px-4 pt-4 font-semibold">Invoices made</h2>
         <table className="table">
           <tbody>
-            {r.invoices.map((i) => <tr key={i.id}><td><Link href={`/platform/invoices/${i.id}`} className="font-mono text-xs font-semibold text-violet-700">{i.number}</Link></td><td>{fmtDate(i.issueDate)}</td><td><Pill s={i.status} map={INVOICE_STATUS} /></td><td className="text-right tabular-nums">{formatMoney(i.totalMinor, i.currency)}</td></tr>)}
+            {r.invoices.map((i) => <tr key={i.id}><td><Link href={`/platform/invoices/${i.id}`} className="font-mono text-xs font-semibold text-violet-700">{i.number}</Link></td><td>{fmtDate(i.issueDate)}</td><td><Pill s={i.status} map={INVOICE_STATUS} /></td><td className="text-end tabular-nums">{formatMoney(i.totalMinor, i.currency)}</td></tr>)}
             {!r.invoices.length && <tr><td className="text-slate-500">None yet.</td></tr>}
           </tbody>
         </table>

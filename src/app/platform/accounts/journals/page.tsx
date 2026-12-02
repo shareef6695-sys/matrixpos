@@ -49,8 +49,8 @@ export default async function Journals({ searchParams }: { searchParams: Promise
                 {j.lines.map((l) => (
                   <tr key={l.id}>
                     <td className="py-0.5"><Link href={`/platform/accounts/ledger/${l.accountId}`} className="text-slate-700 hover:text-violet-700"><span className="font-mono text-slate-500">{l.account.code}</span> {l.account.name}</Link>{l.description ? <span className="text-slate-400"> · {l.description}</span> : null}</td>
-                    <td className="w-28 text-right">{l.debitPence ? formatGBP(l.debitPence) : ""}</td>
-                    <td className="w-28 text-right">{l.creditPence ? formatGBP(l.creditPence) : ""}</td>
+                    <td className="w-28 text-end">{l.debitPence ? formatGBP(l.debitPence) : ""}</td>
+                    <td className="w-28 text-end">{l.creditPence ? formatGBP(l.creditPence) : ""}</td>
                   </tr>
                 ))}
               </tbody>

@@ -42,7 +42,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
       <div className="grid gap-6 xl:grid-cols-[1fr_400px]">
         <div className="card overflow-x-auto p-0">
           <table className="table">
-            <thead><tr><th>Project</th><th>Client</th><th>Status</th><th>Due</th><th className="text-right">Open tasks</th><th className="text-right">Hours</th>{money && <th className="text-right">Value</th>}</tr></thead>
+            <thead><tr><th>Project</th><th>Client</th><th>Status</th><th>Due</th><th className="text-end">Open tasks</th><th className="text-end">Hours</th>{money && <th className="text-end">Value</th>}</tr></thead>
             <tbody>
               {projects.map((p) => {
                 const used = mins.get(p.id) ?? 0;
@@ -54,9 +54,9 @@ export default async function Projects({ searchParams }: { searchParams: Promise
                     <td>{p.client?.name ?? <span className="text-slate-400">Internal</span>}</td>
                     <td><Pill s={p.status} map={PROJECT_STATUS} /></td>
                     <td className={late ? "font-semibold text-red-700" : ""}>{p.dueDate ? fmtDate(p.dueDate) : ""}</td>
-                    <td className="text-right tabular-nums">{tasks.get(p.id) ?? 0}</td>
-                    <td className={`text-right tabular-nums ${over ? "font-semibold text-red-700" : ""}`}>{fmtMinutes(used)}{p.budgetHours != null ? <span className="text-xs text-slate-500"> / {Number(p.budgetHours)}</span> : null}</td>
-                    {money && <td className="text-right tabular-nums">{p.budgetMinor ? formatMoney(p.budgetMinor, p.currency) : p.rateMinor ? `${formatMoney(p.rateMinor, p.currency)}/h` : ""}</td>}
+                    <td className="text-end tabular-nums">{tasks.get(p.id) ?? 0}</td>
+                    <td className={`text-end tabular-nums ${over ? "font-semibold text-red-700" : ""}`}>{fmtMinutes(used)}{p.budgetHours != null ? <span className="text-xs text-slate-500"> / {Number(p.budgetHours)}</span> : null}</td>
+                    {money && <td className="text-end tabular-nums">{p.budgetMinor ? formatMoney(p.budgetMinor, p.currency) : p.rateMinor ? `${formatMoney(p.rateMinor, p.currency)}/h` : ""}</td>}
                   </tr>
                 );
               })}

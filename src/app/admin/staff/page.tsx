@@ -3,6 +3,7 @@ import { db } from "@/lib/server/db";
 import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
 import { eraseStaff, saveStaff } from "@/lib/server/actions/admin";
+import { getT } from "@/lib/i18n/server";
 
 export const metadata = { title: "Staff" };
 
@@ -12,6 +13,7 @@ const ROLE: Record<string, string> = {
 };
 
 export default async function Staff() {
+  const t = await getT();
   const s = await requireAdmin();
   const [users, stores] = await Promise.all([
     db.user.findMany({ where: { organizationId: s.orgId, hqMember: null }, include: { stores: true }, orderBy: [{ active: "desc" }, { name: "asc" }] }),
@@ -21,21 +23,21 @@ export default async function Staff() {
     <>
       {u && <input type="hidden" name="id" value={u.id} />}
       <div className="grid gap-2 sm:grid-cols-2">
-        <div><label className="label">Name</label><input name="name" className="input" defaultValue={u?.name} required /></div>
-        <div><label className="label">Role</label><select name="role" className="input" defaultValue={u?.role ?? "CASHIER"}>{Object.keys(ROLE).filter((r) => r !== "OWNER" || s.role === "OWNER").map((r) => <option key={r} value={r}>{r.toLowerCase()}</option>)}</select></div>
-        <div><label className="label">Till PIN {u && "(blank = keep)"}</label><input name="pin" className="input" inputMode="numeric" pattern="\d{4,6}" placeholder="4-6 digits" required={!u} /></div>
-        <div><label className="label">Email (managers)</label><input name="email" type="email" className="input" defaultValue={u?.email ?? ""} /></div>
+        <div><label className="label">{t("Name")}</label><input name="name" className="input" defaultValue={u?.name} required /></div>
+        <div><label className="label">{t("Role")}</label><select name="role" className="input" defaultValue={u?.role ?? "CASHIER"}>{Object.keys(ROLE).filter((r) => r !== "OWNER" || s.role === "OWNER").map((r) => <option key={r} value={r}>{r.toLowerCase()}</option>)}</select></div>
+        <div><label className="label">Till PIN {u && "(blank = keep)"}</label><input name="pin" className="input" inputMode="numeric" pattern="\d{4,6}" placeholder={t("4-6 digits")} required={!u} /></div>
+        <div><label className="label">{t("Email (managers)")}</label><input name="email" type="email" className="input" defaultValue={u?.email ?? ""} /></div>
         <div className="sm:col-span-2"><label className="label">Back office password {u && "(blank = keep)"}</label><input name="password" type="password" className="input" autoComplete="new-password" /></div>
       </div>
       <div className="flex flex-wrap gap-3 text-sm">
         {stores.map((st) => <label key={st.id} className="flex items-center gap-1"><input type="checkbox" name="stores" value={st.id} defaultChecked={u ? u.stores.some((x) => x.storeId === st.id) : true} /> {st.name}</label>)}
-        {u && <label className="flex items-center gap-1"><input type="checkbox" name="active" defaultChecked={u.active} /> Active</label>}
+        {u && <label className="flex items-center gap-1"><input type="checkbox" name="active" defaultChecked={u.active} /> {t("Active")}</label>}
       </div>
     </>
   );
   return (
     <div>
-      <PageHeader title="Staff" sub="Everyone signs in at the till with their own PIN, so every sale and override is traceable." />
+      <PageHeader title={t("Staff")} sub={t("Everyone signs in at the till with their own PIN, so every sale and override is traceable.")} />
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-3">
           {users.map((u) => (
@@ -47,11 +49,11 @@ export default async function Staff() {
               <ActionForm action={saveStaff} className="mt-4 space-y-3" submit="Save">{fields(u)}</ActionForm>
               {u.id !== s.userId && (s.role === "OWNER" || (u.role !== "OWNER" && u.role !== "MANAGER")) && (
                 <details className="mt-4 border-t border-slate-100 pt-3 text-sm">
-                  <summary className="cursor-pointer text-red-700">Erase this person&apos;s personal data</summary>
+                  <summary className="cursor-pointer text-red-700">{t("Erase this person's personal data")}</summary>
                   <p className="my-2 text-slate-600">For someone who has left and asked to be forgotten (UK GDPR). Their name, email, password and PIN are removed and they can&apos;t sign in. Their sales and shifts stay in your records as &quot;Former staff member&quot;. This can&apos;t be undone.</p>
                   <ActionForm action={eraseStaff} className="flex flex-wrap items-start gap-2 [&>button]:w-auto [&>button]:bg-red-600" submit="Erase">
                     <input type="hidden" name="id" value={u.id} />
-                    <input name="confirm" className="input w-40" placeholder="Type ERASE" aria-label="Type ERASE to confirm" required />
+                    <input name="confirm" className="input w-40" placeholder={t("Type ERASE")} aria-label={t("Type ERASE to confirm")} required />
                   </ActionForm>
                 </details>
               )}
@@ -59,8 +61,8 @@ export default async function Staff() {
           ))}
         </div>
         <div className="space-y-4">
-          <div id="new" className="card scroll-mt-6"><h2 className="mb-3 font-semibold">Add staff member</h2><ActionForm action={saveStaff} className="space-y-3" submit="Add" reset>{fields()}</ActionForm></div>
-          <div className="card text-sm"><h2 className="mb-2 font-semibold">Roles</h2><ul className="space-y-1">{Object.entries(ROLE).map(([r, d]) => <li key={r}><b className="capitalize">{r.toLowerCase()}</b>: {d}</li>)}</ul></div>
+          <div id="new" className="card scroll-mt-6"><h2 className="mb-3 font-semibold">{t("Add staff member")}</h2><ActionForm action={saveStaff} className="space-y-3" submit="Add" reset>{fields()}</ActionForm></div>
+          <div className="card text-sm"><h2 className="mb-2 font-semibold">{t("Roles")}</h2><ul className="space-y-1">{Object.entries(ROLE).map(([r, d]) => <li key={r}><b className="capitalize">{r.toLowerCase()}</b>: {d}</li>)}</ul></div>
         </div>
       </div>
     </div>
