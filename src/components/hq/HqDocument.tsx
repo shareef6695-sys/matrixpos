@@ -1,5 +1,5 @@
 import { fmtDate } from "@/lib/dates";
-import { seller } from "@/lib/legal";
+import { companyDetails } from "@/lib/server/company";
 import { formatMoney } from "@/lib/hq/money";
 
 export interface DocLine { id: string; description: string; quantity: unknown; unitMinor: number; discountPct: unknown; taxPct: unknown; amountMinor: number }
@@ -18,8 +18,8 @@ export interface DocData {
 const qty = (q: unknown) => Number(q).toLocaleString("en-GB", { maximumFractionDigits: 3 });
 
 /** A printable A4 quote or invoice. Print → Save as PDF downloads it. */
-export function HqDocument({ d }: { d: DocData }) {
-  const s = seller();
+export async function HqDocument({ d }: { d: DocData }) {
+  const s = await companyDetails();
   const paid = d.kind === "invoice" && d.status === "PAID";
   const due = d.totalMinor - (d.paidMinor ?? 0);
   const anyDiscount = d.lines.some((l) => Number(l.discountPct) > 0);
@@ -31,7 +31,7 @@ export function HqDocument({ d }: { d: DocData }) {
         <div>
           <div className="text-2xl font-bold tracking-tight text-violet-800">{s.name}</div>
           {s.address.map((l) => <div key={l}>{l}</div>)}
-          {s.email && <div>{s.email}</div>}
+          {[s.email, s.phone, s.website].filter(Boolean).map((l) => <div key={l}>{l}</div>)}
           {s.companyNumber && <div>Registered in England and Wales, company no. {s.companyNumber}</div>}
           {s.vatNumber && <div>VAT no. {s.vatNumber}</div>}
         </div>

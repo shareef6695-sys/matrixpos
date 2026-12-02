@@ -9,7 +9,7 @@ import { ErrorBanner, Pill } from "@/components/hq/ui";
 import { DocActions } from "@/components/hq/DocActions";
 import { phoneOf } from "@/lib/server/hq-pdf";
 import { shareText } from "@/lib/hq/share";
-import { seller } from "@/lib/legal";
+import { companyDetails } from "@/lib/server/company";
 import { quoteAction, quoteToInvoice } from "@/lib/server/actions/hq-sales";
 import { QUOTE_STATUS } from "@/lib/hq/labels";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
@@ -58,7 +58,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           {q.invoice && <Link href={`/platform/invoices/${q.invoice.id}`} className="btn-secondary">Invoice {q.invoice.number}</Link>}
           <DocActions pdf={`/api/hq/pdf/quote/${q.id}`} whatsapp={q.status === "DRAFT" ? null : {
             phone: phoneOf(q.client),
-            text: shareText({ kind: "quote", number: q.number, to: to.billToName, amount: formatMoney(q.totalMinor, q.currency), date: q.expiryDate ? fmtDate(q.expiryDate) : null, from: seller().name, link }),
+            text: shareText({ kind: "quote", number: q.number, to: to.billToName, amount: formatMoney(q.totalMinor, q.currency), date: q.expiryDate ? fmtDate(q.expiryDate) : null, from: (await companyDetails()).name, link }),
           }} />
           {edit && q.status === "DRAFT" && <Op id={q.id} op="delete" label="Delete draft" confirm />}
         </div>

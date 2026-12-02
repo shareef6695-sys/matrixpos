@@ -3,7 +3,7 @@ import type { HqClient, HqContact, Prisma } from "@prisma/client";
 import { db } from "./db";
 import { appUrl, sendEmail } from "./email";
 import { safeError } from "./redact";
-import { seller } from "@/lib/legal";
+import { companyDetails } from "./company";
 import { formatMoney } from "@/lib/hq/money";
 import { fmtDate } from "@/lib/dates";
 
@@ -34,7 +34,7 @@ export async function emailQuote(id: string) {
   const q = await db.hqQuote.findUniqueOrThrow({ where: { id }, include: { client: { include: { contacts: true } } } });
   const to = billTo(q.client).billToEmail;
   if (!to) return "The client has no email address. Add one on the client, or copy the link and send it yourself.";
-  const s = seller();
+  const s = await companyDetails();
   const link = `${await appUrl()}/q/${q.publicToken}`;
   const ok = await sendEmail({
     to,
@@ -53,7 +53,7 @@ export async function emailQuote(id: string) {
 export async function emailHqInvoice(id: string) {
   const inv = await db.hqInvoice.findUniqueOrThrow({ where: { id } });
   if (!inv.billToEmail) return "The client has no email address. Add one on the client, or copy the link and send it yourself.";
-  const s = seller();
+  const s = await companyDetails();
   const link = `${await appUrl()}/i/${inv.publicToken}`;
   const due = inv.totalMinor - inv.paidMinor;
   const paid = inv.status === "PAID";

@@ -5,6 +5,7 @@ import { db } from "./db";
 import { appUrl, sendEmail } from "./email";
 import { planById } from "@/lib/plans";
 import { seller } from "@/lib/legal";
+import { companyDetails } from "./company";
 import { formatGBP } from "@/lib/pos/money";
 
 const DAY = 86_400_000;
@@ -123,7 +124,7 @@ export async function emailInvoice(id: string) {
   const inv = await db.subscriptionInvoice.findUniqueOrThrow({ where: { id } });
   if (!inv.billToEmail) return false;
   const link = `${await appUrl()}/invoice/${inv.id}`;
-  const s = seller();
+  const s = await companyDetails();
   const paid = inv.status === "PAID";
   const lines = [
     `Hello ${inv.billToName},`,
