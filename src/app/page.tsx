@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { SiteFooter, SiteHeader } from "@/components/marketing";
 import { PricingCards } from "@/components/Pricing";
+import { LangProvider } from "@/components/I18n";
 import { TRIAL_DAYS } from "@/lib/plans";
 import { seller } from "@/lib/legal";
 import { LANDING_PAGES } from "@/lib/landing";
 import { JsonLd, homeJsonLd } from "@/lib/site";
 import { showDemoLogin } from "@/lib/server/demo";
+import { GCC_MARKETS, MARKET_ALTERNATES } from "@/lib/gcc";
 
-export const metadata = { alternates: { canonical: "/" } };
+export const metadata = { alternates: { canonical: "/", languages: MARKET_ALTERNATES } };
 
 const faqs: [string, string][] = [
   ["Do I need a card to start?", `No. Every plan is free for ${TRIAL_DAYS} days and we don't ask for card details. Pick a plan when you're happy.`],
@@ -67,13 +69,29 @@ export default function Home() {
           ))}
         </div>
       </section>
+      <section className="mx-auto max-w-6xl px-4 pb-20">
+        <div className="card flex flex-col items-center gap-5 text-center md:flex-row md:text-start">
+          <div className="flex-1">
+            <span className="badge bg-brand-100 text-brand-800">New</span>
+            <h2 className="mt-2 text-2xl font-bold text-slate-900">Now in Saudi Arabia and the UAE</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Local VAT, prices in riyals and dirhams, the till and receipts in Arabic and English, and ZATCA e-invoicing (Phase 1 and Phase 2) for Saudi shops.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            {GCC_MARKETS.map((m) => (
+              <Link key={m.code} href={m.path} className="btn-secondary px-5 py-3">MatrixPOS in {m.code === "AE" ? "the UAE" : m.name.en} →</Link>
+            ))}
+          </div>
+        </div>
+      </section>
       <section id="pricing" className="scroll-mt-6 border-t border-slate-200 bg-white py-20">
         <div className="mx-auto max-w-6xl px-4">
           <div className="mx-auto mb-10 max-w-2xl text-center">
             <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Simple pricing, less than the big names</h2>
             <p className="mt-3 text-slate-600">One flat price per business, not per till. No contracts, no setup fees and no share of your card takings.</p>
           </div>
-          <PricingCards vat={seller().chargeVat} currencies={["GBP", "USD", "SAR", "AED"]} />
+          <LangProvider lang="en"><PricingCards vat={seller().chargeVat} currencies={["GBP", "USD", "SAR", "AED"]} /></LangProvider>
           <p className="mt-6 text-center text-xs text-slate-500">{seller().chargeVat ? "Prices exclude VAT. " : "No VAT to add. "}Yearly plans are paid up front.</p>
         </div>
       </section>

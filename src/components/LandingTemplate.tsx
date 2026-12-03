@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "./marketing";
 import { PricingCards } from "./Pricing";
+import { LangProvider } from "./I18n";
 import { JsonLd, SITE_NAME, SITE_URL } from "@/lib/site";
 import { landingBySlug, type LandingPage } from "@/lib/landing";
 import { TRIAL_DAYS } from "@/lib/plans";
@@ -58,7 +59,7 @@ export function LandingTemplate({ slug }: { slug: string }) {
       <section className="border-t border-slate-200 bg-white py-16">
         <div className="mx-auto max-w-6xl px-4">
           <h2 className="mb-8 text-center text-3xl font-extrabold tracking-tight text-slate-900">One flat price, no contract</h2>
-          <PricingCards vat={seller().chargeVat} currencies={["GBP", "USD", "SAR", "AED"]} />
+          <LangProvider lang="en"><PricingCards vat={seller().chargeVat} currencies={["GBP", "USD", "SAR", "AED"]} /></LangProvider>
         </div>
       </section>
       <section className="mx-auto max-w-3xl px-4 py-16">

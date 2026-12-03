@@ -1,5 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ADMIN_COOKIE, verify, type AdminToken } from "@/lib/session";
+import { isLang, LANG_COOKIE } from "@/lib/i18n";
+import { pathLang } from "@/lib/gcc";
+import { LANDING_PAGES } from "@/lib/landing";
+
+const ENGLISH_ONLY = LANDING_PAGES.map((p) => `/${p.slug}`);
 
 /**
  * Content-Security-Policy with a fresh nonce on every page. Next.js reads the nonce from this
@@ -72,7 +77,14 @@ export async function middleware(req: NextRequest) {
   headers.set("x-nonce", nonce);
   headers.set("x-request-id", requestId);
   headers.set("Content-Security-Policy", policy);
+  // Marketing pages take their language from the URL (/sa is English, /sa/ar Arabic). Elsewhere ?lang=ar switches
+  // the app's language and remembers it, so a sign-up link from an Arabic page opens in Arabic.
+  headers.delete("x-lang");
+  const q = req.nextUrl.searchParams.get("lang");
+  const lang = pathLang(pathname, ENGLISH_ONLY) ?? (isLang(q) ? q : null);
+  if (lang) headers.set("x-lang", lang);
   const res = NextResponse.next({ request: { headers } });
+  if (isLang(q)) res.cookies.set(LANG_COOKIE, q, { path: "/", maxAge: 31536000, sameSite: "lax" });
   res.headers.set("Content-Security-Policy", policy);
   res.headers.set("x-request-id", requestId);
   return res;
