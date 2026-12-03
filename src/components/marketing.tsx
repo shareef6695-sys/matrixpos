@@ -29,27 +29,29 @@ export function SiteHeader({ market = "GB", lang = "en" }: { market?: Market; la
             {lang === "ar" ? t(here.name) : here.short} <span aria-hidden className="hidden text-xs text-slate-400 sm:inline">▾</span>
           </summary>
           <div className="absolute end-0 z-20 mt-2 w-48 rounded-lg bg-white p-1 shadow-lg ring-1 ring-slate-200">
+            {/* Plain links, not <Link>: a change of language must reload the page so <html lang dir> and the
+                client components' language follow it (a client-side navigation keeps the old root layout). */}
             {COUNTRIES.map((c) => (
-              <Link
+              <a
                 key={c.market}
                 href={marketPath(c.market, c.market === "GB" ? "en" : lang)}
                 hrefLang={c.market === "GB" ? "en-GB" : `${lang}-${c.market}`}
                 className={`block rounded-md px-3 py-2 text-sm hover:bg-slate-50 ${c.market === market ? "font-semibold text-brand-700" : "text-slate-700"}`}
               >
                 {t(c.name)}
-              </Link>
+              </a>
             ))}
           </div>
         </details>
         {market !== "GB" && (
-          <Link
+          <a
             href={marketPath(market, lang === "ar" ? "en" : "ar")}
             hrefLang={`${lang === "ar" ? "en" : "ar"}-${market}`}
             lang={lang === "ar" ? "en" : "ar"}
             className="btn-secondary px-2.5 sm:px-3"
           >
             {lang === "ar" ? "English" : "العربية"}
-          </Link>
+          </a>
         )}
         <Link href={`${home === "/" ? "" : home}#pricing`} className="btn-secondary hidden md:inline-flex">{t("Pricing")}</Link>
         {market === "GB" && <Link href="/till" className="btn-secondary hidden sm:inline-flex">Open till</Link>}
@@ -74,7 +76,7 @@ export function SiteFooter({ market = "GB", lang = "en", note }: { market?: Mark
           ))
         ) : (
           COUNTRIES.map((c) => (
-            <Link key={c.market} href={marketPath(c.market, c.market === "GB" ? "en" : lang)} className="hover:text-slate-900">{t(c.name)}</Link>
+            <a key={c.market} href={marketPath(c.market, c.market === "GB" ? "en" : lang)} className="hover:text-slate-900">{t(c.name)}</a>
           ))
         )}
       </nav>

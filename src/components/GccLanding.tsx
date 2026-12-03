@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "./marketing";
 import { PricingCards } from "./Pricing";
+import { LangProvider } from "./I18n";
 import { JsonLd, SITE_NAME, SITE_URL } from "@/lib/site";
 import { GCC_CONTACT, MARKET_ALTERNATES, MARKETS, marketPath, type GccMarket } from "@/lib/gcc";
 import { planPrice, PLANS } from "@/lib/plans";
@@ -94,7 +95,10 @@ export function GccLanding({ market, lang }: { market: GccMarket; lang: Lang }) 
             <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">{c.pricingH2}</h2>
             <p className="mt-3 text-slate-600">{c.pricingSub}</p>
           </div>
-          <PricingCards currency={m.currency} currencies={[m.currency, "USD", "GBP"]} country={m.country} signupQuery={query} />
+          {/* The page's own language, whatever the root layout was rendered with. */}
+          <LangProvider lang={lang}>
+            <PricingCards currency={m.currency} currencies={[m.currency, "USD", "GBP"]} country={m.country} signupQuery={query} />
+          </LangProvider>
           <p className="mt-6 text-center text-xs text-slate-500">{c.pricingNote}</p>
         </div>
       </section>

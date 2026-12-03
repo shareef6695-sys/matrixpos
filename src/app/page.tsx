@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SiteFooter, SiteHeader } from "@/components/marketing";
 import { PricingCards } from "@/components/Pricing";
+import { LangProvider } from "@/components/I18n";
 import { TRIAL_DAYS } from "@/lib/plans";
 import { seller } from "@/lib/legal";
 import { LANDING_PAGES } from "@/lib/landing";
@@ -90,7 +91,7 @@ export default function Home() {
             <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Simple pricing, less than the big names</h2>
             <p className="mt-3 text-slate-600">One flat price per business, not per till. No contracts, no setup fees and no share of your card takings.</p>
           </div>
-          <PricingCards vat={seller().chargeVat} currencies={["GBP", "USD", "SAR", "AED"]} />
+          <LangProvider lang="en"><PricingCards vat={seller().chargeVat} currencies={["GBP", "USD", "SAR", "AED"]} /></LangProvider>
           <p className="mt-6 text-center text-xs text-slate-500">{seller().chargeVat ? "Prices exclude VAT. " : "No VAT to add. "}Yearly plans are paid up front.</p>
         </div>
       </section>
