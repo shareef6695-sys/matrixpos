@@ -148,21 +148,41 @@ export async function saveLockDate(_: FormState, f: FormData): Promise<FormState
 
 // ---------------- Suppliers ----------------
 
-export async function saveSupplier(_: FormState, f: FormData): Promise<FormState> {
-  const h = await requireHq("accounts.edit");
-  const id = opt(f, "id", 40);
+/** A supplier's details from a form, checked. */
+function supplierData(f: FormData) {
   const name = str(f, "name", 160);
   if (!name) return { error: "Enter the supplier's name" };
   const currency = str(f, "currency", 3).toUpperCase() || baseCurrency();
   if (!isCurrency(currency)) return { error: "Choose a currency" };
   const email = opt(f, "email", 200);
   if (email && !z.string().email().safeParse(email).success) return { error: "That email address doesn't look right" };
-  const data = { name, email, phone: opt(f, "phone", 40), address: opt(f, "address", 500), vatNumber: opt(f, "vatNumber", 30), currency, notes: opt(f, "notes", 2000), archived: f.get("archived") === "on" };
+  return { data: { name, email, phone: opt(f, "phone", 40), address: opt(f, "address", 500), vatNumber: opt(f, "vatNumber", 30), currency, notes: opt(f, "notes", 2000), archived: f.get("archived") === "on" } };
+}
+
+export async function saveSupplier(_: FormState, f: FormData): Promise<FormState> {
+  const h = await requireHq("accounts.edit");
+  const id = opt(f, "id", 40);
+  const r = supplierData(f);
+  if ("error" in r) return { error: r.error };
+  const data = r.data;
   if (id) await db.hqSupplier.update({ where: { id }, data });
   else await db.hqSupplier.create({ data });
-  await hqAudit(h, id ? "supplier.update" : "supplier.create", { name });
+  await hqAudit(h, id ? "supplier.update" : "supplier.create", { name: data.name });
   revalidatePath("/platform/suppliers");
   return { ok: id ? "Supplier saved" : "Supplier added" };
+}
+
+/** Adds a supplier from the "Create new" pop-up on a purchase order, bill or goods received, and hands it back to be selected. */
+export async function quickSupplier(f: FormData): Promise<{ error: string } | { record: { id: string; name: string; currency: string } }> {
+  const h = await requireHq();
+  // Buyers raise purchase orders without the accounts permission.
+  if (!h.can("purchasing.edit") && !h.can("accounts.edit")) return { error: "You don't have permission to add suppliers. Ask the owner." };
+  const r = supplierData(f);
+  if ("error" in r) return { error: r.error! };
+  const s = await db.hqSupplier.create({ data: { ...r.data, archived: false } });
+  await hqAudit(h, "supplier.create", { name: s.name, from: "quick" });
+  revalidatePath("/platform/suppliers");
+  return { record: { id: s.id, name: s.name, currency: s.currency } };
 }
 
 // ---------------- Bills and expenses ----------------

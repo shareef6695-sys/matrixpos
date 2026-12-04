@@ -31,7 +31,7 @@ export default async function StockItem({ params }: { params: Promise<{ id: stri
     <div>
       <Link href="/platform/stock" className="text-sm text-slate-500">← Stock</Link>
       <PageHeader title={i.name} sub={[i.sku, i.serialized ? "serial numbers" : null, i.unit !== "each" ? `per ${i.unit}` : null].filter(Boolean).join(" · ") || undefined}
-        actions={<Link href={`/platform/catalogue#${i.id}`} className="btn-secondary">Catalogue settings</Link>} />
+        actions={<Link href={`/platform/catalogue#${i.id}`} className="btn-secondary">Item settings</Link>} />
       {!i.trackStock && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Stock isn&apos;t kept for this item. Switch on “Keep stock” in the catalogue.</p>}
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Stat label="On hand" value={fmtQty(i.onHand)} />

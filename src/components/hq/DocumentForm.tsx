@@ -2,6 +2,7 @@
 import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
 import { documentTotals, formatMoney, minorToInput, parseMoney } from "@/lib/hq/money";
+import { Picker } from "./Picker";
 
 export interface FormItem { id: string; name: string; description: string | null; currency: string; priceMinor: number; unit: string; trackStock?: boolean; onHand?: unknown }
 export interface FormClient { id: string; name: string; currency: string; paymentDays: number }
@@ -29,14 +30,17 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
   defaults: DocumentDefaults;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
+  // Customers and items made from the pop-up join the lists straight away.
+  const [clientList, setClientList] = useState(clients);
+  const [itemList, setItemList] = useState(items);
   const firstClient = clients.find((c) => c.id === defaults.clientId);
   const [clientId, setClientId] = useState(defaults.clientId ?? "");
   const [currency, setCurrency] = useState(defaults.currency ?? firstClient?.currency ?? base);
   const [rows, setRows] = useState<Row[]>(() => (defaults.lines?.length ? defaults.lines.map((l) => ({ ...l, key: nextKey++ })) : [blank()]));
 
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const pickItem = (key: number, id: string) => {
-    const it = items.find((i) => i.id === id);
+  const pickItem = (key: number, id: string, made?: FormItem) => {
+    const it = made ?? itemList.find((i) => i.id === id);
     if (!it) return update(key, { itemId: null });
     // Prices in another currency are converted with the latest rate, as a starting point to edit.
     const price = it.currency === currency ? it.priceMinor : rates[it.currency] && rates[currency]
@@ -63,14 +67,14 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
       <div className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2">
           <label className="label">Client</label>
-          <select name="clientId" className="input" value={clientId} required onChange={(e) => {
-            setClientId(e.target.value);
-            const c = clients.find((x) => x.id === e.target.value);
-            if (c && !defaults.id) setCurrency(c.currency);
-          }}>
-            <option value="">Choose a client…</option>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <Picker name="clientId" required create="client" base={base} placeholder="Choose a client…" ariaLabel="Client"
+            options={clientList.map((c) => ({ id: c.id, label: c.name }))} value={clientId}
+            onChange={(id) => {
+              setClientId(id);
+              const c = clientList.find((x) => x.id === id);
+              if (c && !defaults.id) setCurrency(c.currency);
+            }}
+            onCreated={(c) => { setClientList((l) => [...l, c]); setClientId(c.id); if (!defaults.id) setCurrency(c.currency); }} />
         </div>
         <div className="sm:col-span-2"><label className="label">Title (optional)</label><input name="title" className="input" defaultValue={defaults.title} placeholder="e.g. Booking app, phase 1" /></div>
         <div><label className="label">{kind === "quote" ? "Quote date" : kind === "recurring" ? "Next invoice date" : kind === "order" ? "Order date" : "Invoice date"}</label><input type="date" name="issueDate" className="input" defaultValue={defaults.issueDate} required /></div>
@@ -111,10 +115,10 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
               return (
                 <tr key={r.key} className="align-top">
                   <td>
-                    <select className="input mb-1 text-xs" value={r.itemId ?? ""} onChange={(e) => pickItem(r.key, e.target.value)} aria-label="Catalogue item">
-                      <option value="">Custom line (not from the catalogue)</option>
-                      {items.map((i) => <option key={i.id} value={i.id}>{i.name}{i.trackStock ? ` (${Number(i.onHand ?? 0)} in stock)` : ""}</option>)}
-                    </select>
+                    <Picker className="mb-1" small create="item" base={base} ariaLabel="Item" emptyLabel="Custom line (no item)"
+                      options={itemList.map((i) => ({ id: i.id, label: i.name, hint: i.trackStock ? `${Number(i.onHand ?? 0)} in stock` : undefined }))}
+                      value={r.itemId ?? ""} onChange={(id) => pickItem(r.key, id)}
+                      onCreated={(i) => { setItemList((l) => [...l, i]); pickItem(r.key, i.id, i); }} />
                     <textarea className="input min-h-16" value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} placeholder="Description" aria-label="Description" />
                   </td>
                   <td><input className="input text-end" inputMode="decimal" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} aria-label="Quantity" /></td>

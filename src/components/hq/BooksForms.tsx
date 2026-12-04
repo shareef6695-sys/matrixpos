@@ -2,6 +2,7 @@
 import { useActionState, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
 import { formatMoney, parseMoney } from "@/lib/hq/money";
+import { Picker } from "./Picker";
 
 export interface AccountOption { id: string; code: string; name: string; type: string; isBank: boolean; currency: string }
 
@@ -42,6 +43,7 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
 }) {
   const [state, run, pending] = useActionState(action, undefined);
   const [currency, setCurrency] = useState(defaults.currency ?? base);
+  const [supplierList, setSupplierList] = useState(suppliers);
   const [rows, setRows] = useState<BillRow[]>(() => (defaults.lines?.length ? defaults.lines : [{ description: "", accountId: "", amount: "", taxPct: "" }]).map((l) => ({ ...l, key: k++ })));
   const set = (key: number, p: Partial<BillRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const net = rows.reduce((n, r) => n + (parseMoney(r.amount, currency) ?? 0), 0);
@@ -55,10 +57,11 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
       <div className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2">
           <label className="label">Supplier</label>
-          <select name="supplierId" className="input" defaultValue={defaults.supplierId ?? ""} onChange={(ev) => { const s = suppliers.find((x) => x.id === ev.target.value); if (s && !defaults.id) setCurrency(s.currency); }}>
-            <option value="">{e ? "None (type who below)" : "Choose or type below…"}</option>
-            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <Picker name="supplierId" create="supplier" base={base} ariaLabel="Supplier" defaultValue={defaults.supplierId ?? ""}
+            placeholder={e ? "None (type who below)" : "Choose or type below…"} emptyLabel={e ? "None (type who below)" : "None"}
+            options={supplierList.map((s) => ({ id: s.id, label: s.name }))}
+            onChange={(id) => { const s = supplierList.find((x) => x.id === id); if (s && !defaults.id) setCurrency(s.currency); }}
+            onCreated={(s) => { setSupplierList((l) => [...l, s]); if (!defaults.id) setCurrency(s.currency); }} />
         </div>
         <div className="sm:col-span-2"><label className="label">Paid to (as on the {e ? "receipt" : "bill"})</label><input name="payee" className="input" defaultValue={defaults.payee} placeholder="e.g. GitHub, Amazon Web Services" /></div>
         <div><label className="label">{e ? "Date paid" : "Bill date"}</label><input type="date" name="date" className="input" defaultValue={defaults.date} required /></div>

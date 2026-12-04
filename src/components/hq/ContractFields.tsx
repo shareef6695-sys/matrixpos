@@ -1,5 +1,6 @@
 import type { HqContract } from "@prisma/client";
 import { minorToInput } from "@/lib/hq/money";
+import { Picker } from "./Picker";
 import { CONTRACT_KIND_LABEL } from "@/lib/hq/labels";
 import { londonDate } from "@/lib/dates";
 import { baseCurrency } from "@/lib/hq/base";
@@ -13,7 +14,7 @@ export function ContractFields({ c, clients, currencies, recurring, defaultClien
     <div className="grid gap-2 sm:grid-cols-2">
       {c && <input type="hidden" name="id" value={c.id} />}
       <div className="sm:col-span-2"><label className="label">Title</label><input name="title" className="input" defaultValue={c?.title} required placeholder="e.g. Website care plan, Microsoft 365 licences" /></div>
-      <div><label className="label">Client</label><select name="clientId" className="input" defaultValue={c?.clientId ?? defaultClient ?? ""} required><option value="">Choose…</option>{clients.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+      <div><label className="label">Client</label><Picker name="clientId" create="client" base={baseCurrency()} ariaLabel="Client" required defaultValue={c?.clientId ?? defaultClient ?? ""} options={clients.map((x) => ({ id: x.id, label: x.name }))} /></div>
       <div><label className="label">Type</label><select name="kind" className="input" defaultValue={c?.kind ?? "SERVICE"}>{Object.entries(CONTRACT_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
       <div><label className="label">Starts</label><input name="startDate" type="date" className="input" defaultValue={d(c?.startDate) || today} required /></div>
       <div><label className="label">Ends (blank = rolling)</label><input name="endDate" type="date" className="input" defaultValue={d(c?.endDate)} /></div>
