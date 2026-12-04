@@ -9,8 +9,8 @@ import { PageHeader, Stat } from "@/components/admin";
 import { BooksNav } from "@/components/hq/BooksNav";
 import { profitAndLoss } from "@/lib/hq/books";
 import { formatMoney } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
 import { fmtDate, londonDate, londonDayStart } from "@/lib/dates";
+import { fmtBase, baseCurrency, isSaudiHq } from "@/lib/hq/base";
 
 export const metadata = { title: "Books" };
 
@@ -37,13 +37,13 @@ export default async function Books() {
   const banks = all.filter((a) => a.isBank && (a.debit || a.credit));
   return (
     <div>
-      <PageHeader title="Books" sub={`${LEGAL.company}'s own accounts, in GBP. Invoices, payments, bills and bank lines post here automatically.`} />
+      <PageHeader title="Books" sub={`${LEGAL.company}'s own accounts, in ${baseCurrency()}. Invoices, payments, bills and bank lines post here automatically.`} />
       <BooksNav current="/platform/accounts" />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Clients owe you" value={formatGBP(by("DEBTORS"))} />
-        <Stat label="You owe suppliers" value={formatGBP(by("CREDITORS"))} sub={billsDue ? `${billsDue} unpaid bill${billsDue === 1 ? "" : "s"}` : undefined} />
-        <Stat label={`Income ${yearLabel}`} value={formatGBP(pl.totalIncome)} />
-        <Stat label={`Profit ${yearLabel} (before tax)`} value={formatGBP(pl.netProfit + (year.find((a) => a.key === "CT_EXPENSE")?.balance ?? 0))} />
+        <Stat label="Clients owe you" value={fmtBase(by("DEBTORS"))} />
+        <Stat label="You owe suppliers" value={fmtBase(by("CREDITORS"))} sub={billsDue ? `${billsDue} unpaid bill${billsDue === 1 ? "" : "s"}` : undefined} />
+        <Stat label={`Income ${yearLabel}`} value={fmtBase(pl.totalIncome)} />
+        <Stat label={`Profit ${yearLabel} (before ${isSaudiHq() ? "Zakat" : "tax"})`} value={fmtBase(pl.netProfit + (year.find((a) => a.key === "CT_EXPENSE")?.balance ?? 0))} />
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card">
@@ -52,7 +52,7 @@ export default async function Books() {
             {banks.map((b) => (
               <li key={b.id} className="flex justify-between gap-3">
                 <Link href={`/platform/bank/${b.id}`} className="text-violet-700">{b.code} {b.name}</Link>
-                <span className="tabular-nums">{b.currency === "GBP" ? formatGBP(b.balance) : <>{formatMoney(b.foreign, b.currency)} <span className="text-xs text-slate-500">({formatGBP(b.balance)})</span></>}</span>
+                <span className="tabular-nums">{b.currency === baseCurrency() ? fmtBase(b.balance) : <>{formatMoney(b.foreign, b.currency)} <span className="text-xs text-slate-500">({fmtBase(b.balance)})</span></>}</span>
               </li>
             ))}
             {!banks.length && <li className="text-slate-500">Nothing in the bank accounts yet. Record a payment, or add opening balances as a journal.</li>}

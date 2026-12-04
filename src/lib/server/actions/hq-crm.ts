@@ -9,12 +9,13 @@ import { londonDayStart } from "@/lib/dates";
 import { STARTER_CATALOGUE } from "@/lib/hq/starter-catalogue";
 import { LEAD_STAGES } from "@/lib/hq/labels";
 import type { FormState } from "./auth";
+import { baseCurrency, isSaudiHq, oneBase } from "@/lib/hq/base";
 
 const str = (f: FormData, k: string, max = 500) => String(f.get(k) ?? "").trim().slice(0, max);
 const opt = (f: FormData, k: string, max = 500) => str(f, k, max) || null;
 const ymd = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? londonDayStart(s) : null);
 const currencyOf = (f: FormData) => {
-  const c = str(f, "currency", 3).toUpperCase() || "GBP";
+  const c = str(f, "currency", 3).toUpperCase() || baseCurrency();
   return isCurrency(c) ? c : null;
 };
 const email = (f: FormData, k = "email") => {
@@ -39,8 +40,9 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   const data = {
     name, isCompany: f.get("isCompany") !== "person", email: e, phone: opt(f, "phone", 40), website: opt(f, "website", 200),
     addressLine1: opt(f, "addressLine1", 200), addressLine2: opt(f, "addressLine2", 200), town: opt(f, "town", 100), postcode: opt(f, "postcode", 20),
-    country: str(f, "country", 80) || "United Kingdom", vatNumber: opt(f, "vatNumber", 30), companyNo: opt(f, "companyNo", 30),
+    country: str(f, "country", 80) || (isSaudiHq() ? "Saudi Arabia" : "United Kingdom"), vatNumber: opt(f, "vatNumber", 30), companyNo: opt(f, "companyNo", 30),
     currency, paymentDays: days, notes: opt(f, "notes", 4000), ownerId,
+    nameAr: opt(f, "nameAr", 160), buildingNo: opt(f, "buildingNo", 10), district: opt(f, "district", 100),
   };
   if (id) {
     if (!(await db.hqClient.findUnique({ where: { id } }))) return { error: "Client not found" };
@@ -206,7 +208,7 @@ export async function loadStarterCatalogue() {
   const h = await requireHq("catalogue.edit");
   const have = new Set((await db.hqItem.findMany({ where: { sku: { not: null } }, select: { sku: true } })).map((i) => i.sku));
   const add = STARTER_CATALOGUE.filter((i) => !have.has(i.sku));
-  if (add.length) await db.hqItem.createMany({ data: add.map((i) => ({ ...i, currency: "GBP" })) });
+  if (add.length) await db.hqItem.createMany({ data: add.map((i) => ({ ...i, currency: baseCurrency() })) });
   await hqAudit(h, "item.starter", { added: add.length });
   revalidatePath("/platform/catalogue");
 }
@@ -216,15 +218,15 @@ export async function loadStarterCatalogue() {
 export async function saveRate(_: FormState, f: FormData): Promise<FormState> {
   const h = await requireHq("fx.edit");
   const currency = currencyOf(f);
-  if (!currency || currency === "GBP") return { error: "Choose a currency other than GBP" };
+  if (!currency || currency === baseCurrency()) return { error: `Choose a currency other than ${baseCurrency()}` };
   const rate = Number(str(f, "perGbp").replace(/,/g, ""));
-  if (!Number.isFinite(rate) || rate <= 0 || rate >= 1e9) return { error: "Enter how many of that currency £1 buys, e.g. 1.27" };
+  if (!Number.isFinite(rate) || rate <= 0 || rate >= 1e9) return { error: `Enter how many of that currency ${oneBase()} buys` };
   const date = ymd(str(f, "date"));
   if (!date) return { error: "Choose the date" };
   await db.hqFxRate.upsert({ where: { currency_date: { currency, date } }, create: { currency, date, perGbp: rate }, update: { perGbp: rate } });
   await hqAudit(h, "fx.save", { currency, rate });
   revalidatePath("/platform/currencies");
-  return { ok: `£1 = ${rate} ${currency} saved` };
+  return { ok: `${oneBase()} = ${rate} ${currency} saved` };
 }
 
 export async function deleteRate(f: FormData) {

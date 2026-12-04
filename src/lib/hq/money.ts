@@ -47,11 +47,22 @@ export function parseMoney(input: string, currency = "GBP"): number | null {
   return m[1] ? -minor : minor;
 }
 
+/**
+ * Converts an amount to the base currency's minor units (pence for GBP, halalas for SAR), given how many units of
+ * its currency one unit of the base buys.
+ */
+export function toBaseMinor(minor: number, currency: string, perBase: number, base = "GBP"): number {
+  if (currency === base) return minor;
+  if (!(perBase > 0)) return 0;
+  return Math.round((minor / 10 ** minorDigits(currency) / perBase) * 10 ** minorDigits(base));
+}
+
 /** Converts an amount to pence, given how many units of its currency one pound buys. */
-export function toGbpPence(minor: number, currency: string, perGbp: number): number {
-  if (currency === "GBP") return minor;
-  if (!(perGbp > 0)) return 0;
-  return Math.round((minor / 10 ** minorDigits(currency) / perGbp) * 100);
+export const toGbpPence = (minor: number, currency: string, perGbp: number) => toBaseMinor(minor, currency, perGbp, "GBP");
+
+/** The currency list with the base currency first. */
+export function currenciesFrom(base: string): string[] {
+  return [base, ...currencies().filter((c) => c !== base)];
 }
 
 export interface LineInput { description: string; quantity: number; unitMinor: number; discountPct: number; taxPct: number }

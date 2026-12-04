@@ -3,11 +3,11 @@ import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
 import { PageHeader, Stat } from "@/components/admin";
 import { Pill, Tabs } from "@/components/hq/ui";
-import { formatMoney, toGbpPence } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
+import { formatMoney } from "@/lib/hq/money";
 import { INVOICE_STATUS } from "@/lib/hq/labels";
 import { fmtDate } from "@/lib/dates";
 import type { Prisma } from "@prisma/client";
+import { fmtBase, toBase } from "@/lib/hq/base";
 
 export const metadata = { title: "Invoices" };
 
@@ -26,17 +26,17 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
     db.hqInvoice.findMany({ where, include: { client: { select: { name: true } } }, orderBy: { issueDate: "desc" }, take: 500 }),
     db.hqInvoice.findMany({ where: { status: { in: ["SENT", "PARTIAL"] } }, select: { totalMinor: true, paidMinor: true, currency: true, perGbp: true, dueDate: true } }),
   ]);
-  // Aged debts, in GBP at each invoice's own rate.
+  // Aged debts, in the base currency at each invoice's own rate.
   const buckets = [["Not due yet", -Infinity, 0], ["1 to 30 days late", 1, 30], ["31 to 60 days late", 31, 60], ["Over 60 days late", 61, Infinity]] as const;
   const aged = buckets.map(([label, lo, hi]) => ({
     label,
     n: open.filter((i) => { const late = Math.floor((now.getTime() - i.dueDate.getTime()) / DAY); return late >= lo && late <= hi; })
-      .reduce((s, i) => s + toGbpPence(i.totalMinor - i.paidMinor, i.currency, Number(i.perGbp)), 0),
+      .reduce((s, i) => s + toBase(i.totalMinor - i.paidMinor, i.currency, Number(i.perGbp)), 0),
   }));
   return (
     <div>
       <PageHeader title="Invoices" sub="Invoice numbers follow your MPI format and are shared with the MatrixPOS subscription invoices." actions={h.can("invoices.edit") ? <Link href="/platform/invoices/new" className="btn-primary">New invoice</Link> : null} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{aged.map((a) => <Stat key={a.label} label={a.label} value={formatGBP(a.n)} />)}</div>
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{aged.map((a) => <Stat key={a.label} label={a.label} value={fmtBase(a.n)} />)}</div>
       <Tabs base="/platform/invoices" current={TABS.some(([k]) => k === f) ? f : "all"} tabs={TABS} />
       <div className="card overflow-x-auto p-0">
         <table className="table">

@@ -6,9 +6,10 @@ import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
 import { LeadFields } from "@/components/hq/LeadFields";
 import { saveLead, moveLead } from "@/lib/server/actions/hq-crm";
-import { currencies, formatMoney } from "@/lib/hq/money";
+import { currenciesFrom, formatMoney } from "@/lib/hq/money";
 import { LEAD_STAGES, LEAD_STAGE_LABEL } from "@/lib/hq/labels";
 import { fmtDate } from "@/lib/dates";
+import { baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Leads" };
 
@@ -55,7 +56,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
       {edit && (
         <div id="new" className="card max-w-2xl scroll-mt-20">
           <h2 className="mb-3 font-semibold">Add a lead</h2>
-          <ActionForm action={saveLead} className="space-y-3" submit="Add lead" reset><LeadFields list={currencies()} staff={people} /></ActionForm>
+          <ActionForm action={saveLead} className="space-y-3" submit="Add lead" reset><LeadFields list={currenciesFrom(baseCurrency())} staff={people} /></ActionForm>
         </div>
       )}
     </div>

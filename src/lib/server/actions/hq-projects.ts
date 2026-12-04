@@ -11,6 +11,7 @@ import { isCurrency, parseMoney, documentTotals } from "@/lib/hq/money";
 import { parseDuration, timeInvoiceLines } from "@/lib/hq/projects";
 import { londonDate, londonDayStart, addDays } from "@/lib/dates";
 import type { FormState } from "./auth";
+import { baseCurrency } from "@/lib/hq/base";
 
 const str = (f: FormData, k: string, max = 500) => String(f.get(k) ?? "").trim().slice(0, max);
 const opt = (f: FormData, k: string, max = 500) => str(f, k, max) || null;
@@ -38,7 +39,7 @@ export async function saveProject(_: FormState, f: FormData): Promise<FormState>
   const clientId = opt(f, "clientId", 40);
   const client = clientId ? await db.hqClient.findUnique({ where: { id: clientId } }) : null;
   if (clientId && !client) return { error: "Choose a client" };
-  const currency = str(f, "currency", 3).toUpperCase() || client?.currency || "GBP";
+  const currency = str(f, "currency", 3).toUpperCase() || client?.currency || baseCurrency();
   if (!isCurrency(currency)) return { error: "Choose a currency" };
   const status = z.enum(STATUSES).safeParse(str(f, "status") || "ACTIVE");
   const billing = z.enum(BILLING).safeParse(str(f, "billing") || "FIXED");

@@ -4,7 +4,7 @@ import { requireHq } from "@/lib/server/hq";
 import { hqBalances } from "@/lib/server/hq-books";
 import { PageHeader } from "@/components/admin";
 import { formatMoney } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
+import { fmtBase, baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Bank" };
 
@@ -24,8 +24,8 @@ export default async function Bank() {
           <Link key={b.id} href={`/platform/bank/${b.id}`} className="card block hover:ring-violet-300">
             <div className="text-xs text-slate-500">{b.code} · {b.currency}</div>
             <div className="font-semibold">{b.name}</div>
-            <div className="mt-2 text-2xl font-bold tabular-nums">{b.currency === "GBP" ? formatGBP(b.balance) : formatMoney(b.foreign, b.currency)}</div>
-            <div className="text-xs text-slate-500">In the books{b.currency !== "GBP" ? ` (${formatGBP(b.balance)})` : ""}</div>
+            <div className="mt-2 text-2xl font-bold tabular-nums">{b.currency === baseCurrency() ? fmtBase(b.balance) : formatMoney(b.foreign, b.currency)}</div>
+            <div className="text-xs text-slate-500">In the books{b.currency !== baseCurrency() ? ` (${fmtBase(b.balance)})` : ""}</div>
             {unmatched.get(b.id) ? <div className="mt-2 text-sm font-semibold text-amber-700">{unmatched.get(b.id)} to reconcile</div> : null}
           </Link>
         ))}

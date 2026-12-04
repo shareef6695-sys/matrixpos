@@ -3,11 +3,11 @@ import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
 import { PageHeader, Stat } from "@/components/admin";
 import { Pill, Tabs } from "@/components/hq/ui";
-import { formatMoney, toGbpPence } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
+import { formatMoney } from "@/lib/hq/money";
 import { BILL_STATUS } from "@/lib/hq/labels";
 import { fmtDate } from "@/lib/dates";
 import type { Prisma } from "@prisma/client";
+import { fmtBase, toBase } from "@/lib/hq/base";
 
 export const metadata = { title: "Bills and expenses" };
 
@@ -25,13 +25,13 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
     db.hqBill.findMany({ where: { status: { in: ["OPEN", "PARTIAL"] } }, select: { totalMinor: true, paidMinor: true, currency: true, perGbp: true, dueDate: true } }),
   ]);
   const now = Date.now();
-  const owed = open.reduce((n, b) => n + toGbpPence(b.totalMinor - b.paidMinor, b.currency, Number(b.perGbp)), 0);
-  const late = open.filter((b) => b.dueDate.getTime() + DAY < now).reduce((n, b) => n + toGbpPence(b.totalMinor - b.paidMinor, b.currency, Number(b.perGbp)), 0);
+  const owed = open.reduce((n, b) => n + toBase(b.totalMinor - b.paidMinor, b.currency, Number(b.perGbp)), 0);
+  const late = open.filter((b) => b.dueDate.getTime() + DAY < now).reduce((n, b) => n + toBase(b.totalMinor - b.paidMinor, b.currency, Number(b.perGbp)), 0);
   return (
     <div>
       <PageHeader title="Bills and expenses" sub="A bill is something you'll pay later. An expense is something already paid (a card payment or a receipt)."
         actions={h.can("accounts.edit") ? <><Link href="/platform/bills/new?expense=1" className="btn-primary">Add expense</Link><Link href="/platform/bills/new" className="btn-secondary">Add bill</Link><Link href="/platform/suppliers" className="btn-secondary">Suppliers</Link></> : null} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2"><Stat label="You owe suppliers" value={formatGBP(owed)} /><Stat label="Overdue" value={formatGBP(late)} /></div>
+      <div className="mb-6 grid gap-4 sm:grid-cols-2"><Stat label="You owe suppliers" value={fmtBase(owed)} /><Stat label="Overdue" value={fmtBase(late)} /></div>
       <Tabs base="/platform/bills" current={TABS.some(([k]) => k === f) ? f : "all"} tabs={TABS} />
       <div className="card overflow-x-auto p-0">
         <table className="table">

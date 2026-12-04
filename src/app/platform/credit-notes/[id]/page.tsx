@@ -11,6 +11,8 @@ import { shareText } from "@/lib/hq/share";
 import { companyDetails } from "@/lib/server/company";
 import { appUrl } from "@/lib/server/email";
 import { voidCreditNote } from "@/lib/server/actions/hq-books";
+import { ZatcaPanel } from "@/components/hq/ZatcaPanel";
+import { docZatca } from "@/lib/server/hq-zatca";
 
 export const metadata = { title: "Credit note" };
 
@@ -37,10 +39,12 @@ export default async function CreditNote({ params, searchParams }: { params: Pro
         </div>
       </div>
       <ErrorBanner error={error} />
+      <ZatcaPanel kind="CREDIT_NOTE" id={c.id} draft={false} back={`/platform/credit-notes/${c.id}`} canEdit={h.can("invoices.edit")} />
       <HqDocument d={{
         kind: "credit", against: inv.number, number: c.number, title: c.reason, status: c.status, currency: c.currency, issueDate: c.date, endDate: null,
         subtotalMinor: c.subtotalMinor, discountMinor: c.discountMinor, taxMinor: c.taxMinor, totalMinor: c.totalMinor,
         notes: null, terms: null, billToName: inv.billToName ?? "", billToAddress: inv.billToAddress, billToEmail: inv.billToEmail, billToVatNumber: inv.billToVatNumber, lines: c.lines,
+        zatca: await docZatca("CREDIT_NOTE", c.id),
       }} />
     </div>
   );

@@ -4,9 +4,10 @@ import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
 import { saveItem, loadStarterCatalogue } from "@/lib/server/actions/hq-crm";
 import { accountOptions } from "@/lib/server/hq-forms";
-import { currencies, formatMoney, minorToInput } from "@/lib/hq/money";
+import { currenciesFrom, formatMoney, minorToInput } from "@/lib/hq/money";
 import { ITEM_KIND_LABEL } from "@/lib/hq/labels";
 import type { HqItem } from "@prisma/client";
+import { baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Catalogue" };
 
@@ -18,7 +19,7 @@ function Fields({ i, list, income }: { i?: HqItem; list: string[]; income: { id:
         <div className="sm:col-span-2"><label className="label">Name</label><input name="name" className="input" defaultValue={i?.name} required /></div>
         <div><label className="label">Type</label><select name="kind" className="input" defaultValue={i?.kind ?? "SERVICE"}>{Object.entries(ITEM_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
         <div><label className="label">Code (optional)</label><input name="sku" className="input" defaultValue={i?.sku ?? ""} /></div>
-        <div><label className="label">Currency</label><select name="currency" className="input" defaultValue={i?.currency ?? "GBP"}>{list.map((c) => <option key={c}>{c}</option>)}</select></div>
+        <div><label className="label">Currency</label><select name="currency" className="input" defaultValue={i?.currency ?? baseCurrency()}>{list.map((c) => <option key={c}>{c}</option>)}</select></div>
         <div><label className="label">Price per</label><select name="unit" className="input" defaultValue={i?.unit ?? "each"}>{["each", "hour", "day", "week", "month", "year", "user", "licence"].map((u) => <option key={u}>{u}</option>)}</select></div>
         <div><label className="label">Price</label><input name="price" className="input" inputMode="decimal" defaultValue={i ? minorToInput(i.priceMinor, i.currency) : ""} placeholder="0.00" /></div>
         <div><label className="label">Your cost (optional)</label><input name="cost" className="input" inputMode="decimal" defaultValue={i?.costMinor != null ? minorToInput(i.costMinor, i.currency) : ""} /></div>
@@ -36,7 +37,7 @@ export default async function Catalogue() {
   const h = await requireHq("catalogue.view");
   const edit = h.can("catalogue.edit");
   const items = await db.hqItem.findMany({ orderBy: [{ active: "desc" }, { kind: "asc" }, { name: "asc" }] });
-  const list = currencies();
+  const list = currenciesFrom(baseCurrency());
   const income = edit ? (await accountOptions()).all.filter((a) => a.type === "INCOME") : [];
   return (
     <div>

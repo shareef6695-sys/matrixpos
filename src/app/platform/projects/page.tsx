@@ -7,11 +7,12 @@ import { ActionForm } from "@/components/FormMessage";
 import { Pill, Tabs } from "@/components/hq/ui";
 import { ProjectFields } from "@/components/hq/ProjectFields";
 import { saveProject } from "@/lib/server/actions/hq-projects";
-import { currencies, formatMoney } from "@/lib/hq/money";
+import { currenciesFrom, formatMoney } from "@/lib/hq/money";
 import { fmtMinutes } from "@/lib/hq/projects";
 import { BILLING_LABEL, PROJECT_STATUS } from "@/lib/hq/labels";
 import { fmtDate } from "@/lib/dates";
 import type { Prisma } from "@prisma/client";
+import { baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Projects" };
 
@@ -67,7 +68,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
         {edit && (
           <div id="new" className="card h-fit scroll-mt-20">
             <h2 className="mb-3 font-semibold">New project</h2>
-            <ActionForm action={saveProject} className="space-y-3" submit="Create project"><ProjectFields clients={clients} people={people} currencies={currencies()} defaultClient={client} money={money} /></ActionForm>
+            <ActionForm action={saveProject} className="space-y-3" submit="Create project"><ProjectFields clients={clients} people={people} currencies={currenciesFrom(baseCurrency())} defaultClient={client} money={money} /></ActionForm>
           </div>
         )}
       </div>

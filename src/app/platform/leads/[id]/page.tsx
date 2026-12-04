@@ -8,8 +8,9 @@ import { ActionForm } from "@/components/FormMessage";
 import { LeadFields } from "@/components/hq/LeadFields";
 import { Timeline } from "@/components/hq/Timeline";
 import { saveLead, convertLead } from "@/lib/server/actions/hq-crm";
-import { currencies, formatMoney } from "@/lib/hq/money";
+import { currenciesFrom, formatMoney } from "@/lib/hq/money";
 import { LEAD_STAGE_LABEL } from "@/lib/hq/labels";
+import { baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Lead" };
 
@@ -42,7 +43,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <div className="card">
           <h2 className="mb-3 font-semibold">Details</h2>
           {edit
-            ? <ActionForm action={saveLead} className="space-y-3" submit="Save"><LeadFields l={l} list={currencies()} staff={people} /></ActionForm>
+            ? <ActionForm action={saveLead} className="space-y-3" submit="Save"><LeadFields l={l} list={currenciesFrom(baseCurrency())} staff={people} /></ActionForm>
             : <dl className="space-y-1 text-sm"><div>{[l.contactName, l.email, l.phone].filter(Boolean).join(" · ")}</div><div>Came from: {l.source ?? "not recorded"}</div>{l.notes && <div className="whitespace-pre-line text-slate-600">{l.notes}</div>}</dl>}
         </div>
       </div>

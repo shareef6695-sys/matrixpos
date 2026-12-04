@@ -4,13 +4,13 @@ import { autoRenew } from "@/lib/server/hq-contracts";
 import { requireHq } from "@/lib/server/hq";
 import { PageHeader, Stat } from "@/components/admin";
 import { Pill, Tabs } from "@/components/hq/ui";
-import { formatMoney, toGbpPence } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
+import { formatMoney } from "@/lib/hq/money";
 import { daysLeft, renewalState } from "@/lib/hq/projects";
 import { CONTRACT_KIND_LABEL, CONTRACT_STATUS, RENEWAL } from "@/lib/hq/labels";
 import { latestRates } from "@/lib/server/hq";
 import { fmtDate, londonDate } from "@/lib/dates";
 import type { Prisma } from "@prisma/client";
+import { fmtBase, toBase } from "@/lib/hq/base";
 
 export const metadata = { title: "Contracts" };
 
@@ -30,8 +30,8 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
   ]);
   const state = (c: { status: string; endDate: Date | null; noticeDays: number }) => renewalState({ status: c.status, endDate: c.endDate ? londonDate(c.endDate) : null, noticeDays: c.noticeDays }, today);
   const shown = f === "all" ? list.filter((c) => state(c) !== "none") : list;
-  // Yearly value of active contracts, in GBP at the latest rates.
-  const yearly = active.reduce((n, c) => n + (rates[c.currency] ? toGbpPence(Math.round((c.valueMinor * 12) / c.renewMonths), c.currency, rates[c.currency]) : 0), 0);
+  // Yearly value of active contracts, in the base currency at the latest rates.
+  const yearly = active.reduce((n, c) => n + (rates[c.currency] ? toBase(Math.round((c.valueMinor * 12) / c.renewMonths), c.currency, rates[c.currency]) : 0), 0);
   const due = active.filter((c) => { const s = state(c); return s === "due" || s === "overdue"; }).length;
   return (
     <div>
@@ -39,7 +39,7 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
         actions={h.can("contracts.edit") ? <Link href="/platform/contracts/new" className="btn-primary">New contract</Link> : null} />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Stat label="Active contracts" value={String(active.length)} />
-        <Stat label="Worth per year" value={formatGBP(yearly)} sub="At the latest exchange rates" />
+        <Stat label="Worth per year" value={fmtBase(yearly)} sub="At the latest exchange rates" />
         <Stat label="Need renewing" value={String(due)} sub="Inside their reminder period, or ended" />
       </div>
       <Tabs base="/platform/contracts" current={TABS.some(([k]) => k === f) ? f : "all"} tabs={TABS} />

@@ -9,9 +9,10 @@ import { ClientFields } from "@/components/hq/ClientFields";
 import { Timeline } from "@/components/hq/Timeline";
 import { Pill } from "@/components/hq/ui";
 import { saveClient, saveContact } from "@/lib/server/actions/hq-crm";
-import { currencies, formatMoney } from "@/lib/hq/money";
+import { currenciesFrom, formatMoney } from "@/lib/hq/money";
 import { INVOICE_STATUS, QUOTE_STATUS, LEAD_STAGE_LABEL, PROJECT_STATUS, CONTRACT_STATUS } from "@/lib/hq/labels";
 import { fmtDate } from "@/lib/dates";
+import { baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Client" };
 
@@ -138,7 +139,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           <div className="card">
             <h2 className="mb-3 font-semibold">Details</h2>
             {edit
-              ? <ActionForm action={saveClient} className="space-y-3" submit="Save"><ClientFields c={c} list={currencies()} staff={people} /></ActionForm>
+              ? <ActionForm action={saveClient} className="space-y-3" submit="Save"><ClientFields c={c} list={currenciesFrom(baseCurrency())} staff={people} /></ActionForm>
               : <dl className="space-y-1 text-sm"><div>{[c.addressLine1, c.addressLine2, c.town, c.postcode, c.country].filter(Boolean).join(", ")}</div><div>Currency: {c.currency} · Terms: {c.paymentDays} days</div>{c.vatNumber && <div>VAT: {c.vatNumber}</div>}{c.notes && <div className="whitespace-pre-line text-slate-600">{c.notes}</div>}</dl>}
           </div>
         </div>

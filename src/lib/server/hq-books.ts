@@ -2,11 +2,14 @@ import "server-only";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { db } from "./db";
 import {
-  HQ_CHART, balanceOf, billJournal, creditNoteJournal, incomeKeyFor, invoiceJournal, isBalanced, receiptJournal, reverse, supplierPaymentJournal,
+  balanceOf, chartFor, billJournal, creditNoteJournal, incomeKeyFor, invoiceJournal, isBalanced, receiptJournal, reverse, reverseChargeJournal, supplierPaymentJournal,
   type Balance, type HqKey, type HqLineDraft,
 } from "@/lib/hq/books";
 import { fmtDate } from "@/lib/dates";
+import { toBaseMinor } from "@/lib/hq/money";
+import { reverseChargeVat } from "@/lib/hq/saudi-vat";
 import { rateFor } from "./hq";
+import { baseCurrency, hqBase, hqTz } from "@/lib/hq/base";
 
 type Tx = Prisma.TransactionClient | PrismaClient;
 
@@ -14,19 +17,28 @@ type Tx = Prisma.TransactionClient | PrismaClient;
 export class HqLockedError extends Error {}
 
 export async function ensureHqChart(tx: Tx = db) {
-  const existing = await tx.hqAccount.findMany({ select: { code: true, systemKey: true } });
+  const base = hqBase();
+  const chart = chartFor(base.country);
+  let existing = await tx.hqAccount.findMany({ select: { code: true, systemKey: true, isBank: true, currency: true } });
+  // Horizon HQ's books opened before they counted in SAR got the UK chart in GBP. While nothing has been posted to
+  // them yet, swap them for the Saudi chart.
+  if (base.currency !== "GBP" && existing.some((a) => a.isBank && a.currency === "GBP")
+    && !(await tx.hqJournalLine.count()) && !(await tx.hqBankTxn.count())) {
+    await tx.hqAccount.deleteMany({});
+    existing = [];
+  }
   if (!existing.length) {
     await tx.hqAccount.createMany({
-      data: HQ_CHART.map((a) => ({ code: a.code, name: a.name, type: a.type, systemKey: a.key ?? null, isBank: a.isBank ?? false })),
+      data: chart.map((a) => ({ code: a.code, name: a.name, type: a.type, systemKey: a.key ?? null, isBank: a.isBank ?? false, currency: base.currency })),
       skipDuplicates: true,
     });
     return;
   }
   // Books made before an automatic account was added get it now (or the account with its code is marked as it).
   const keys = new Set(existing.map((a) => a.systemKey));
-  for (const a of HQ_CHART.filter((x) => x.key && !keys.has(x.key))) {
+  for (const a of chart.filter((x) => x.key && !keys.has(x.key))) {
     if (existing.some((e) => e.code === a.code)) await tx.hqAccount.updateMany({ where: { code: a.code, systemKey: null }, data: { systemKey: a.key } });
-    else await tx.hqAccount.create({ data: { code: a.code, name: a.name, type: a.type, systemKey: a.key, isBank: a.isBank ?? false } });
+    else await tx.hqAccount.create({ data: { code: a.code, name: a.name, type: a.type, systemKey: a.key, isBank: a.isBank ?? false, currency: base.currency } });
   }
 }
 
@@ -38,7 +50,7 @@ export async function lockDate(tx: Tx = db) {
 export async function assertOpen(date: Date, tx: Tx = db) {
   const lock = await lockDate(tx);
   if (lock && date.getTime() < lock.getTime() + 86_400_000)
-    throw new HqLockedError(`The books are locked up to ${fmtDate(lock)}, so nothing dated ${fmtDate(date)} can be added or changed. Unlock it under Books → Lock date first.`);
+    throw new HqLockedError(`The books are locked up to ${fmtDate(lock, hqTz())}, so nothing dated ${fmtDate(date, hqTz())} can be added or changed. Unlock it under Books → Lock date first.`);
 }
 
 /**
@@ -79,9 +91,9 @@ export async function bankAccount(tx: Tx, id: string | null | undefined) {
 }
 
 /** How much a payment is in the bank account's own currency, or null if the currencies can't be paired. */
-export function bankAmount(bankCurrency: string, docCurrency: string, amountMinor: number, gbpPence: number) {
+export function bankAmount(bankCurrency: string, docCurrency: string, amountMinor: number, gbpPence: number, base: string = baseCurrency()) {
   if (bankCurrency === docCurrency) return amountMinor;
-  if (bankCurrency === "GBP") return gbpPence;
+  if (bankCurrency === base) return gbpPence;
   return null;
 }
 
@@ -100,7 +112,7 @@ export async function postInvoice(tx: Tx, id: string, userId?: string | null) {
   if (inv.status === "DRAFT") return;
   await postHq(tx, {
     date: inv.issueDate, source: "INVOICE", sourceId: inv.id, reference: inv.number, memo: `Invoice to ${inv.client.name}`, userId,
-    lines: invoiceJournal({ currency: inv.currency, perGbp: Number(inv.perGbp), totalMinor: inv.totalMinor, taxMinor: inv.taxMinor, lines: await lineAccounts(tx, inv.lines) }),
+    lines: invoiceJournal({ base: baseCurrency(), currency: inv.currency, perGbp: Number(inv.perGbp), totalMinor: inv.totalMinor, taxMinor: inv.taxMinor, lines: await lineAccounts(tx, inv.lines) }),
   });
   if (inv.status === "VOID") await postInvoiceVoid(tx, id, userId);
 }
@@ -124,7 +136,7 @@ export async function postPayment(tx: Tx, id: string, userId?: string | null) {
   const foreign = bankAmount(bank.currency, p.invoice.currency, p.amountMinor, p.gbpPence) ?? p.gbpPence;
   await postHq(tx, {
     date: p.date, source: "PAYMENT", sourceId: p.id, reference: p.invoice.number, memo: `Payment for ${p.invoice.number}${p.reference ? ` (${p.reference})` : ""}`, userId,
-    lines: receiptJournal({ amountMinor: p.amountMinor, currency: p.invoice.currency, invoicePerGbp: Number(p.invoice.perGbp), gbpPence: p.gbpPence, bank: { id: bank.id }, bankForeignMinor: foreign }),
+    lines: receiptJournal({ base: baseCurrency(), amountMinor: p.amountMinor, currency: p.invoice.currency, invoicePerGbp: Number(p.invoice.perGbp), gbpPence: p.gbpPence, bank: { id: bank.id }, bankForeignMinor: foreign }),
   });
 }
 
@@ -132,7 +144,7 @@ export async function postCreditNote(tx: Tx, id: string, userId?: string | null)
   const c = await tx.hqCreditNote.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" } }, invoice: { select: { number: true } } } });
   await postHq(tx, {
     date: c.date, source: "CREDIT_NOTE", sourceId: c.id, reference: c.number, memo: `Credit note against ${c.invoice.number}`, userId,
-    lines: creditNoteJournal({ currency: c.currency, perGbp: Number(c.perGbp), totalMinor: c.totalMinor, taxMinor: c.taxMinor, lines: await lineAccounts(tx, c.lines) }),
+    lines: creditNoteJournal({ base: baseCurrency(), currency: c.currency, perGbp: Number(c.perGbp), totalMinor: c.totalMinor, taxMinor: c.taxMinor, lines: await lineAccounts(tx, c.lines) }),
   });
 }
 
@@ -140,7 +152,10 @@ export async function postBill(tx: Tx, id: string, userId?: string | null) {
   const b = await tx.hqBill.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" } } } });
   await postHq(tx, {
     date: b.date, source: "BILL", sourceId: b.id, reference: b.reference, memo: `${b.isExpense ? "Expense" : "Bill"}: ${b.payee}`, userId,
-    lines: billJournal({ currency: b.currency, perGbp: Number(b.perGbp), totalMinor: b.totalMinor, taxMinor: b.taxMinor, lines: b.lines.map((l) => ({ account: { id: l.accountId }, amountMinor: l.netMinor })) }),
+    lines: [
+      ...billJournal({ base: baseCurrency(), currency: b.currency, perGbp: Number(b.perGbp), totalMinor: b.totalMinor, taxMinor: b.taxMinor, lines: b.lines.map((l) => ({ account: { id: l.accountId }, amountMinor: l.netMinor })) }),
+      ...(b.vatTreatment === "REVERSE_CHARGE" ? reverseChargeJournal(reverseChargeVat(toBaseMinor(b.netMinor, b.currency, Number(b.perGbp), baseCurrency()))) : []),
+    ],
   });
   if (b.status === "VOID") {
     const orig = await tx.hqJournal.findUnique({ where: { source_sourceId: { source: "BILL", sourceId: id } }, include: { lines: true } });
@@ -158,31 +173,37 @@ export async function postBillPayment(tx: Tx, id: string, userId?: string | null
   const foreign = bankAmount(bank.currency, p.bill.currency, p.amountMinor, p.gbpPence) ?? p.gbpPence;
   await postHq(tx, {
     date: p.date, source: "BILL_PAYMENT", sourceId: p.id, reference: p.bill.reference, memo: `Paid ${p.bill.payee}`, userId,
-    lines: supplierPaymentJournal({ amountMinor: p.amountMinor, currency: p.bill.currency, billPerGbp: Number(p.bill.perGbp), gbpPence: p.gbpPence, bank: { id: bank.id }, bankForeignMinor: foreign }),
+    lines: supplierPaymentJournal({ base: baseCurrency(), amountMinor: p.amountMinor, currency: p.bill.currency, billPerGbp: Number(p.bill.perGbp), gbpPence: p.gbpPence, bank: { id: bank.id }, bankForeignMinor: foreign }),
   });
 }
 
-/** Used only until a rate for the currency is added under Currencies in Matrix HQ. */
+/** Pounds' worth of each currency, used only until a rate for it is added under Currencies in HQ. */
 const FALLBACK_PER_GBP: Record<string, number> = { USD: 1.27, SAR: 4.76, AED: 4.66 };
+function fallbackRate(currency: string, base: string) {
+  const a = currency === "GBP" ? 1 : FALLBACK_PER_GBP[currency];
+  const b = base === "GBP" ? 1 : FALLBACK_PER_GBP[base];
+  return a && b ? a / b : 1;
+}
 
 /**
- * MatrixPOS subscription invoices are Matrix Infotech sales too. Issued: Dr debtors / Cr MatrixPOS subscriptions
+ * MatrixPOS subscription invoices are the HQ company's sales too. Issued: Dr debtors / Cr MatrixPOS subscriptions
  * and VAT. Paid: into the Stripe balance for card payments, otherwise the main bank account. Voided: reversed.
  */
 export async function postPosInvoice(tx: Tx, id: string) {
   const i = await tx.subscriptionInvoice.findUniqueOrThrow({ where: { id } });
-  // Shops abroad pay in USD, SAR or AED: booked in pounds at the stored rate for the invoice date.
-  const perGbp = (await rateFor(i.currency, i.issuedAt)) ?? FALLBACK_PER_GBP[i.currency] ?? 1;
-  const gbp = Math.round(i.totalPence / perGbp);
+  const base = baseCurrency();
+  // Shops pay in GBP, USD, SAR or AED: booked in the base currency at the stored rate for the invoice date.
+  const perGbp = (await rateFor(i.currency, i.issuedAt)) ?? fallbackRate(i.currency, base);
+  const gbp = toBaseMinor(i.totalPence, i.currency, perGbp, base);
   await postHq(tx, {
     date: i.issuedAt, source: "POS_INVOICE", sourceId: i.id, reference: i.number, memo: `MatrixPOS: ${i.billToName}`,
-    lines: invoiceJournal({ currency: i.currency, perGbp, totalMinor: i.totalPence, taxMinor: i.vatPence, lines: [{ account: { key: "SALES_POS" }, amountMinor: i.netPence }] }),
+    lines: invoiceJournal({ base, currency: i.currency, perGbp, totalMinor: i.totalPence, taxMinor: i.vatPence, lines: [{ account: { key: "SALES_POS" }, amountMinor: i.netPence }] }),
   });
   if (i.status === "PAID") {
     const bank = await tx.hqAccount.findFirst({ where: { systemKey: i.method === "CARD" ? "PAYMENTS" : "BANK" } }) ?? (await bankAccount(tx, null));
     if (bank) await postHq(tx, {
       date: i.paidAt ?? i.issuedAt, source: "POS_PAYMENT", sourceId: i.id, reference: i.number, memo: `MatrixPOS payment: ${i.billToName}`,
-      lines: receiptJournal({ amountMinor: i.totalPence, currency: i.currency, invoicePerGbp: perGbp, gbpPence: gbp, bank: { id: bank.id }, bankForeignMinor: gbp }),
+      lines: receiptJournal({ base, amountMinor: i.totalPence, currency: i.currency, invoicePerGbp: perGbp, gbpPence: gbp, bank: { id: bank.id }, bankForeignMinor: gbp }),
     });
   }
   if (i.status === "VOID") {

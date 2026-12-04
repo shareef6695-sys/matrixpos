@@ -6,8 +6,8 @@ import { PageHeader } from "@/components/admin";
 import { BooksNav } from "@/components/hq/BooksNav";
 import { ErrorBanner } from "@/components/hq/ui";
 import { JournalForm } from "@/components/hq/BooksForms";
+import { baseCurrency, fmtBase } from "@/lib/hq/base";
 import { deleteJournal, saveJournal } from "@/lib/server/actions/hq-books";
-import { formatGBP } from "@/lib/pos/money";
 import { fmtDate, londonDate } from "@/lib/dates";
 import { SOURCE_LABEL, sourceLink } from "@/lib/hq/labels";
 
@@ -29,7 +29,7 @@ export default async function Journals({ searchParams }: { searchParams: Promise
         <details className="card mb-6" open={!journals.length}>
           <summary className="cursor-pointer font-semibold">New journal</summary>
           <p className="my-3 text-xs text-slate-500">For opening balances: debit each bank account and anything you own, credit anything you owe, and put the difference to 3100 Retained profit.</p>
-          <JournalForm action={saveJournal} accounts={opts.all} today={londonDate()} />
+          <JournalForm action={saveJournal} accounts={opts.all} today={londonDate()} base={baseCurrency()} />
         </details>
       )}
       <div className="mb-3 flex gap-2 text-sm">
@@ -49,8 +49,8 @@ export default async function Journals({ searchParams }: { searchParams: Promise
                 {j.lines.map((l) => (
                   <tr key={l.id}>
                     <td className="py-0.5"><Link href={`/platform/accounts/ledger/${l.accountId}`} className="text-slate-700 hover:text-violet-700"><span className="font-mono text-slate-500">{l.account.code}</span> {l.account.name}</Link>{l.description ? <span className="text-slate-400"> · {l.description}</span> : null}</td>
-                    <td className="w-28 text-end">{l.debitPence ? formatGBP(l.debitPence) : ""}</td>
-                    <td className="w-28 text-end">{l.creditPence ? formatGBP(l.creditPence) : ""}</td>
+                    <td className="w-28 text-end">{l.debitPence ? fmtBase(l.debitPence) : ""}</td>
+                    <td className="w-28 text-end">{l.creditPence ? fmtBase(l.creditPence) : ""}</td>
                   </tr>
                 ))}
               </tbody>

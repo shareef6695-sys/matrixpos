@@ -6,7 +6,8 @@ import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
 import { ClientFields } from "@/components/hq/ClientFields";
 import { saveClient } from "@/lib/server/actions/hq-crm";
-import { currencies, formatMoney } from "@/lib/hq/money";
+import { currenciesFrom, formatMoney } from "@/lib/hq/money";
+import { baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Clients" };
 
@@ -60,7 +61,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
         {h.can("clients.edit") && (
           <div id="new" className="card h-fit scroll-mt-20">
             <h2 className="mb-3 font-semibold">Add a client</h2>
-            <ActionForm action={saveClient} className="space-y-3" submit="Add client"><ClientFields list={currencies()} staff={people} /></ActionForm>
+            <ActionForm action={saveClient} className="space-y-3" submit="Add client"><ClientFields list={currenciesFrom(baseCurrency())} staff={people} /></ActionForm>
           </div>
         )}
       </div>

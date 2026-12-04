@@ -2,6 +2,7 @@ import type { HqProject } from "@prisma/client";
 import { minorToInput } from "@/lib/hq/money";
 import { BILLING_LABEL, PROJECT_STATUS } from "@/lib/hq/labels";
 import { londonDate } from "@/lib/dates";
+import { baseCurrency } from "@/lib/hq/base";
 
 export function ProjectFields({ p, clients, people, currencies, defaultClient, money = true }: {
   /** false for staff who can't see prices: the amounts are kept as they are. */
@@ -18,11 +19,11 @@ export function ProjectFields({ p, clients, people, currencies, defaultClient, m
       <div><label className="label">Status</label><select name="status" className="input" defaultValue={p?.status ?? "ACTIVE"}>{Object.entries(PROJECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
       <div><label className="label">Billing</label><select name="billing" className="input" defaultValue={p?.billing ?? "FIXED"}>{Object.entries(BILLING_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
       {money ? <>
-        <div><label className="label">Currency</label><select name="currency" className="input" defaultValue={p?.currency ?? "GBP"}>{currencies.map((c) => <option key={c}>{c}</option>)}</select></div>
+        <div><label className="label">Currency</label><select name="currency" className="input" defaultValue={p?.currency ?? baseCurrency()}>{currencies.map((c) => <option key={c}>{c}</option>)}</select></div>
         <div><label className="label">Price or budget</label><input name="budget" className="input" inputMode="decimal" defaultValue={p?.budgetMinor ? minorToInput(p.budgetMinor, p.currency) : ""} placeholder="0.00" /></div>
         <div><label className="label">Hourly rate</label><input name="rate" className="input" inputMode="decimal" defaultValue={p?.rateMinor ? minorToInput(p.rateMinor, p.currency) : ""} placeholder="For hourly work" /></div>
       </> : <>
-        <input type="hidden" name="currency" value={p?.currency ?? "GBP"} />
+        <input type="hidden" name="currency" value={p?.currency ?? baseCurrency()} />
         <input type="hidden" name="budget" value={p?.budgetMinor ? minorToInput(p.budgetMinor, p.currency) : ""} />
         <input type="hidden" name="rate" value={p?.rateMinor ? minorToInput(p.rateMinor, p.currency) : ""} />
       </>}

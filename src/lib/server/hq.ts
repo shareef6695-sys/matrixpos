@@ -7,6 +7,7 @@ import { isPlatformAdmin } from "./billing";
 import { audit } from "./till";
 import { can, type HqPermission, type HqRoleName } from "@/lib/hq/roles";
 import { isCurrency } from "@/lib/hq/money";
+import { baseCurrency, hqTz } from "@/lib/hq/base";
 
 export interface HqSession { userId: string; orgId: string; name: string; role: HqRoleName; can: (p: HqPermission) => boolean }
 
@@ -45,7 +46,7 @@ export const hqAudit = (h: HqSession, action: string, detail?: Record<string, st
 // Letters and digits that can't be mixed up when read out or typed (no 0/O, 1/I/L).
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const code = () => Array.from(randomBytes(5), (b) => ALPHABET[b % ALPHABET.length]).join("");
-const year = (at: Date) => at.toLocaleDateString("en-GB", { year: "numeric", timeZone: "Europe/London" });
+const year = (at: Date) => at.toLocaleDateString("en-GB", { year: "numeric", timeZone: hqTz() });
 
 /** MPI-2026-K7Q3M. Shared with MatrixPOS's subscription invoices, so every Matrix Infotech invoice number is unique. */
 export async function nextInvoiceNumber(at = new Date()) {
@@ -66,18 +67,18 @@ export async function nextQuoteNumber(at = new Date()) {
 /** The secret in a client's view link. 32 random bytes, so it can't be guessed. */
 export const publicToken = () => randomBytes(32).toString("base64url");
 
-/** The latest rate on or before the date: how many units of the currency one pound buys. */
+/** The latest rate on or before the date: how many units of the currency one unit of the base currency buys. */
 export async function rateFor(currency: string, at = new Date()): Promise<number | null> {
-  if (currency === "GBP") return 1;
+  if (currency === baseCurrency()) return 1;
   const r = await db.hqFxRate.findFirst({ where: { currency, date: { lte: at } }, orderBy: { date: "desc" } })
     ?? await db.hqFxRate.findFirst({ where: { currency }, orderBy: { date: "asc" } });
   return r ? Number(r.perGbp) : null;
 }
 
-/** Latest rate per currency, for pages that convert many amounts to GBP. */
+/** Latest rate per currency, for pages that convert many amounts to the base currency. */
 export async function latestRates(): Promise<Record<string, number>> {
   const rows = await db.hqFxRate.findMany({ orderBy: { date: "desc" } });
-  const out: Record<string, number> = { GBP: 1 };
+  const out: Record<string, number> = { [baseCurrency()]: 1 };
   for (const r of rows) if (!(r.currency in out)) out[r.currency] = Number(r.perGbp);
   return out;
 }
@@ -85,7 +86,7 @@ export async function latestRates(): Promise<Record<string, number>> {
 /** Picks the rate for a document: the one typed on the form if valid, otherwise the stored rate. */
 export async function documentRate(currency: string, typed: string, at: Date): Promise<number | string> {
   if (!isCurrency(currency)) return "Choose a currency";
-  if (currency === "GBP") return 1;
+  if (currency === baseCurrency()) return 1;
   const t = Number(String(typed).replace(/,/g, ""));
   if (typed && Number.isFinite(t) && t > 0 && t < 1e9) return t;
   const stored = await rateFor(currency, at);

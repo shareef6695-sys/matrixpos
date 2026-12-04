@@ -5,14 +5,14 @@ import { formatMoney, parseMoney } from "@/lib/hq/money";
 
 export interface AccountOption { id: string; code: string; name: string; type: string; isBank: boolean; currency: string }
 
-function AccountSelect({ accounts, value, onChange, name, required }: { accounts: AccountOption[]; value?: string; onChange?: (v: string) => void; name?: string; required?: boolean }) {
+function AccountSelect({ accounts, value, onChange, name, required, base = "GBP" }: { accounts: AccountOption[]; value?: string; onChange?: (v: string) => void; name?: string; required?: boolean; base?: string }) {
   const groups = [["EXPENSE", "Costs"], ["ASSET", "Things you own"], ["LIABILITY", "Things you owe"], ["EQUITY", "Capital"], ["INCOME", "Income"]] as const;
   return (
     <select className="input" name={name} value={value} onChange={onChange ? (e) => onChange(e.target.value) : undefined} required={required} aria-label="Account">
       <option value="">Choose…</option>
       {groups.map(([t, label]) => {
         const list = accounts.filter((a) => a.type === t);
-        return list.length ? <optgroup key={t} label={label}>{list.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}{a.isBank && a.currency !== "GBP" ? ` (${a.currency})` : ""}</option>)}</optgroup> : null;
+        return list.length ? <optgroup key={t} label={label}>{list.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}{a.isBank && a.currency !== base ? ` (${a.currency})` : ""}</option>)}</optgroup> : null;
       })}
     </select>
   );
@@ -26,11 +26,14 @@ let k = 1;
 interface BillRow { key: number; description: string; accountId: string; amount: string; taxPct: string }
 export interface BillDefaults {
   id?: string; isExpense: boolean; supplierId?: string; payee?: string; reference?: string; date: string; dueDate?: string;
-  currency?: string; perGbp?: string; notes?: string; bankAccountId?: string; projectId?: string;
+  currency?: string; perGbp?: string; notes?: string; bankAccountId?: string; projectId?: string; vatTreatment?: string;
   lines?: { description: string; accountId: string; amount: string; taxPct: string }[];
 }
 
-export function BillForm({ action, defaults, suppliers, accounts, banks, currencies, chargeVat, projects = [] }: {
+export function BillForm({ action, defaults, suppliers, accounts, banks, currencies, chargeVat, projects = [], base = "GBP", vatTreatments }: {
+  base?: string;
+  /** Horizon HQ: which box of the Saudi VAT return the bill goes in. */
+  vatTreatments?: { value: string; label: string }[];
   projects?: { id: string; name: string }[];
   action: (s: FormState, f: FormData) => Promise<FormState>;
   defaults: BillDefaults;
@@ -38,7 +41,7 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
   accounts: AccountOption[]; banks: AccountOption[]; currencies: string[]; chargeVat: boolean;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
-  const [currency, setCurrency] = useState(defaults.currency ?? "GBP");
+  const [currency, setCurrency] = useState(defaults.currency ?? base);
   const [rows, setRows] = useState<BillRow[]>(() => (defaults.lines?.length ? defaults.lines : [{ description: "", accountId: "", amount: "", taxPct: "" }]).map((l) => ({ ...l, key: k++ })));
   const set = (key: number, p: Partial<BillRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const net = rows.reduce((n, r) => n + (parseMoney(r.amount, currency) ?? 0), 0);
@@ -62,7 +65,13 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
         {!e && <div><label className="label">Due date</label><input type="date" name="dueDate" className="input" defaultValue={defaults.dueDate} /></div>}
         <div><label className="label">Their reference</label><input name="reference" className="input" defaultValue={defaults.reference} placeholder="Invoice or receipt number" /></div>
         <div><label className="label">Currency</label><select name="currency" className="input" value={currency} onChange={(ev) => setCurrency(ev.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select></div>
-        {currency !== "GBP" && <div><label className="label">£1 = ? {currency}</label><input name="perGbp" className="input" inputMode="decimal" defaultValue={defaults.perGbp} placeholder="Blank = saved rate" /></div>}
+        {currency !== base && <div><label className="label">{base === "GBP" ? "£1" : `1 ${base}`} = ? {currency}</label><input name="perGbp" className="input" inputMode="decimal" defaultValue={defaults.perGbp} placeholder="Blank = saved rate" /></div>}
+        {vatTreatments && chargeVat && (
+          <div className="sm:col-span-2">
+            <label className="label">VAT</label>
+            <select name="vatTreatment" className="input" defaultValue={defaults.vatTreatment ?? "STANDARD"}>{vatTreatments.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
+          </div>
+        )}
         {projects.length > 0 && (
           <div className="sm:col-span-2">
             <label className="label">For a project (optional)</label>
@@ -83,7 +92,7 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
             {rows.map((r) => (
               <tr key={r.key}>
                 <td><input className="input" value={r.description} onChange={(ev) => set(r.key, { description: ev.target.value })} placeholder="e.g. Team plan, November" aria-label="Description" /></td>
-                <td><AccountSelect accounts={accounts} value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} /></td>
+                <td><AccountSelect base={base} accounts={accounts} value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} /></td>
                 <td><input className="input text-end" inputMode="decimal" value={r.amount} onChange={(ev) => set(r.key, { amount: ev.target.value })} placeholder="0.00" aria-label="Amount" /></td>
                 {chargeVat && <td><input className="input text-end" inputMode="decimal" value={r.taxPct} onChange={(ev) => set(r.key, { taxPct: ev.target.value })} placeholder="20" aria-label="VAT percent" /></td>}
                 <td><button type="button" className="text-xs text-red-600" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : rs))}>Remove</button></td>
@@ -110,13 +119,13 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
 
 interface JRow { key: number; accountId: string; debit: string; credit: string; description: string }
 
-export function JournalForm({ action, accounts, today }: { action: (s: FormState, f: FormData) => Promise<FormState>; accounts: AccountOption[]; today: string }) {
+export function JournalForm({ action, accounts, today, base = "GBP" }: { action: (s: FormState, f: FormData) => Promise<FormState>; accounts: AccountOption[]; today: string; base?: string }) {
   const [state, run, pending] = useActionState(action, undefined);
   const blank = (): JRow => ({ key: k++, accountId: "", debit: "", credit: "", description: "" });
   const [rows, setRows] = useState<JRow[]>(() => [blank(), blank()]);
   const set = (key: number, p: Partial<JRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
-  const d = rows.reduce((n, r) => n + (parseMoney(r.debit, "GBP") ?? 0), 0);
-  const c = rows.reduce((n, r) => n + (parseMoney(r.credit, "GBP") ?? 0), 0);
+  const d = rows.reduce((n, r) => n + (parseMoney(r.debit, base) ?? 0), 0);
+  const c = rows.reduce((n, r) => n + (parseMoney(r.credit, base) ?? 0), 0);
   // Cleared after a successful post, ready for the next one.
   const [done, setDone] = useState<string | undefined>();
   if (state?.ok && state.ok !== done) { setDone(state.ok); setRows([blank(), blank()]); }
@@ -130,11 +139,11 @@ export function JournalForm({ action, accounts, today }: { action: (s: FormState
       </div>
       <div className="overflow-x-auto">
         <table className="table min-w-[640px]">
-          <thead><tr><th className="w-72">Account</th><th>Description</th><th className="w-32 text-end">Debit £</th><th className="w-32 text-end">Credit £</th><th /></tr></thead>
+          <thead><tr><th className="w-72">Account</th><th>Description</th><th className="w-32 text-end">Debit {base === "GBP" ? "£" : base}</th><th className="w-32 text-end">Credit {base === "GBP" ? "£" : base}</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.key}>
-                <td><AccountSelect accounts={accounts.filter((a) => !a.isBank || a.currency === "GBP")} value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} /></td>
+                <td><AccountSelect base={base} accounts={accounts.filter((a) => !a.isBank || a.currency === base)} value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} /></td>
                 <td><input className="input" value={r.description} onChange={(e) => set(r.key, { description: e.target.value })} aria-label="Description" /></td>
                 <td><input className="input text-end" inputMode="decimal" value={r.debit} onChange={(e) => set(r.key, { debit: e.target.value, credit: e.target.value ? "" : r.credit })} aria-label="Debit" /></td>
                 <td><input className="input text-end" inputMode="decimal" value={r.credit} onChange={(e) => set(r.key, { credit: e.target.value, debit: e.target.value ? "" : r.debit })} aria-label="Credit" /></td>
@@ -143,8 +152,8 @@ export function JournalForm({ action, accounts, today }: { action: (s: FormState
             ))}
             <tr className="font-semibold">
               <td><button type="button" className="btn-secondary" onClick={() => setRows((rs) => [...rs, blank()])}>Add line</button></td>
-              <td className="text-end">{d === c ? (d ? "Balanced" : "") : <span className="text-red-700">Out by {formatMoney(Math.abs(d - c), "GBP")}</span>}</td>
-              <td className="text-end tabular-nums">{formatMoney(d, "GBP")}</td><td className="text-end tabular-nums">{formatMoney(c, "GBP")}</td><td />
+              <td className="text-end">{d === c ? (d ? "Balanced" : "") : <span className="text-red-700">Out by {formatMoney(Math.abs(d - c), base)}</span>}</td>
+              <td className="text-end tabular-nums">{formatMoney(d, base)}</td><td className="text-end tabular-nums">{formatMoney(c, base)}</td><td />
             </tr>
           </tbody>
         </table>

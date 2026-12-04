@@ -17,11 +17,14 @@ import { bankLineJournal, isBalanced, type HqLineDraft } from "@/lib/hq/books";
 import { parseBillLines } from "@/lib/hq/bill-lines";
 import { parseStatement } from "@/lib/hq/bank-csv";
 import { parseLines } from "@/lib/hq/lines";
-import { isCurrency, minorDigits, parseMoney, toGbpPence } from "@/lib/hq/money";
+import { isCurrency, minorDigits, parseMoney } from "@/lib/hq/money";
 import { allocate } from "@/lib/pos/money";
 import { seller } from "@/lib/legal";
 import { londonDate, londonDayStart } from "@/lib/dates";
 import type { FormState } from "./auth";
+import { toBase, baseCurrency, fmtBase, isSaudiHq } from "@/lib/hq/base";
+import { isBillVatTreatment } from "@/lib/hq/saudi-vat";
+import { einvoice, hqZatcaOn, zatcaLocked } from "@/lib/server/hq-zatca";
 
 const str = (f: FormData, k: string, max = 500) => String(f.get(k) ?? "").trim().slice(0, max);
 const opt = (f: FormData, k: string, max = 500) => str(f, k, max) || null;
@@ -51,7 +54,7 @@ export async function saveAccount(_: FormState, f: FormData): Promise<FormState>
   const name = str(f, "name", 120);
   const isBank = f.get("isBank") === "on";
   const type = z.enum(ACCOUNT_TYPES).safeParse(isBank ? "ASSET" : str(f, "type"));
-  const currency = isBank ? str(f, "currency", 3).toUpperCase() || "GBP" : "GBP";
+  const currency = isBank ? str(f, "currency", 3).toUpperCase() || baseCurrency() : baseCurrency();
   if (!/^\d{3,6}$/.test(code)) return { error: "The code is 3 to 6 digits, for example 6250" };
   if (!name) return { error: "Give the account a name" };
   if (!type.success) return { error: "Choose the type of account" };
@@ -91,21 +94,21 @@ export async function saveJournal(_: FormState, f: FormData): Promise<FormState>
   const accounts = new Map((await db.hqAccount.findMany({ where: { id: { in: p.data.map((l) => l.accountId) } } })).map((a) => [a.id, a]));
   const lines: HqLineDraft[] = [];
   for (const [i, l] of p.data.entries()) {
-    const debit = l.debit ? parseMoney(l.debit, "GBP") : 0;
-    const credit = l.credit ? parseMoney(l.credit, "GBP") : 0;
+    const debit = l.debit ? parseMoney(l.debit, baseCurrency()) : 0;
+    const credit = l.credit ? parseMoney(l.credit, baseCurrency()) : 0;
     if (!l.accountId && !debit && !credit) continue;
     const a = accounts.get(l.accountId);
     if (!a) return { error: `Line ${i + 1}: choose an account` };
     if (debit === null || credit === null || debit < 0 || credit < 0 || debit > 1e12 || credit > 1e12) return { error: `Line ${i + 1}: enter amounts as numbers` };
     if (!!debit === !!credit) return { error: `Line ${i + 1}: enter a debit or a credit, not both` };
     // Manual entries on a bank account in another currency would leave its own-currency balance wrong.
-    if (a.isBank && a.currency !== "GBP") return { error: `Line ${i + 1}: ${a.name} is in ${a.currency}. Use bank statement lines or payments for it instead.` };
+    if (a.isBank && a.currency !== baseCurrency()) return { error: `Line ${i + 1}: ${a.name} is in ${a.currency}. Use bank statement lines or payments for it instead.` };
     lines.push({ account: { id: a.id }, debit, credit, description: l.description?.trim() || undefined, foreignMinor: a.isBank ? debit - credit : undefined });
   }
   if (lines.length < 2) return { error: "A journal needs at least two lines" };
   if (!isBalanced(lines)) {
     const d = lines.reduce((n, l) => n + l.debit, 0), c = lines.reduce((n, l) => n + l.credit, 0);
-    return { error: `Debits and credits must be equal. They are £${(d / 100).toFixed(2)} and £${(c / 100).toFixed(2)}.` };
+    return { error: `Debits and credits must be equal. They are ${fmtBase(d)} and ${fmtBase(c)}.` };
   }
   const msg = await locked(() => db.$transaction((tx) => postHq(tx, { date, source: "MANUAL", sourceId: randomUUID(), reference: opt(f, "reference", 60), memo: opt(f, "memo", 300) ?? "Journal", userId: h.userId, lines })));
   if (msg) return { error: msg };
@@ -149,7 +152,7 @@ export async function saveSupplier(_: FormState, f: FormData): Promise<FormState
   const id = opt(f, "id", 40);
   const name = str(f, "name", 160);
   if (!name) return { error: "Enter the supplier's name" };
-  const currency = str(f, "currency", 3).toUpperCase() || "GBP";
+  const currency = str(f, "currency", 3).toUpperCase() || baseCurrency();
   if (!isCurrency(currency)) return { error: "Choose a currency" };
   const email = opt(f, "email", 200);
   if (email && !z.string().email().safeParse(email).success) return { error: "That email address doesn't look right" };
@@ -173,7 +176,7 @@ async function settleBill(tx: Prisma.TransactionClient, id: string) {
 async function checkBank(id: string | null, docCurrency: string, amountMinor: number, gbpPence: number) {
   const bank = await bankAccount(db, id);
   if (!bank) return { error: "Add a bank account under Accounts first" };
-  if (bankAmount(bank.currency, docCurrency, amountMinor, gbpPence) === null) return { error: `${bank.name} is in ${bank.currency}. Choose a GBP or ${docCurrency} account.` };
+  if (bankAmount(bank.currency, docCurrency, amountMinor, gbpPence) === null) return { error: `${bank.name} is in ${bank.currency}. Choose a ${baseCurrency()} or ${docCurrency} account.` };
   return { bank };
 }
 
@@ -185,7 +188,7 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
   const supplier = opt(f, "supplierId", 40) ? await db.hqSupplier.findUnique({ where: { id: str(f, "supplierId", 40) } }) : null;
   const payee = str(f, "payee", 160) || supplier?.name || "";
   if (!payee) return { error: "Choose a supplier or type who it was paid to" };
-  const currency = str(f, "currency", 3).toUpperCase() || supplier?.currency || "GBP";
+  const currency = str(f, "currency", 3).toUpperCase() || supplier?.currency || baseCurrency();
   const date = ymd(str(f, "date"));
   if (!date) return { error: "Choose the date on the bill or receipt" };
   const dueDate = isExpense ? date : ymd(str(f, "dueDate")) ?? date;
@@ -194,10 +197,13 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
   if (typeof rate === "string") return { error: rate };
   const parsed = parseBillLines(String(f.get("lines") ?? "[]"), currency, await chargesVatOn(date));
   if ("error" in parsed) return { error: parsed.error };
+  const vatTreatment = isSaudiHq() && isBillVatTreatment(str(f, "vatTreatment", 20)) ? str(f, "vatTreatment", 20) : "STANDARD";
+  // The supplier abroad charges no VAT: it is self-assessed under the reverse charge, not added to what's paid.
+  if (vatTreatment === "REVERSE_CHARGE" && parsed.taxMinor) return { error: "A service bought from abroad has no VAT on the bill. Set VAT on each line to 0: the 15% reverse charge is worked out for you." };
   const okAccounts = new Set((await db.hqAccount.findMany({ where: { id: { in: parsed.lines.map((l) => l.accountId) }, isBank: false, archived: false }, select: { id: true } })).map((a) => a.id));
   if (parsed.lines.some((l) => !okAccounts.has(l.accountId))) return { error: "Choose what each line was for from the list" };
   let bankId: string | null = null;
-  const gbp = toGbpPence(parsed.totalMinor, currency, rate);
+  const gbp = toBase(parsed.totalMinor, currency, rate);
   if (isExpense) {
     const b = await checkBank(opt(f, "bankAccountId", 40), currency, parsed.totalMinor, gbp);
     if ("error" in b) return { error: b.error };
@@ -209,6 +215,7 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
     projectId,
     supplierId: supplier?.id ?? null, payee, reference: opt(f, "reference", 80), isExpense, date, dueDate, currency, perGbp: rate,
     netMinor: parsed.netMinor, taxMinor: parsed.taxMinor, totalMinor: parsed.totalMinor, notes: opt(f, "notes", 2000),
+    vatTreatment,
   };
   let billId = id;
   const msg = await locked(() => db.$transaction(async (tx) => {
@@ -250,7 +257,7 @@ export async function payBill(_: FormState, f: FormData): Promise<FormState> {
   if (!date) return { error: "Choose the date it was paid" };
   const rate = await documentRate(b.currency, str(f, "perGbp", 30), date);
   if (typeof rate === "string") return { error: rate };
-  const gbp = toGbpPence(amount, b.currency, rate);
+  const gbp = toBase(amount, b.currency, rate);
   const bank = await checkBank(opt(f, "bankAccountId", 40), b.currency, amount, gbp);
   if ("error" in bank) return { error: bank.error };
   const msg = await locked(() => db.$transaction(async (tx) => {
@@ -316,6 +323,9 @@ export async function createCreditNote(_: FormState, f: FormData): Promise<FormS
   const date = ymd(str(f, "date")) ?? londonDayStart(londonDate());
   if (date < inv.issueDate) return { error: "The credit note can't be dated before the invoice" };
   const reason = opt(f, "reason", 500);
+  const zatca = await hqZatcaOn();
+  if (zatca && londonDate(date) !== londonDate()) return { error: "With ZATCA e-invoicing on, a credit note is dated the day it's issued: leave the date as today." };
+  if (zatca && !reason) return { error: "Give the reason for the credit note: ZATCA needs it." };
   const tax = inv.totalMinor ? Math.round((amount * inv.taxMinor) / inv.totalMinor) : 0;
   const net = amount - tax;
   const parts = allocate(net, inv.lines.map((l) => Math.max(0, l.amountMinor)));
@@ -334,14 +344,15 @@ export async function createCreditNote(_: FormState, f: FormData): Promise<FormS
     });
     id = c.id;
     // Applied to the invoice like a payment, at the invoice's own rate, so no exchange difference arises.
-    await tx.hqPayment.create({ data: { invoiceId: inv.id, date, amountMinor: amount, perGbp: rate, gbpPence: toGbpPence(amount, inv.currency, rate), method: "CREDIT_NOTE", creditNoteId: c.id, reference: c.number, notes: reason, userId: h.userId } });
+    await tx.hqPayment.create({ data: { invoiceId: inv.id, date, amountMinor: amount, perGbp: rate, gbpPence: toBase(amount, inv.currency, rate), method: "CREDIT_NOTE", creditNoteId: c.id, reference: c.number, notes: reason, userId: h.userId } });
     await settleInvoice(tx, inv.id);
     await postCreditNote(tx, c.id, h.userId);
   }));
   if (msg) return { error: msg };
   await hqAudit(h, "credit.create", { invoiceId: inv.id, amount, currency: inv.currency });
   revalidatePath(`/platform/invoices/${inv.id}`);
-  redirect(`/platform/credit-notes/${id}`);
+  const e = zatca ? await einvoice("CREDIT_NOTE", id) : { ok: true as const };
+  redirect(`/platform/credit-notes/${id}${e.ok ? "" : `?error=${encodeURIComponent(e.error)}`}`);
 }
 
 export async function voidCreditNote(f: FormData) {
@@ -349,6 +360,7 @@ export async function voidCreditNote(f: FormData) {
   const c = await db.hqCreditNote.findUnique({ where: { id: str(f, "id", 40) }, include: { payment: true } });
   if (!c || c.status === "VOID") return;
   const path = `/platform/credit-notes/${c.id}`;
+  if (await zatcaLocked("CREDIT_NOTE", c.id)) back(path, "ZATCA already has this credit note, so it can't be voided. Issue a new invoice for the amount instead.");
   const msg = await locked(() => db.$transaction(async (tx) => {
     await unpostHq(tx, "CREDIT_NOTE", c.id);
     if (c.payment) await tx.hqPayment.delete({ where: { id: c.payment.id } });
@@ -462,9 +474,9 @@ export async function createFromTxn(f: FormData) {
   const other = await db.hqAccount.findFirst({ where: { id: str(f, "accountId", 40), archived: false, NOT: { id: t.accountId } } });
   if (!other) back(bankPath(t), "Choose what this line was for");
   if (other!.isBank && other!.currency !== t.account.currency) back(bankPath(t), "A transfer between bank accounts in different currencies needs a manual journal");
-  const rate = t.account.currency === "GBP" ? 1 : await documentRate(t.account.currency, str(f, "perGbp", 30), t.date);
+  const rate = t.account.currency === baseCurrency() ? 1 : await documentRate(t.account.currency, str(f, "perGbp", 30), t.date);
   if (typeof rate === "string") back(bankPath(t), rate as string);
-  const gbp = toGbpPence(t.amountMinor, t.account.currency, rate as number);
+  const gbp = toBase(t.amountMinor, t.account.currency, rate as number);
   const description = str(f, "description", 200) || t.description;
   const lines = bankLineJournal({ gbpPence: gbp, foreignMinor: t.amountMinor, bank: { id: t.accountId }, other: { id: other!.id }, description });
   if (other!.isBank) lines[1] = { ...lines[1], foreignMinor: -t.amountMinor };
@@ -487,10 +499,10 @@ export async function receiveTxn(f: FormData) {
   const i = inv!;
   const rate = await documentRate(i.currency, "", t.date);
   if (typeof rate === "string") back(bankPath(t), rate as string);
-  // The amount against the invoice is in its currency: the bank line itself if they match, otherwise the GBP converted.
+  // The amount against the invoice is in its currency: the bank line itself if they match, otherwise the base currency converted.
   let amount: number, gbp: number;
-  if (t.account.currency === i.currency) { amount = t.amountMinor; gbp = toGbpPence(amount, i.currency, rate as number); }
-  else if (t.account.currency === "GBP") { gbp = t.amountMinor; amount = Math.round((gbp / 100) * (rate as number) * 10 ** minorDigits(i.currency)); }
+  if (t.account.currency === i.currency) { amount = t.amountMinor; gbp = toBase(amount, i.currency, rate as number); }
+  else if (t.account.currency === baseCurrency()) { gbp = t.amountMinor; amount = Math.round((gbp / 10 ** minorDigits(baseCurrency())) * (rate as number) * 10 ** minorDigits(i.currency)); }
   else return back(bankPath(t), `This account is in ${t.account.currency} and the invoice is in ${i.currency}`);
   amount = Math.min(amount, i.totalMinor - i.paidMinor);
   if (amount <= 0) back(bankPath(t), "Nothing is left to pay on that invoice");
@@ -518,8 +530,8 @@ export async function payFromTxn(f: FormData) {
   const rate = await documentRate(bill.currency, "", t.date);
   if (typeof rate === "string") back(bankPath(t), rate as string);
   let amount: number, gbp: number;
-  if (t.account.currency === bill.currency) { amount = out; gbp = toGbpPence(amount, bill.currency, rate as number); }
-  else if (t.account.currency === "GBP") { gbp = out; amount = Math.round((gbp / 100) * (rate as number) * 10 ** minorDigits(bill.currency)); }
+  if (t.account.currency === bill.currency) { amount = out; gbp = toBase(amount, bill.currency, rate as number); }
+  else if (t.account.currency === baseCurrency()) { gbp = out; amount = Math.round((gbp / 10 ** minorDigits(baseCurrency())) * (rate as number) * 10 ** minorDigits(bill.currency)); }
   else return back(bankPath(t), `This account is in ${t.account.currency} and the bill is in ${bill.currency}`);
   amount = Math.min(amount, bill.totalMinor - bill.paidMinor);
   if (amount <= 0) back(bankPath(t), "Nothing is left to pay on that bill");

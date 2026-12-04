@@ -39,7 +39,7 @@ export interface ZatcaInvoiceInput {
   pih: string;
   seller: { name: string; vatNumber: string; crn: string; address: ZatcaAddress };
   /** Standard (B2B) invoices need the buyer; simplified ones can leave it out. */
-  buyer?: { name: string; vatNumber?: string | null; address?: ZatcaAddress | null } | null;
+  buyer?: { name: string; vatNumber?: string | null; address?: ZatcaAddress | null; id?: { scheme: string; value: string } | null } | null;
   /** Credit and debit notes: the invoice they adjust and why. */
   billingReference?: string | null;
   reason?: string | null;
@@ -48,6 +48,12 @@ export interface ZatcaInvoiceInput {
   lines: ZatcaLine[];
   /** What the customer paid (or is paid back), VAT included, in halalas, positive. */
   totalHalalas: number;
+  /**
+   * The invoice's currency when it isn't SAR (all amounts above are then in its minor units), and how many riyals
+   * one unit of it is worth: the VAT total is also given in SAR, as ZATCA requires. Two-decimal currencies only.
+   */
+  currency?: string;
+  sarRate?: number;
 }
 
 export interface ZatcaLine {
@@ -60,6 +66,13 @@ export interface ZatcaLine {
   category: ZatcaVatCategory;
   /** Basis points, 1500 = 15%. */
   rateBp: number;
+  /**
+   * The line's amount before VAT, when prices are VAT-exclusive (HQ invoices). The VAT is then worked out on it,
+   * and grossHalalas is ignored.
+   */
+  netHalalas?: number;
+  /** Why a zero-rated or exempt line carries no VAT (VATEX-SA code and text), if not the category's default. */
+  exemption?: [string, string];
 }
 
 /** PIH of a till's first invoice: base64 of the SHA-256 of "0", as ZATCA specifies. */
@@ -113,7 +126,7 @@ const vatOfNet = (net: number, bp: number) => Math.round((net * bp) / 10000);
 
 export interface ZatcaTotals {
   lines: { net: number; vat: number }[];
-  categories: { category: ZatcaVatCategory; rateBp: number; taxable: number; vat: number }[];
+  categories: { category: ZatcaVatCategory; rateBp: number; taxable: number; vat: number; exemption?: [string, string] }[];
   lineExtension: number;
   vat: number;
   taxInclusive: number;
@@ -123,13 +136,13 @@ export interface ZatcaTotals {
 
 export function zatcaTotals(inv: Pick<ZatcaInvoiceInput, "lines" | "totalHalalas">): ZatcaTotals {
   const lines = inv.lines.map((l) => {
-    const net = l.grossHalalas - Math.round((l.grossHalalas * l.rateBp) / (10000 + l.rateBp));
+    const net = l.netHalalas ?? l.grossHalalas - Math.round((l.grossHalalas * l.rateBp) / (10000 + l.rateBp));
     return { net, vat: vatOfNet(net, l.rateBp) };
   });
   const cats = new Map<string, ZatcaTotals["categories"][number]>();
   inv.lines.forEach((l, i) => {
-    const key = `${l.category}:${l.rateBp}`;
-    const c = cats.get(key) ?? { category: l.category, rateBp: l.rateBp, taxable: 0, vat: 0 };
+    const key = `${l.category}:${l.rateBp}:${l.exemption?.[0] ?? ""}`;
+    const c = cats.get(key) ?? { category: l.category, rateBp: l.rateBp, taxable: 0, vat: 0, ...(l.exemption ? { exemption: l.exemption } : {}) };
     c.taxable += lines[i].net;
     cats.set(key, c);
   });
@@ -149,8 +162,6 @@ const NS: Attrs = [
   ["xmlns:ext", "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2"],
 ];
 
-const SAR: Attrs = [["currencyID", "SAR"]];
-const amount = (name: string, h: number) => el(name, SAR, money(h));
 
 function address(a: ZatcaAddress): El {
   return el("cac:PostalAddress", [
@@ -183,6 +194,11 @@ export interface ZatcaDocument {
 
 export function buildInvoice(inv: ZatcaInvoiceInput): ZatcaDocument {
   const t = zatcaTotals(inv);
+  const currency = inv.currency ?? "SAR";
+  const amountIn = (cur: string) => (name: string, h: number) => el(name, [["currencyID", cur]], money(h));
+  const amount = amountIn(currency);
+  // The second tax total is always in riyals.
+  const vatSar = currency === "SAR" ? t.vat : Math.round(t.vat * (inv.sarRate ?? 1));
   const { date, time } = issueParts(inv.issuedAt);
   const subtype = inv.profile === "STANDARD" ? "0100000" : "0200000";
   const note = inv.kind !== "INVOICE";
@@ -196,7 +212,7 @@ export function buildInvoice(inv: ZatcaInvoiceInput): ZatcaDocument {
       el("cbc:IssueDate", date),
       el("cbc:IssueTime", time),
       el("cbc:InvoiceTypeCode", [["name", subtype]], TYPE_CODE[inv.kind]),
-      el("cbc:DocumentCurrencyCode", "SAR"),
+      el("cbc:DocumentCurrencyCode", currency),
       el("cbc:TaxCurrencyCode", "SAR"),
       note && el("cac:BillingReference", [el("cac:InvoiceDocumentReference", [el("cbc:ID", inv.billingReference ?? "")])]),
       el("cac:AdditionalDocumentReference", [el("cbc:ID", "ICV"), el("cbc:UUID", String(inv.icv))]),
@@ -210,6 +226,7 @@ export function buildInvoice(inv: ZatcaInvoiceInput): ZatcaDocument {
         el("cac:PartyLegalEntity", [el("cbc:RegistrationName", inv.seller.name)]),
       ])]),
       el("cac:AccountingCustomerParty", inv.buyer ? [el("cac:Party", [
+        inv.buyer.id ? el("cac:PartyIdentification", [el("cbc:ID", [["schemeID", inv.buyer.id.scheme]], inv.buyer.id.value)]) : null,
         inv.buyer.address ? address(inv.buyer.address) : null,
         inv.buyer.vatNumber ? el("cac:PartyTaxScheme", [el("cbc:CompanyID", inv.buyer.vatNumber), taxScheme()]) : null,
         el("cac:PartyLegalEntity", [el("cbc:RegistrationName", inv.buyer.name)]),
@@ -224,13 +241,13 @@ export function buildInvoice(inv: ZatcaInvoiceInput): ZatcaDocument {
           el("cac:TaxCategory", [
             el("cbc:ID", [["schemeAgencyID", "6"], ["schemeID", "UN/ECE 5305"]], c.category),
             el("cbc:Percent", pct(c.rateBp)),
-            EXEMPTION[c.category] ? el("cbc:TaxExemptionReasonCode", EXEMPTION[c.category]![0]) : null,
-            EXEMPTION[c.category] ? el("cbc:TaxExemptionReason", EXEMPTION[c.category]![1]) : null,
+            (c.exemption ?? EXEMPTION[c.category]) ? el("cbc:TaxExemptionReasonCode", (c.exemption ?? EXEMPTION[c.category])![0]) : null,
+            (c.exemption ?? EXEMPTION[c.category]) ? el("cbc:TaxExemptionReason", (c.exemption ?? EXEMPTION[c.category])![1]) : null,
             el("cac:TaxScheme", [el("cbc:ID", [["schemeAgencyID", "6"], ["schemeID", "UN/ECE 5153"]], "VAT")]),
           ]),
         ])),
       ]),
-      el("cac:TaxTotal", [amount("cbc:TaxAmount", t.vat)]),
+      el("cac:TaxTotal", [amountIn("SAR")("cbc:TaxAmount", vatSar)]),
       el("cac:LegalMonetaryTotal", [
         amount("cbc:LineExtensionAmount", t.lineExtension),
         amount("cbc:TaxExclusiveAmount", t.lineExtension),

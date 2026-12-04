@@ -53,13 +53,13 @@ function sellerOf(org: { name: string; nameAr: string | null; vatNumber: string 
 // ---------- Onboarding ----------
 
 /** Sample documents ZATCA wants to see signed correctly before it issues the production certificate. */
-function samples(): { profile: ZatcaProfile; kind: ZatcaDocKind }[] {
+export function samples(): { profile: ZatcaProfile; kind: ZatcaDocKind }[] {
   const out: { profile: ZatcaProfile; kind: ZatcaDocKind }[] = [];
   for (const profile of ["STANDARD", "SIMPLIFIED"] as const) for (const kind of ["INVOICE", "CREDIT_NOTE", "DEBIT_NOTE"] as const) out.push({ profile, kind });
   return out;
 }
 
-function sampleInvoice(seller: Seller, s: { profile: ZatcaProfile; kind: ZatcaDocKind }, icv: number, pih: string): ZatcaInvoiceInput {
+export function sampleInvoice(seller: Seller, s: { profile: ZatcaProfile; kind: ZatcaDocKind }, icv: number, pih: string): ZatcaInvoiceInput {
   return {
     profile: s.profile, kind: s.kind, number: `SME${String(icv).padStart(5, "0")}`, uuid: randomUUID(), issuedAt: new Date(), icv, pih, seller,
     buyer: s.profile === "STANDARD"
@@ -198,7 +198,7 @@ export async function signSale(tx: Prisma.TransactionClient, orgId: string, regi
 
 const RETRY_MINUTES = [1, 5, 15, 30, 60, 120, 240];
 
-function outcome(r: ZatcaResult): { status: string; retry: boolean } {
+export function outcome(r: ZatcaResult): { status: string; retry: boolean } {
   if (r.httpStatus === 200 || r.httpStatus === 202) {
     if (/CLEARED/.test(r.status) && !/NOT_/.test(r.status)) return { status: r.warnings.length ? "WARNING" : "CLEARED", retry: false };
     if (/NOT_/.test(r.status) || r.status === "ERROR") return { status: "REJECTED", retry: false };

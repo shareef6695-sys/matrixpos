@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/admin";
 import { BillForm } from "@/components/hq/BooksForms";
 import { saveBill } from "@/lib/server/actions/hq-books";
 import { minorToInput } from "@/lib/hq/money";
+import { baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Edit bill" };
 
@@ -21,7 +22,7 @@ export default async function EditBill({ params }: { params: Promise<{ id: strin
       <PageHeader title={`Edit ${b.isExpense ? "expense" : "bill"}`} />
       <BillForm action={saveBill} {...data} defaults={{
         id: b.id, projectId: b.projectId ?? undefined, isExpense: b.isExpense, supplierId: b.supplierId ?? undefined, payee: b.payee, reference: b.reference ?? undefined, date: ymd(b.date)!, dueDate: ymd(b.dueDate),
-        currency: b.currency, perGbp: b.currency === "GBP" ? undefined : String(Number(b.perGbp)), notes: b.notes ?? undefined, bankAccountId: b.payments[0]?.bankAccountId,
+        currency: b.currency, perGbp: b.currency === baseCurrency() ? undefined : String(Number(b.perGbp)), notes: b.notes ?? undefined, bankAccountId: b.payments[0]?.bankAccountId, vatTreatment: b.vatTreatment,
         lines: b.lines.map((l) => ({ description: l.description, accountId: l.accountId, amount: minorToInput(l.netMinor, b.currency), taxPct: Number(l.taxPct) ? String(Number(l.taxPct)) : "" })),
       }} />
     </div>
