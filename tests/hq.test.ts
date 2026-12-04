@@ -87,8 +87,16 @@ describe("HQ roles", () => {
     }
     expect(can("OWNER", "team.manage")).toBe(true);
   });
-  it("read only changes nothing", () => {
-    expect(ROLE_PERMISSIONS.VIEWER.some((p) => !p.endsWith(".view"))).toBe(false);
+  it("read only changes nothing but their own leave and expense claims", () => {
+    expect(ROLE_PERMISSIONS.VIEWER.some((p) => !p.endsWith(".view") && p !== "self.service")).toBe(false);
+  });
+  it("keeps staff records and payroll to those who need them", () => {
+    for (const r of STAFF_ROLES) expect(can(r, "self.service")).toBe(true);
+    expect(can("SALES", "hr.view")).toBe(false);
+    expect(can("VIEWER", "hr.view")).toBe(false);
+    expect(can("PROJECTS", "hr.view")).toBe(false);
+    expect(can("ACCOUNTS", "payroll.edit")).toBe(true);
+    expect(can("ACCOUNTS", "hr.edit")).toBe(false);
   });
   it("sales can't take payments, accounts can't edit quotes", () => {
     expect(can("SALES", "payments.edit")).toBe(false);

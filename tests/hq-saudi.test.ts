@@ -35,9 +35,13 @@ describe("HQ base currency", () => {
 });
 
 describe("Saudi chart of accounts", () => {
-  it("has every automatic account the UK chart has", () => {
-    const keys = (c: typeof HQ_CHART) => c.map((a) => a.key).filter(Boolean).sort();
+  it("has every automatic account the UK chart has, bar each country's own payroll accounts", () => {
+    // UK pensions are only in the UK books; allowances and end-of-service benefit only in the Saudi ones.
+    const own = new Set(["PENSION_EXP", "PENSION_OWED", "ALLOWANCES", "EOSB", "EOSB_EXP"]);
+    const keys = (c: typeof HQ_CHART) => c.map((a) => a.key).filter((k) => k && !own.has(k)).sort();
     expect(keys(HQ_CHART_SA)).toEqual(keys(HQ_CHART));
+    expect(HQ_CHART.filter((a) => a.key && own.has(a.key)).map((a) => a.key).sort()).toEqual(["PENSION_EXP", "PENSION_OWED"]);
+    expect(HQ_CHART_SA.filter((a) => a.key && own.has(a.key)).map((a) => a.key).sort()).toEqual(["ALLOWANCES", "EOSB", "EOSB_EXP"]);
     expect(new Set(HQ_CHART_SA.map((a) => a.code)).size).toBe(HQ_CHART_SA.length);
     expect(chartFor("SA").find((a) => a.key === "CT_EXPENSE")?.name).toBe("Zakat");
   });

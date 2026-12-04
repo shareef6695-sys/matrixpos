@@ -207,6 +207,68 @@ It is found under **Buying** in the menu, together with suppliers.
 - **Roles.** Sales, projects and viewers can see purchasing, and sales and projects can raise requests. Accounts can
   also raise and receive orders and enter bills. Only the owner approves above the limit and releases held bills.
 
+## HR, leave, expense claims and payroll (ERP cycle, phase 4)
+
+Under **People** in the menu. Staff records and payroll are personal data, so they are only for those who need them:
+the owner and managers (records, leave and claims approval) and accounts (payroll and paying claims). Everyone else
+only sees their own leave, expense claims and payslips.
+
+- **Staff records** (E0001…). Job, start date, contact details, pay, bank and documents. For Horizon HQ that means
+  nationality, national ID or Iqama number and expiry, passport, and when they were first registered with GOSI. For
+  Matrix HQ it means NI number, right to work expiry and passport. Linking a record to someone's HQ sign-in lets them
+  ask for leave and claim expenses themselves. Giving a last day and the reason marks them as leaving.
+- **Document alerts.** Iqama (or right to work) and passport expiries in the next 60 days are listed on the staff page
+  and the dashboard, soonest first.
+- **Leave.** Annual, sick, unpaid, compassionate, parental, Hajj (Saudi) and other. Days are working days without the
+  weekend (Friday and Saturday in Saudi Arabia, Saturday and Sunday in the UK). Annual leave is 21 days a year, 30
+  after five years (Saudi Labour Law), or 28 in the UK. Either can be changed per person, and it is pro rata in the
+  year someone joins. Requests wait for HR. Leave HR books for someone is approved straight away. Approved unpaid
+  leave comes off the Saudi payroll.
+- **Expense claims** (MPEX-). Up to ten receipts, each with what was paid (VAT included), what it was for and the
+  VAT rate. Approval works like this:
+  - A claim is approved by HR or accounts.
+  - No one approves their own claim, except the owner.
+  - A claim over the purchasing approval limit needs the owner.
+  - Approving posts Dr expenses and VAT on purchases / Cr 2240 expense claims owed. The claim is then on the Saudi VAT
+    return (UK box 7 picks it up from the books).
+  - *Mark as paid* clears 2240 from the bank.
+- **Saudi payroll (Horizon HQ).** *Start a pay run* for a month works out each person's payslip:
+  - **Pay.** Basic, housing, transport and other allowances. A month counts as 30 days: joiners and leavers are paid
+    for the days they worked, and each unpaid leave day takes 1/30 of fixed pay.
+  - **This month only.** Overtime or bonus, and advances recovered (credited to 1160), are changed on the payslip.
+  - **GOSI** is on basic plus housing, capped at SAR 45,000:
+    - Saudis registered before 3 July 2024 pay 9.75% and the company 11.75%.
+    - Saudis registered since then have the annuity going up 0.5% each side every July until 2028. From July 2026 they
+      pay 10.75% and the company 12.75%.
+    - Non-Saudis: 2% occupational hazards, paid by the company.
+  - **End of service** (Labour Law articles 84 and 85):
+    - Each month the provision (2500) is topped up to the full award for their service: half a month's pay (all fixed
+      pay) for each of the first five years, a month for each year after.
+    - A leaver is paid what is due by the reason they left. Someone who resigns gets nothing under two years, a third
+      from two to five, two thirds from five to ten, and the full award after ten.
+    - The rest of their provision is released.
+    - For staff who were already on the books before payroll ran here, enter the provision already held on their record
+      so the first run doesn't count it again.
+  - **The journal.** *Put in the books* posts Dr 6000 basic, Dr 6005 allowances, Dr 6010 GOSI and Dr 6020 end of
+    service / Cr 2210 GOSI owed, Cr 2500 provision and Cr 2220 salaries payable.
+  - **Payment.** *Mark as paid* clears 2220 from the bank. GOSI is paid from 2210 when its monthly invoice comes.
+  - **WPS file.** One row per employee: ID or Iqama, name, IBAN, basic, housing, other earnings, deductions, net and pay
+    date, for the bank's salary upload and Mudad. It is refused until every ID and IBAN is valid.
+  - **Payslips** can be printed. Staff can see their own once the run is in the books.
+  - **Reopening.** A run can be reopened until it is paid, unless a later month is already in the books.
+- **UK payroll (Matrix HQ).** The payroll provider runs PAYE, NI, pensions and RTI. Each month, import its summary CSV:
+  - The CSV has one row per employee. Columns are found by their headings: Employee, Gross, PAYE, Employee NI,
+    Employer NI, Employee Pension, Employer Pension, Student Loan, Other Deductions and Net.
+  - Every row has to add up.
+  - Rows are linked to staff by NI number or name.
+  - The journal is Dr 6000 gross, Dr 6010 employer's NI and Dr 6020 employer's pension / Cr 2210 PAYE, NI and student
+    loans, Cr 2220 pensions and Cr 2230 net wages owed.
+  - *Mark as paid* clears 2230 from the bank.
+- **New accounts and keys.** These are added to existing books automatically:
+  - Matrix HQ: 1160 staff loans and advances, 2230 net wages owed and 2240 staff expense claims owed.
+  - Horizon HQ: 2240 employee expense claims payable.
+  - The payroll accounts already in both charts are now marked as automatic accounts.
+
 ## Search
 
 Press **Ctrl+K** (⌘K on a Mac) or **/** anywhere in HQ, or click the search box in the top bar (the magnifier on phones).

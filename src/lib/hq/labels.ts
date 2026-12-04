@@ -74,6 +74,37 @@ export const INVOICE_STATUS: Record<string, { label: string; cls: string }> = {
 
 // ---------------- The books ----------------
 
+export const EMPLOYEE_STATUS: Record<string, { label: string; cls: string }> = {
+  ACTIVE: { label: "Working", cls: "bg-emerald-100 text-emerald-800" },
+  LEFT: { label: "Left", cls: "bg-slate-200 text-slate-600" },
+};
+
+export const LEAVE_TYPE: Record<string, string> = {
+  ANNUAL: "Annual leave", SICK: "Sick leave", UNPAID: "Unpaid leave", COMPASSIONATE: "Compassionate leave",
+  PARENTAL: "Maternity, paternity or adoption", HAJJ: "Hajj leave", OTHER: "Other",
+};
+
+export const LEAVE_STATUS: Record<string, { label: string; cls: string }> = {
+  REQUESTED: { label: "Waiting for approval", cls: "bg-amber-100 text-amber-800" },
+  APPROVED: { label: "Approved", cls: "bg-emerald-100 text-emerald-800" },
+  REJECTED: { label: "Rejected", cls: "bg-red-100 text-red-800" },
+  CANCELLED: { label: "Cancelled", cls: "bg-slate-200 text-slate-600" },
+};
+
+export const CLAIM_STATUS: Record<string, { label: string; cls: string }> = {
+  DRAFT: { label: "Draft", cls: "bg-slate-100 text-slate-700" },
+  SUBMITTED: { label: "Waiting for approval", cls: "bg-amber-100 text-amber-800" },
+  APPROVED: { label: "Approved, to pay", cls: "bg-sky-100 text-sky-800" },
+  REJECTED: { label: "Rejected", cls: "bg-red-100 text-red-800" },
+  PAID: { label: "Paid", cls: "bg-emerald-100 text-emerald-800" },
+};
+
+export const PAYRUN_STATUS: Record<string, { label: string; cls: string }> = {
+  DRAFT: { label: "Draft", cls: "bg-slate-100 text-slate-700" },
+  POSTED: { label: "In the books, to pay", cls: "bg-sky-100 text-sky-800" },
+  PAID: { label: "Paid", cls: "bg-emerald-100 text-emerald-800" },
+};
+
 export const SOURCE_LABEL: Record<string, string> = {
   INVOICE: "Invoice", INVOICE_VOID: "Invoice voided", PAYMENT: "Payment received", CREDIT_NOTE: "Credit note", BILL: "Bill",
   BILL_VOID: "Bill voided", BILL_PAYMENT: "Bill paid", BANK: "Bank line", MANUAL: "Journal",
@@ -81,6 +112,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   VAT_RETURN: "VAT return", CT_ACCRUAL: "Corporation Tax", YEAR_END: "Year end",
   BILL_PPV: "Price difference", BILL_PPV_VOID: "Price difference reversed",
   RECEIPT: "Goods received", RECEIPT_VOID: "Goods received cancelled", DELIVERY: "Delivery note", DELIVERY_VOID: "Delivery cancelled", STOCK_ADJ: "Stock adjustment",
+  PAYRUN: "Payroll", PAYRUN_PAID: "Salaries paid", CLAIM: "Expense claim", CLAIM_PAID: "Expense claim paid",
 };
 
 export function sourceLink(source: string, sourceId: string | null, ref?: { invoiceId?: string; billId?: string; accountId?: string }) {
@@ -90,6 +122,8 @@ export function sourceLink(source: string, sourceId: string | null, ref?: { invo
   if (source === "RECEIPT" || source === "RECEIPT_VOID") return `/platform/stock/receipts/${sourceId}`;
   if (source === "DELIVERY" || source === "DELIVERY_VOID") return `/platform/deliveries/${sourceId}`;
   if (source === "BILL" || source === "BILL_VOID" || source === "BILL_PPV" || source === "BILL_PPV_VOID") return `/platform/bills/${sourceId}`;
+  if (source === "PAYRUN" || source === "PAYRUN_PAID") return `/platform/people/payroll/${sourceId}`;
+  if (source === "CLAIM" || source === "CLAIM_PAID") return `/platform/people/expenses/${sourceId}`;
   if (source === "PAYMENT" && ref?.invoiceId) return `/platform/invoices/${ref.invoiceId}`;
   if (source === "BILL_PAYMENT" && ref?.billId) return `/platform/bills/${ref.billId}`;
   if (source === "BANK" && ref?.accountId) return `/platform/bank/${ref.accountId}`;
