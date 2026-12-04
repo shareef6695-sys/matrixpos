@@ -34,6 +34,32 @@ export const DELIVERY_STATUS: Record<string, { label: string; cls: string }> = {
   CANCELLED: { label: "Cancelled", cls: "bg-slate-200 text-slate-600" },
 };
 
+export const REQUEST_STATUS: Record<string, { label: string; cls: string }> = {
+  DRAFT: { label: "Draft", cls: "bg-slate-100 text-slate-700" },
+  SUBMITTED: { label: "Waiting for approval", cls: "bg-amber-100 text-amber-800" },
+  APPROVED: { label: "Approved", cls: "bg-emerald-100 text-emerald-800" },
+  REJECTED: { label: "Rejected", cls: "bg-red-100 text-red-800" },
+  ORDERED: { label: "Ordered", cls: "bg-violet-100 text-violet-800" },
+  CANCELLED: { label: "Cancelled", cls: "bg-slate-200 text-slate-600" },
+};
+
+export const PO_STATUS: Record<string, { label: string; cls: string }> = {
+  DRAFT: { label: "Draft", cls: "bg-slate-100 text-slate-700" },
+  AWAITING_APPROVAL: { label: "Waiting for approval", cls: "bg-amber-100 text-amber-800" },
+  APPROVED: { label: "Approved, not sent", cls: "bg-sky-100 text-sky-800" },
+  SENT: { label: "Sent to supplier", cls: "bg-sky-100 text-sky-800" },
+  PARTLY_RECEIVED: { label: "Part received", cls: "bg-amber-100 text-amber-800" },
+  RECEIVED: { label: "Received", cls: "bg-emerald-100 text-emerald-800" },
+  CLOSED: { label: "Closed", cls: "bg-violet-100 text-violet-800" },
+  CANCELLED: { label: "Cancelled", cls: "bg-slate-200 text-slate-600" },
+};
+
+export const MATCH_STATUS: Record<string, { label: string; cls: string }> = {
+  MATCHED: { label: "Matches the order", cls: "bg-emerald-100 text-emerald-800" },
+  HELD: { label: "On hold: doesn't match", cls: "bg-red-100 text-red-800" },
+  RELEASED: { label: "Released by the owner", cls: "bg-sky-100 text-sky-800" },
+};
+
 export const STOCK_MOVE_LABEL: Record<string, string> = {
   RECEIPT: "Goods received", OPENING: "Opening stock", DELIVERY: "Delivered", ADJUST: "Adjustment", CANCEL: "Cancelled",
 };
@@ -53,6 +79,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   BILL_VOID: "Bill voided", BILL_PAYMENT: "Bill paid", BANK: "Bank line", MANUAL: "Journal",
   POS_INVOICE: "MatrixPOS invoice", POS_INVOICE_VOID: "MatrixPOS invoice cancelled", POS_PAYMENT: "MatrixPOS payment",
   VAT_RETURN: "VAT return", CT_ACCRUAL: "Corporation Tax", YEAR_END: "Year end",
+  BILL_PPV: "Price difference", BILL_PPV_VOID: "Price difference reversed",
   RECEIPT: "Goods received", RECEIPT_VOID: "Goods received cancelled", DELIVERY: "Delivery note", DELIVERY_VOID: "Delivery cancelled", STOCK_ADJ: "Stock adjustment",
 };
 
@@ -62,7 +89,7 @@ export function sourceLink(source: string, sourceId: string | null, ref?: { invo
   if (source === "CREDIT_NOTE") return `/platform/credit-notes/${sourceId}`;
   if (source === "RECEIPT" || source === "RECEIPT_VOID") return `/platform/stock/receipts/${sourceId}`;
   if (source === "DELIVERY" || source === "DELIVERY_VOID") return `/platform/deliveries/${sourceId}`;
-  if (source === "BILL" || source === "BILL_VOID") return `/platform/bills/${sourceId}`;
+  if (source === "BILL" || source === "BILL_VOID" || source === "BILL_PPV" || source === "BILL_PPV_VOID") return `/platform/bills/${sourceId}`;
   if (source === "PAYMENT" && ref?.invoiceId) return `/platform/invoices/${ref.invoiceId}`;
   if (source === "BILL_PAYMENT" && ref?.billId) return `/platform/bills/${ref.billId}`;
   if (source === "BANK" && ref?.accountId) return `/platform/bank/${ref.accountId}`;

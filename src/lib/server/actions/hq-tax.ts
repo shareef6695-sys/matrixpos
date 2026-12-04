@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/server/db";
 import { requireHq, hqAudit } from "@/lib/server/hq";
 import { HqLockedError, lockDate, postHq, unpostHq } from "@/lib/server/hq-books";
-import { HmrcError, hmrcConnected, hmrcObligations, hmrcSubmit, hqSettings, tradingBalances, type Obligation } from "@/lib/server/hq-vat";
+import { HmrcError, hmrcConnected, hmrcObligations, hmrcSubmit, hqSettings, tradingBalances, vatBalances, type Obligation } from "@/lib/server/hq-vat";
 import { closingJournal, corporationTax, corporationTaxJournal, financialYear, profitAndLoss, vatBoxes, vatReturnJournal } from "@/lib/hq/books";
 import { fraudHeaders, parseClientInfo, returnBody } from "@/lib/hq/hmrc";
 import { addDays, londonDate, londonDayStart } from "@/lib/dates";
@@ -55,7 +55,7 @@ export async function saveYearEnd(_: FormState, f: FormData): Promise<FormState>
 // ---------------- VAT returns ----------------
 
 async function boxesFor(start: string, end: string) {
-  return vatBoxes(await tradingBalances(range(start, end)));
+  return vatBoxes(await vatBalances(range(start, end)));
 }
 
 /** Works out (or works out again) a draft return for a period from the books. */

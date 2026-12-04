@@ -43,7 +43,7 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
                 <td><Link href={`/platform/bills/${b.id}`} className="font-semibold text-violet-700">{b.payee}</Link>{b.isExpense && <span className="badge ms-1 bg-slate-100 text-slate-600">Expense</span>}</td>
                 <td className="text-xs">{b.reference}</td>
                 <td className={(b.status === "OPEN" || b.status === "PARTIAL") && b.dueDate.getTime() + DAY < now ? "font-semibold text-red-700" : ""}>{b.isExpense ? "" : fmtDate(b.dueDate)}</td>
-                <td><Pill s={b.status} map={BILL_STATUS} /></td>
+                <td><Pill s={b.status} map={BILL_STATUS} />{b.matchStatus === "HELD" && b.status !== "VOID" && <span className="badge ms-1 bg-red-100 text-red-800">On hold</span>}</td>
                 <td className="text-end tabular-nums">{formatMoney(b.totalMinor, b.currency)}</td>
                 <td className="text-end tabular-nums">{b.status === "OPEN" || b.status === "PARTIAL" ? formatMoney(b.totalMinor - b.paidMinor, b.currency) : ""}</td>
               </tr>

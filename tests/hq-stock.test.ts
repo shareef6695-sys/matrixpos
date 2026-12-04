@@ -99,11 +99,11 @@ describe("stock in the books", () => {
     expect(COST_OF_SALES_CODES.has("5300")).toBe(true);
     expect(COST_OF_SALES_CODES.has("5400")).toBe(true);
   });
-  it("counts stock in UK VAT box 7 when it is bought, not when it is sold", () => {
+  it("counts stock in UK VAT box 7 when it is billed, not when it is sold", () => {
     const b = (code: string, key: string | null, type: Balance["type"], debit: number, credit: number): Balance =>
       ({ id: code, code, name: code, key, type, isBank: false, currency: "GBP", debit, credit, balance: type === "EXPENSE" || type === "ASSET" ? debit - credit : credit - debit, foreign: 0 });
     const boxes = vatBoxes([
-      b("2150", "GRNI", "LIABILITY", 100_000, 100_000), // bought £1,000 of stock and billed it
+      b("2150", "GRNI", "LIABILITY", 100_000, 0), // billed £1,000 of stock (the stock journals are left out)
       b("5300", "COGS", "EXPENSE", 60_000, 0), // sold some of it
       b("5400", "STOCK_ADJ", "EXPENSE", 5_000, 0),
       b("6100", null, "EXPENSE", 20_000, 0),
