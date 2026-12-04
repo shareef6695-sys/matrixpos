@@ -13,6 +13,7 @@ import { VAT_THRESHOLD_PENCE } from "@/lib/hq/books";
 import { SA_VAT_THRESHOLD } from "@/lib/hq/saudi-vat";
 import { fmtBase, toBase, baseCurrency, isSaudiHq } from "@/lib/hq/base";
 import { documentAlerts } from "@/lib/server/hq-hr";
+import { glance } from "@/lib/server/hq-glance";
 
 
 export const dynamic = "force-dynamic";
@@ -49,6 +50,7 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
   const books = h.can("accounts.view");
   const [deadlines, turnover, settings] = books ? await Promise.all([taxDeadlines(today), rollingTurnover(today), hqSettings()]) : [[], 0, null];
   const soon = deadlines.filter((d) => d.due <= addDays(today, 45));
+  const g = books ? await glance(today) : null;
   const [docAlerts, hrWaiting] = h.can("hr.view")
     ? await Promise.all([documentAlerts(today), h.can("hr.edit") ? Promise.all([db.hqLeave.count({ where: { status: "REQUESTED" } }), db.hqExpenseClaim.count({ where: { status: "SUBMITTED" } })]).then(([a, b]) => a + b) : Promise.resolve(0)])
     : [[], 0];
@@ -94,6 +96,21 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
         <Link href="/platform/projects" className="block"><Stat label="Unbilled hours" value={fmtMinutes(work[1]._sum.minutes ?? 0)} sub="Billable time not yet invoiced" /></Link>
         <Link href="/platform/contracts" className="block"><Stat label="Renewals due" value={String(renewalsDue)} sub="Contracts to renew now" /></Link>
       </div>
+
+      {g && (
+        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Link href="/platform/bank" className="block"><Stat label="Cash in the bank" value={fmtBase(g.cash)} sub="All bank and cash accounts, in the books" /></Link>
+          <Link href="/platform/bills" className="block"><Stat label="Owed to suppliers" value={fmtBase(g.owedToSuppliers)} sub="Unpaid bills" /></Link>
+          <Link href="/platform/stock" className="block"><Stat label="Stock" value={fmtBase(g.stock)} sub="At average cost" /></Link>
+          <Link href="/platform/accounts/assets" className="block"><Stat label="Fixed assets" value={fmtBase(g.fixedAssets)} sub="Book value after depreciation" /></Link>
+          {g.payroll ? (
+            <Link href={`/platform/people/payroll/${g.payroll.id}`} className="block"><Stat label={`Payroll ${g.payroll.period}`} value={fmtBase(g.payroll.gross + g.payroll.employer)} sub={`${fmtBase(g.payroll.gross)} gross + ${fmtBase(g.payroll.employer)} employer costs`} /></Link>
+          ) : <Stat label="Payroll" value="-" sub="No payroll in the books yet" />}
+          {g.budgetYtd ? (
+            <Link href={`/platform/accounts/budgets/${g.budgetYtd.id}`} className="block"><Stat label="Profit against budget" value={fmtBase(g.budgetYtd.actual)} sub={`Budget ${fmtBase(g.budgetYtd.budget)} since ${g.budgetYtd.from} (${g.budgetYtd.actual >= g.budgetYtd.budget ? "ahead" : "behind"} by ${fmtBase(Math.abs(g.budgetYtd.actual - g.budgetYtd.budget))})`} /></Link>
+          ) : <Link href="/platform/accounts/budgets" className="block"><Stat label="Budget" value="-" sub="Set one for this year" /></Link>}
+        </div>
+      )}
 
       {(docAlerts.length > 0 || hrWaiting > 0) && (
         <div className="card mb-6 text-sm">

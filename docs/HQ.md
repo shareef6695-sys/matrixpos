@@ -269,6 +269,42 @@ only sees their own leave, expense claims and payslips.
   - Horizon HQ: 2240 employee expense claims payable.
   - The payroll accounts already in both charts are now marked as automatic accounts.
 
+## Fixed assets, budgets, approvals and the dashboard (ERP cycle, phase 5)
+
+- **Fixed assets** (Accounts → Fixed assets, FA-0001…).
+  - **The register.** Each asset has its fixed asset account and depreciation account (codes under 1000, e.g. 0030
+    and 0031), cost, residual value, useful life, purchase and first-use dates, serial number and location.
+  - **The purchase isn't posted here.** Enter the supplier's bill (or a journal) to the fixed asset account as usual.
+    The register page warns when its cost or depreciation doesn't agree with those accounts' balances. For assets
+    bought before the register, enter the depreciation already in the books.
+  - **Depreciation** is straight line from the month the asset was first used. *Post depreciation* for a month posts
+    one journal for the whole register: Dr 6900 Depreciation / Cr each depreciation account, dated the month's last
+    day.
+  - **Months go in order.** A missed month is caught up, and the last month takes any rounding. Only the latest month
+    can be undone.
+  - **Selling or scrapping** an asset takes its cost and depreciation out, brings in the proceeds and posts the profit
+    or loss to 4920. No depreciation is charged in the month it goes. A sale that needs a VAT invoice is invoiced as
+    usual.
+  - **Changes.** Once depreciation has been charged, only the asset's description can change.
+- **Budgets** (Accounts → Budgets).
+  - A budget covers 12 months from its first month, with an amount per income or expense account per month.
+  - Type a yearly amount to spread it evenly, or fill in the months. A new budget can start as a copy of another.
+  - **Budget against actual** shows any range of its months by account. Income, cost of sales, gross profit,
+    overheads and net profit each have a variance, with better than budget in green and worse in red.
+- **Approvals** (top of the menu). Everything waiting for the person signed in, with approve and reject buttons:
+  - Purchase requests and orders over the limit, and bills on hold (owner).
+  - Leave requests (HR).
+  - Expense claims (HR or accounts; the owner's if over the limit).
+  - Payroll to put in the books or pay, and approved claims to pay.
+  - It also lists their own requests still waiting on someone else.
+- **Dashboard.** Those who can see the books also get:
+  - Cash in the bank, owed to suppliers, stock, and fixed assets at book value.
+  - The last payroll's cost.
+  - Profit against this year's budget.
+  - Staff document alerts and HR approvals.
+- **New accounts and keys.** 4920 (gain or loss on disposing of fixed assets) is added to existing books. 6900 is
+  marked as the automatic depreciation account. New UK books also get 0010/0011 office furniture and equipment.
+
 ## Search
 
 Press **Ctrl+K** (⌘K on a Mac) or **/** anywhere in HQ, or click the search box in the top bar (the magnifier on phones).

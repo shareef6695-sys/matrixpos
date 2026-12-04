@@ -82,6 +82,7 @@ export async function saveRequest(_: FormState, f: FormData): Promise<FormState>
   }
   await hqAudit(h, id ? "purchaseRequest.update" : "purchaseRequest.create", { requestId: requestId!, total: p.totalMinor, currency });
   revalidatePath("/platform/purchasing/requests");
+  revalidatePath("/platform/approvals");
   redirect(`/platform/purchasing/requests/${requestId}`);
 }
 
@@ -118,6 +119,7 @@ export async function requestAction(f: FormData) {
   await hqAudit(h, `purchaseRequest.${op}`, { requestId: id });
   revalidatePath(path);
   revalidatePath("/platform/purchasing/requests");
+  revalidatePath("/platform/approvals");
 }
 
 // ---------------- Purchase orders ----------------
@@ -162,6 +164,7 @@ export async function savePo(_: FormState, f: FormData): Promise<FormState> {
   }
   await hqAudit(h, id ? "po.update" : "po.create", { poId: poId!, total: p.totalMinor, currency });
   revalidatePath("/platform/purchasing/orders");
+  revalidatePath("/platform/approvals");
   redirect(`/platform/purchasing/orders/${poId}`);
 }
 
@@ -208,6 +211,7 @@ export async function poAction(f: FormData) {
   await hqAudit(h, `po.${op}`, { poId: id });
   revalidatePath(path);
   revalidatePath("/platform/purchasing/orders");
+  revalidatePath("/platform/approvals");
 }
 
 const receiveLines = z.array(z.object({ poLineId: z.string().max(40), quantity: z.union([z.string(), z.number()]), serials: z.string().max(70_000).optional() })).max(100);
@@ -358,6 +362,7 @@ export async function releaseBill(f: FormData) {
   await db.hqBill.update({ where: { id }, data: { matchStatus: "RELEASED", releasedById: h.userId, releasedAt: new Date() } });
   await hqAudit(h, "bill.release", { billId: id });
   revalidatePath(`/platform/bills/${id}`);
+  revalidatePath("/platform/approvals");
 }
 
 /** The approval limit and price tolerance. Owner only. */
@@ -371,5 +376,6 @@ export async function savePurchasingRules(_: FormState, f: FormData): Promise<Fo
   await db.hqSettings.upsert({ where: { id: "hq" }, create: { id: "hq", approvalLimitMinor: limit, priceTolerancePct: tol }, update: { approvalLimitMinor: limit, priceTolerancePct: tol } });
   await hqAudit(h, "purchasing.rules", { limit, tolerance: tol });
   revalidatePath("/platform/purchasing/requests");
+  revalidatePath("/platform/approvals");
   return { ok: "Saved" };
 }

@@ -131,6 +131,7 @@ export async function requestLeave(_: FormState, f: FormData): Promise<FormState
   });
   await hqAudit(h, "leave.request", { leaveId: l.id, employeeId: e.id, days });
   revalidatePath("/platform/people/leave");
+  revalidatePath("/platform/approvals");
   revalidatePath(`/platform/people/${e.id}`);
   return { ok: direct ? `Booked: ${days} working day${days === 1 ? "" : "s"}` : `Asked for ${days} working day${days === 1 ? "" : "s"}. HR will approve it.` };
 }
@@ -153,6 +154,7 @@ export async function leaveAction(f: FormData) {
   } else return;
   await hqAudit(h, `leave.${op}`, { leaveId: id });
   revalidatePath("/platform/people/leave");
+  revalidatePath("/platform/approvals");
   revalidatePath(`/platform/people/${l.employeeId}`);
 }
 
@@ -204,6 +206,7 @@ export async function saveClaim(_: FormState, f: FormData): Promise<FormState> {
   }
   await hqAudit(h, id ? "claim.update" : "claim.create", { claimId: claimId!, total: net + tax });
   revalidatePath("/platform/people/expenses");
+  revalidatePath("/platform/approvals");
   redirect(`/platform/people/expenses/${claimId}`);
 }
 
@@ -254,6 +257,7 @@ export async function claimAction(f: FormData) {
   await hqAudit(h, `claim.${op}`, { claimId: id });
   revalidatePath(path);
   revalidatePath("/platform/people/expenses");
+  revalidatePath("/platform/approvals");
 }
 
 // ---------------- Payroll ----------------
@@ -270,6 +274,7 @@ export async function createPayRun(_: FormState, f: FormData): Promise<FormState
   await db.$transaction(async (tx) => buildSaudiRun(run.id, tx), { timeout: 60_000 });
   await hqAudit(h, "payrun.create", { runId: run.id, period });
   revalidatePath("/platform/people/payroll");
+  revalidatePath("/platform/approvals");
   redirect(`/platform/people/payroll/${run.id}`);
 }
 
@@ -310,6 +315,7 @@ export async function importUkPayroll(_: FormState, f: FormData): Promise<FormSt
   });
   await hqAudit(h, "payrun.import", { runId: run.id, period, rows: parsed.rows.length });
   revalidatePath("/platform/people/payroll");
+  revalidatePath("/platform/approvals");
   redirect(`/platform/people/payroll/${run.id}`);
 }
 
@@ -360,4 +366,5 @@ export async function payRunAction(f: FormData) {
   await hqAudit(h, `payrun.${op}`, { runId: id });
   revalidatePath(path);
   revalidatePath("/platform/people/payroll");
+  revalidatePath("/platform/approvals");
 }

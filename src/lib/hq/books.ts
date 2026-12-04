@@ -13,12 +13,16 @@ export type HqKey =
   | "STOCK" | "GRNI" | "COGS" | "STOCK_ADJ" | "PRICE_VAR"
   // Payroll and expense claims (ERP phase 4)
   | "WAGES" | "ALLOWANCES" | "EMPLOYER_SS" | "PENSION_EXP" | "EOSB_EXP"
-  | "PAYROLL_TAX" | "PENSION_OWED" | "NET_PAY" | "EOSB" | "STAFF_ADVANCES" | "EXPENSES_OWED";
+  | "PAYROLL_TAX" | "PENSION_OWED" | "NET_PAY" | "EOSB" | "STAFF_ADVANCES" | "EXPENSES_OWED"
+  // Fixed assets (ERP phase 5)
+  | "DEPRECIATION" | "ASSET_DISPOSAL";
 
 export interface HqChartAccount { code: string; name: string; type: AccountType; key?: HqKey; isBank?: boolean; cos?: boolean }
 
 /** A UK chart of accounts for a small software and IT company. Created the first time HQ's books are opened. */
 export const HQ_CHART: HqChartAccount[] = [
+  { code: "0010", name: "Office furniture and equipment", type: "ASSET" },
+  { code: "0011", name: "Office furniture and equipment depreciation", type: "ASSET" },
   { code: "0030", name: "Computer equipment", type: "ASSET" },
   { code: "0031", name: "Computer equipment depreciation", type: "ASSET" },
   { code: "1100", name: "Trade debtors (clients owe)", type: "ASSET", key: "DEBTORS" },
@@ -51,6 +55,7 @@ export const HQ_CHART: HqChartAccount[] = [
   { code: "4050", name: "IT services and consulting", type: "INCOME", key: "SALES_IT" },
   { code: "4900", name: "Other income", type: "INCOME", key: "OTHER_INCOME" },
   { code: "4910", name: "Bank interest received", type: "INCOME" },
+  { code: "4920", name: "Profit or loss on selling fixed assets", type: "INCOME", key: "ASSET_DISPOSAL" },
   { code: "5000", name: "Third-party software and licences (resold)", type: "EXPENSE", cos: true },
   { code: "5100", name: "Subcontractors and freelancers", type: "EXPENSE", cos: true },
   { code: "5200", name: "Hosting and servers for clients", type: "EXPENSE", cos: true },
@@ -70,7 +75,7 @@ export const HQ_CHART: HqChartAccount[] = [
   { code: "6700", name: "Insurance", type: "EXPENSE" },
   { code: "6800", name: "Bank and payment fees", type: "EXPENSE" },
   { code: "6850", name: "Training and books", type: "EXPENSE" },
-  { code: "6900", name: "Depreciation", type: "EXPENSE" },
+  { code: "6900", name: "Depreciation", type: "EXPENSE", key: "DEPRECIATION" },
   { code: "7000", name: "General expenses", type: "EXPENSE", key: "GENERAL_EXPENSES" },
   { code: "7900", name: "Exchange rate gains and losses", type: "EXPENSE", key: "FX" },
   { code: "8000", name: "Corporation Tax", type: "EXPENSE", key: "CT_EXPENSE" },
@@ -125,6 +130,7 @@ export const HQ_CHART_SA: HqChartAccount[] = [
   { code: "4070", name: "MEP contracting and installation", type: "INCOME" },
   { code: "4900", name: "Other income", type: "INCOME", key: "OTHER_INCOME" },
   { code: "4910", name: "Bank income", type: "INCOME" },
+  { code: "4920", name: "Gain or loss on disposal of fixed assets", type: "INCOME", key: "ASSET_DISPOSAL" },
   { code: "5000", name: "Third-party software and licences (resold)", type: "EXPENSE", cos: true },
   { code: "5100", name: "Subcontractors", type: "EXPENSE", cos: true },
   { code: "5200", name: "Hosting and servers for clients", type: "EXPENSE", cos: true },
@@ -147,7 +153,7 @@ export const HQ_CHART_SA: HqChartAccount[] = [
   { code: "6700", name: "Insurance", type: "EXPENSE" },
   { code: "6800", name: "Bank and payment fees", type: "EXPENSE" },
   { code: "6850", name: "Training", type: "EXPENSE" },
-  { code: "6900", name: "Depreciation", type: "EXPENSE" },
+  { code: "6900", name: "Depreciation", type: "EXPENSE", key: "DEPRECIATION" },
   { code: "7000", name: "General expenses", type: "EXPENSE", key: "GENERAL_EXPENSES" },
   { code: "7900", name: "Exchange rate gains and losses", type: "EXPENSE", key: "FX" },
   { code: "8000", name: "Zakat", type: "EXPENSE", key: "CT_EXPENSE" },
