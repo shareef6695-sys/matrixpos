@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LegalPage, Contact } from "@/components/LegalPage";
-import { LEGAL } from "@/lib/legal";
+import { sellerCountry, LEGAL } from "@/lib/legal";
 
 export const metadata = { title: "Privacy policy" };
 
@@ -8,6 +8,7 @@ export default function Privacy() {
   return (
     <LegalPage title="Privacy policy">
       <p>This policy explains how {LEGAL.company} (&quot;we&quot;) handles personal data in {LEGAL.product}, under the UK General Data Protection Regulation (UK GDPR) and the Data Protection Act 2018.</p>
+      {sellerCountry() === "SA" && <p>For businesses in Saudi Arabia and the rest of the Gulf, we also follow Saudi Arabia&apos;s Personal Data Protection Law (PDPL). Their data is stored and processed on servers in Saudi Arabia.</p>}
 
       <h2>Two roles</h2>
       <ul>
@@ -67,7 +68,7 @@ export default function Privacy() {
       <p>Connections are encrypted, passwords and PINs are hashed, each business&apos;s data is kept separate, sign-in attempts are limited, and owners can switch on two-step sign-in. If a breach affects your data, we&apos;ll tell you without undue delay.</p>
 
       <h2>Contact</h2>
-      <p>{LEGAL.company}, registered in England and Wales, company number {LEGAL.companyNumber}. Registered office: {LEGAL.address}. Email <Contact />.</p>
+      <p>{LEGAL.company}.{LEGAL.registration && ` ${LEGAL.registration}.`} Registered office: {LEGAL.address}. Email <Contact />.</p>
     </LegalPage>
   );
 }

@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { LEGAL } from "@/lib/legal";
 import Link from "next/link";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
@@ -161,7 +162,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
         </form>
       )}
       <div className="card max-w-4xl overflow-x-auto">
-        <h2 className="text-lg font-bold">Matrix Infotech Ltd · {title}</h2>
+        <h2 className="text-lg font-bold">{LEGAL.company} · {title}</h2>
         <p className="mb-4 text-sm text-slate-500">{r === "debtors" || r === "creditors" ? `As at ${fmtDate(new Date())}` : pointInTime ? `As at ${fmtDate(londonDayStart(to))}` : `${fmtDate(gte)} to ${fmtDate(londonDayStart(to))}`}</p>
         {body}
       </div>

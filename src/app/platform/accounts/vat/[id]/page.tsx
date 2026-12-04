@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LEGAL } from "@/lib/legal";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
@@ -30,7 +31,7 @@ export default async function VatReturn({ params }: { params: Promise<{ id: stri
       <BooksNav current="/platform/accounts/vat" />
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="card overflow-x-auto">
-          <h2 className="text-lg font-bold">Matrix Infotech Ltd{s?.hmrcVrn ? ` · VAT ${s.hmrcVrn}` : ""}</h2>
+          <h2 className="text-lg font-bold">{LEGAL.company}{s?.hmrcVrn ? ` · VAT ${s.hmrcVrn}` : ""}</h2>
           <p className="mb-4 text-sm text-slate-500">{r.status === "FILED" ? `Filed ${fmtDateTime(r.filedAt!)}${r.submittedToHmrc ? " with HMRC" : ""}` : ended ? "Draft, worked out from the books" : "Preview: the period hasn't ended yet"}</p>
           <table className="w-full text-sm">
             <tbody>

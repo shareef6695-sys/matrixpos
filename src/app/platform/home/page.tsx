@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { hqName, LEGAL } from "@/lib/legal";
 import { db } from "@/lib/server/db";
 import { requireHq, latestRates } from "@/lib/server/hq";
 import { PageHeader, Stat } from "@/components/admin";
@@ -20,7 +21,7 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
   if (!h.can("dashboard.view")) {
     return (
       <div>
-        <PageHeader title={`Welcome, ${h.name}`} sub="Use the menu for the parts of Matrix HQ you have access to." />
+        <PageHeader title={`Welcome, ${h.name}`} sub={`Use the menu for the parts of ${hqName()} you have access to.`} />
         {h.can("time.log") && <p className="mb-4 text-sm"><Link href="/platform/time" className="btn-primary">My time and tasks</Link></p>}
         {denied && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Your role doesn&apos;t include that page. Ask the owner if you need it.</p>}
       </div>
@@ -74,7 +75,7 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
 
   return (
     <div>
-      <PageHeader title="Matrix Infotech" sub="Your business at a glance. Amounts in other currencies are shown in GBP at the rate on each invoice or payment." />
+      <PageHeader title={LEGAL.company} sub="Your business at a glance. Amounts in other currencies are shown in GBP at the rate on each invoice or payment." />
       {denied && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Your role doesn&apos;t include that page. Ask the owner if you need it.</p>}
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Owed to you" value={formatGBP(outstanding)} sub={`${open.length} unpaid invoice${open.length === 1 ? "" : "s"}`} />

@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { hqName } from "@/lib/legal";
 import { PoweredBy } from "@/components/PoweredBy";
 import { requireHq } from "@/lib/server/hq";
 import { ROLE_LABEL, type HqPermission } from "@/lib/hq/roles";
@@ -7,7 +8,7 @@ import { HQ_ACTIONS } from "@/lib/hq/commands";
 import { HQ_SCOPE_HINTS, type Command } from "@/lib/search";
 import { searchableKinds } from "@/lib/server/hq-search";
 
-export const metadata = { title: "Matrix HQ", robots: { index: false } };
+export const generateMetadata = () => ({ title: hqName(), robots: { index: false } });
 
 // Modules and their sub-modules. A module with a title folds open in the sidebar; one without is a single link.
 const NAV: { title: string | null; icon: IconName; items: [string, string, IconName, HqPermission][] }[] = [
@@ -61,7 +62,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
     ...HQ_ACTIONS.filter((a) => h.can(a.perm)).map(({ perm: _, ...c }) => c),
   ];
   return (
-    <HqShell groups={groups} who={`${h.name} · ${ROLE_LABEL[h.role].name}`} isOwner={h.role === "OWNER"} initialCollapsed={collapsed}
+    <HqShell brand={hqName()} groups={groups} who={`${h.name} · ${ROLE_LABEL[h.role].name}`} isOwner={h.role === "OWNER"} initialCollapsed={collapsed}
       search={{
         commands, kinds: searchableKinds(h), userKey: h.userId, endpoint: "/api/hq/search", tone: "violet",
         placeholder: "Search clients, invoices, amounts, pages…", scopeHints: HQ_SCOPE_HINTS,

@@ -57,7 +57,7 @@ export default function Terms() {
       <p>These terms are governed by the law of England and Wales, and the courts of England and Wales have jurisdiction.</p>
 
       <h2>Contact</h2>
-      <p>{LEGAL.company}, registered in England and Wales, company number {LEGAL.companyNumber}. Registered office: {LEGAL.address}. Email <Contact />.</p>
+      <p>{LEGAL.company}.{LEGAL.registration && ` ${LEGAL.registration}.`} Registered office: {LEGAL.address}. Email <Contact />.</p>
     </LegalPage>
   );
 }

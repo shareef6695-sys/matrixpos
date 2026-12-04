@@ -1,4 +1,5 @@
 import { db } from "@/lib/server/db";
+import { LEGAL } from "@/lib/legal";
 import { requireHq } from "@/lib/server/hq";
 import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
@@ -13,7 +14,7 @@ export default async function Team() {
   const members = await db.hqMember.findMany({ include: { user: { select: { name: true, email: true, active: true, emailVerifiedAt: true, totpEnabledAt: true } } }, orderBy: { createdAt: "asc" } });
   return (
     <div>
-      <PageHeader title="HQ staff" sub="People who help run Matrix Infotech. Each person has their own login and sees only what their role allows. HQ staff can't open your shop or any customer's shop." />
+      <PageHeader title="HQ staff" sub={`People who help run ${LEGAL.company}. Each person has their own login and sees only what their role allows. HQ staff can't open your shop or any customer's shop.`} />
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <div className="card overflow-x-auto p-0">
           <table className="table">

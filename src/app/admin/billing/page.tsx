@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/lib/server/auth";
+import { vatApplies } from "@/lib/legal";
 import { db } from "@/lib/server/db";
 import { PageHeader, Stat } from "@/components/admin";
 import { accessFor, billingCurrenciesFor, planById, STATUS_LABEL, type BillingCurrency } from "@/lib/plans";
@@ -110,13 +111,13 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
           ))}
         </form>
       )}
-      {s.role === "OWNER" ? <PlanPicker current={org.plan} paying={org.billingStatus === "ACTIVE"} card={stripeBillingEnabled()} subscribed={!!org.stripeSubscriptionId} vat={seller().chargeVat && org.country === "GB"} currency={org.billingCurrency as BillingCurrency} country={org.country} /> : <p className="text-sm text-slate-600">{t("Ask the business owner to choose a plan.")}</p>}
+      {s.role === "OWNER" ? <PlanPicker current={org.plan} paying={org.billingStatus === "ACTIVE"} card={stripeBillingEnabled()} subscribed={!!org.stripeSubscriptionId} vat={vatApplies(org.country)} currency={org.billingCurrency as BillingCurrency} country={org.country} /> : <p className="text-sm text-slate-600">{t("Ask the business owner to choose a plan.")}</p>}
       <div className="card mt-8 text-sm text-slate-600">
         <h2 className="mb-2 font-semibold text-slate-900">{t("How payment works")}</h2>
         {stripeBillingEnabled() ? (
-          <p>Pay by debit or credit card and your plan renews automatically, with an invoice emailed each time. Card payments are handled securely by Stripe. We never see your card number. You can also ask for an invoice and pay by bank transfer.{seller().chargeVat && org.country === "GB" ? " Prices exclude VAT." : ""}</p>
+          <p>Pay by debit or credit card and your plan renews automatically, with an invoice emailed each time. Card payments are handled securely by Stripe. We never see your card number. You can also ask for an invoice and pay by bank transfer.{vatApplies(org.country) ? " Prices exclude VAT." : ""}</p>
         ) : (
-          <p>When you choose a plan, we send an invoice to your email. Pay by bank transfer and your account is marked as paid.{seller().chargeVat && org.country === "GB" ? " Prices exclude VAT." : ""}</p>
+          <p>When you choose a plan, we send an invoice to your email. Pay by bank transfer and your account is marked as paid.{vatApplies(org.country) ? " Prices exclude VAT." : ""}</p>
         )}
         {contact && <p className="mt-2">{t("Questions about billing? Email")} <a className="font-semibold text-brand-700" href={`mailto:${contact}`}>{contact}</a>.</p>}
       </div>

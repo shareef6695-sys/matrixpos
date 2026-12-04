@@ -1,4 +1,5 @@
 import { fmtDate } from "@/lib/dates";
+import { registrationLine } from "@/lib/legal";
 import { companyDetails } from "@/lib/server/company";
 import { formatMoney } from "@/lib/hq/money";
 
@@ -32,7 +33,7 @@ export async function HqDocument({ d }: { d: DocData }) {
           <div className="text-2xl font-bold tracking-tight text-violet-800">{s.name}</div>
           {s.address.map((l) => <div key={l}>{l}</div>)}
           {[s.email, s.phone, s.website].filter(Boolean).map((l) => <div key={l}>{l}</div>)}
-          {s.companyNumber && <div>Registered in England and Wales, company no. {s.companyNumber}</div>}
+          {s.companyNumber && <div>{registrationLine(s.companyNumber, s.country)}</div>}
           {s.vatNumber && <div>VAT no. {s.vatNumber}</div>}
         </div>
         <div className="text-end">

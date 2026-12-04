@@ -1,4 +1,5 @@
 import "server-only";
+import { hqName, registrationLine } from "@/lib/legal";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { db } from "./db";
 import { billTo } from "./hq-docs";
@@ -100,7 +101,7 @@ export async function docPdf(d: DocData): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(clean(pdfName(d).replace(/\.pdf$/, "")));
   pdf.setAuthor(clean(s.name));
-  pdf.setCreator("Matrix HQ");
+  pdf.setCreator(hqName());
   const reg = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   let page: PDFPage = pdf.addPage([A4.w, A4.h]);
@@ -116,7 +117,7 @@ export async function docPdf(d: DocData): Promise<Uint8Array> {
   // Seller on the left, the document on the right.
   const top = y;
   text(s.name, M, 16, bold, BRAND); y -= 18;
-  for (const l of [...s.address, s.email, s.phone, s.website, s.companyNumber ? `Registered in England and Wales, company no. ${s.companyNumber}` : "", s.vatNumber ? `VAT no. ${s.vatNumber}` : ""].filter(Boolean)) { text(l, M, 9, reg, MUTED); y -= 12; }
+  for (const l of [...s.address, s.email, s.phone, s.website, registrationLine(s.companyNumber, s.country), s.vatNumber ? `VAT no. ${s.vatNumber}` : ""].filter(Boolean)) { text(l, M, 9, reg, MUTED); y -= 12; }
   const leftEnd = y;
   y = top;
   right(heading, A4.w - M, 18, bold); y -= 18;

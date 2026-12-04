@@ -1,4 +1,5 @@
 import "server-only";
+import { subscriptionVatBps } from "@/lib/legal";
 import { randomBytes } from "node:crypto";
 import type Stripe from "stripe";
 import { db } from "./db";
@@ -12,11 +13,11 @@ const DAY = 86_400_000;
 const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" });
 
 /**
- * UK VAT at 20% when MatrixPOS charges VAT and the business is in the UK. Businesses abroad (Saudi Arabia, the UAE)
- * buy a service from a UK supplier: outside the scope of UK VAT, and they account for any local VAT themselves
- * under the reverse charge.
+ * VAT at the seller's standard rate (UK 20%, Saudi Arabia 15%) when the seller charges VAT and the business is in the
+ * seller's country. Businesses in other countries buy a cross-border service: no VAT here, and they account for any
+ * local VAT themselves under the reverse charge. See subscriptionVatBps in src/lib/legal.ts.
  */
-export const vatOn = (netPence: number, country = "GB") => (seller().chargeVat && country === "GB" ? Math.round(netPence * 0.2) : 0);
+export const vatOn = (netPence: number, country = "GB") => Math.round((netPence * subscriptionVatBps(country)) / 10_000);
 
 const money = (minor: number, currency: string) => formatMoney(minor, currency as CurrencyCode);
 

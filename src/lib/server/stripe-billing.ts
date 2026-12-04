@@ -1,4 +1,6 @@
 import "server-only";
+import { sellerCountry, subscriptionVatBps } from "@/lib/legal";
+import { COUNTRIES } from "@/lib/region";
 import Stripe from "stripe";
 import { db } from "./db";
 import { applyPlanToSettings } from "./billing";
@@ -51,14 +53,19 @@ export async function priceFor(plan: PlanId, cycle: Cycle, currency = "GBP") {
   return price.id;
 }
 
-/** UK VAT at 20%, added on top. Uses STRIPE_VAT_RATE_ID if set, otherwise finds or creates one. */
+/**
+ * The seller's VAT, added on top: UK 20% on the UK site, Saudi 15% on the GCC site.
+ * Uses STRIPE_VAT_RATE_ID if set, otherwise finds or creates one.
+ */
 export async function vatRate() {
   if (process.env.STRIPE_VAT_RATE_ID) return process.env.STRIPE_VAT_RATE_ID;
+  const country = sellerCountry();
+  const percentage = subscriptionVatBps(country) / 100;
   const s = stripe();
   const rates = await s.taxRates.list({ active: true, limit: 100 });
-  const hit = rates.data.find((r) => r.percentage === 20 && !r.inclusive && r.country === "GB" && r.display_name === "VAT");
+  const hit = rates.data.find((r) => r.percentage === percentage && !r.inclusive && r.country === country && r.display_name === "VAT");
   if (hit) return hit.id;
-  const r = await s.taxRates.create({ display_name: "VAT", description: "UK VAT", percentage: 20, inclusive: false, country: "GB", jurisdiction: "GB", tax_type: "vat" });
+  const r = await s.taxRates.create({ display_name: "VAT", description: `${COUNTRIES[country].name} VAT`, percentage, inclusive: false, country, jurisdiction: country, tax_type: "vat" });
   return r.id;
 }
 

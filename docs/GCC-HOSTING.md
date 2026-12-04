@@ -27,26 +27,40 @@ Saudi Arabia's Personal Data Protection Law (PDPL).
 
 Matrix HQ (`/platform`) on each site shows that site's businesses only.
 
+## Who bills Gulf shops
+
+On the Riyadh site the seller is Horizon Business Solutions Est., the Saudi company, set in `deploy/gcc/app.env`
+(`INVOICE_COMPANY_NAME`, `SELLER_COUNTRY="SA"`, CR number in `INVOICE_COMPANY_NUMBER`, `INVOICE_VAT_NUMBER`,
+Saudi bank details, `CHARGE_VAT="true"`). The back office at `/platform` is called Horizon HQ (`HQ_NAME`).
+
+- Saudi businesses are charged 15% VAT. Their invoices are bilingual tax invoices with the ZATCA QR code
+  (Phase 1 fields: seller, VAT number, time, total, VAT).
+- UAE and other non-Saudi businesses are charged no VAT (cross-border service, reverse charge).
+- Still to do: ZATCA Phase 2 (signing and clearing these B2B invoices through Fatoora) for Horizon's own invoices,
+  once Horizon is in a Phase 2 wave; Horizon HQ's books still count in GBP and its VAT pages file to HMRC.
+- The terms, privacy policy and DPA name Horizon and its CR number; the privacy policy adds a PDPL paragraph. Their
+  wording is otherwise the UK version, so have them reviewed for Saudi law.
+
 ## Setting up the Riyadh site
 
 The VPS already runs other Supabase stacks behind Caddy, so this stack doesn't open any public port itself.
 The site listens on `127.0.0.1:3100`, Caddy forwards the domain to it, and the database has no published port.
 It uses about 1 to 1.5 GB of memory.
 
-1. Point a domain at the VPS, for example an `A` record for `gcc.yourdomain.com` to the server's IP.
+1. Point a domain at the VPS, for example an `A` record for `pos.horizon-sa.net` to the server's IP.
 2. On the VPS, as root:
    ```
    git clone https://github.com/shareef6695-sys/matrixpos.git /opt/matrixpos-gcc
    cd /opt/matrixpos-gcc/deploy/gcc
-   ./setup.sh gcc.yourdomain.com
+   ./setup.sh pos.horizon-sa.net
    ```
    The first run creates `.env` (database password) and `app.env` (new random `AUTH_SECRET`,
    `SECRETS_ENCRYPTION_KEY`, `CRON_SECRET`), both readable by root only. Fill in `app.env`: email settings,
-   `PLATFORM_ADMIN_EMAILS`, `UK_APP_URL` and, if used, Stripe. Then run `./setup.sh gcc.yourdomain.com` again.
+   `PLATFORM_ADMIN_EMAILS`, `UK_APP_URL` and, if used, Stripe. Then run `./setup.sh pos.horizon-sa.net` again.
 3. Add the Caddy block that setup prints to `/etc/caddy/Caddyfile` and run `systemctl reload caddy`.
    Caddy gets the HTTPS certificate by itself.
-4. Open `https://gcc.yourdomain.com/api/health`. It should say `"database":"ok"`.
-5. On the UK site (Vercel), add `GCC_APP_URL=https://gcc.yourdomain.com` and redeploy. From then on, Gulf shops are
+4. Open `https://pos.horizon-sa.net/api/health`. It should say `"database":"ok"`.
+5. On the UK site (Vercel), add `GCC_APP_URL=https://pos.horizon-sa.net` and redeploy. From then on, Gulf shops are
    sent to the Riyadh site.
 
 The site applies database migrations itself every time it starts.
