@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LEGAL } from "@/lib/legal";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
 import { catchUpBooks, hqBalances, lockDate } from "@/lib/server/hq-books";
@@ -36,7 +37,7 @@ export default async function Books() {
   const banks = all.filter((a) => a.isBank && (a.debit || a.credit));
   return (
     <div>
-      <PageHeader title="Books" sub="Matrix Infotech Ltd's own accounts, in GBP. Invoices, payments, bills and bank lines post here automatically." />
+      <PageHeader title="Books" sub={`${LEGAL.company}'s own accounts, in GBP. Invoices, payments, bills and bank lines post here automatically.`} />
       <BooksNav current="/platform/accounts" />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Clients owe you" value={formatGBP(by("DEBTORS"))} />

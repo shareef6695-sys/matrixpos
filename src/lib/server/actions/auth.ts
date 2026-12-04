@@ -1,6 +1,6 @@
 "use server";
 import { billingCurrenciesFor } from "@/lib/plans";
-import { LAUNCHED_COUNTRIES } from "@/lib/region";
+import { hostedCountries, remoteSignupUrl } from "@/lib/deployment";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -116,8 +116,13 @@ export async function signup(_: FormState, form: FormData): Promise<FormState> {
   const parsed = signupSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const d = parsed.data;
-  const c = LAUNCHED_COUNTRIES.find((x) => x.code === (d.country ?? "GB"));
-  if (!c) return { error: "Choose your country" };
+  const wanted = d.country ?? hostedCountries()[0]?.code ?? "GB";
+  const c = hostedCountries().find((x) => x.code === wanted);
+  if (!c) {
+    // A Gulf business on the UK site (or the other way round): its data belongs in the other region's database.
+    const remote = remoteSignupUrl(wanted, { plan: d.plan });
+    return { error: remote ? `Businesses in this country sign up at ${new URL(remote).origin}/signup` : "Choose your country" };
+  }
   const vatNumber = c.code === "GB" ? d.vatNumber || null : d.vatNumber?.replace(/\s+/g, "") || null;
   if (vatNumber && c.code !== "GB" && !c.taxIdPattern.test(vatNumber)) return { error: `Enter a valid ${c.taxIdLabel}, e.g. ${c.taxIdExample}` };
   const pwProblem = passwordProblem(d.password);

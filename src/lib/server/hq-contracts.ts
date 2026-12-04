@@ -1,4 +1,5 @@
 import "server-only";
+import { hqName } from "@/lib/legal";
 import { db } from "./db";
 import { sendEmail, appUrl } from "./email";
 import { platformEmails } from "./billing";
@@ -30,7 +31,7 @@ export async function runRenewals(now = new Date()) {
     emailed = await sendEmail({
       to: to[0],
       subject: `${due.length} contract${due.length === 1 ? "" : "s"} to renew`,
-      text: ["These contracts are coming up for renewal:", "", ...lines, "", "Matrix HQ"].join("\n"),
+      text: ["These contracts are coming up for renewal:", "", ...lines, "", hqName()].join("\n"),
     });
     if (emailed) await Promise.all(due.map((c) => db.hqContract.update({ where: { id: c.id }, data: { remindedFor: c.endDate } })));
   }

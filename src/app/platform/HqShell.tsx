@@ -47,7 +47,9 @@ function Icon({ name, className = "h-5 w-5" }: { name: keyof typeof ICONS; class
 }
 
 /** HQ's page frame: a left sidebar of modules that fold open to their sub-modules, collapsing to icons (remembered in a cookie), and a slide-out menu on phones. */
-export function HqShell({ groups, who, isOwner, initialCollapsed, search, children }: {
+export function HqShell({ brand = "Matrix HQ", groups, who, isOwner, initialCollapsed, search, children }: {
+  /** The back office's name, e.g. "Matrix HQ" or "Horizon HQ". */
+  brand?: string;
   groups: NavGroup[]; who: string; isOwner: boolean; initialCollapsed: boolean; search: SearchConfig; children: React.ReactNode;
 }) {
   const path = usePathname();
@@ -99,7 +101,7 @@ export function HqShell({ groups, who, isOwner, initialCollapsed, search, childr
   );
 
   const nav = (compact: boolean, onPick?: () => void) => (
-    <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3" aria-label="Matrix HQ">
+    <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3" aria-label={brand}>
       {groups.map((g, gi) => {
         if (!g.title) return <div key={gi}>{g.items.map((it) => <div key={it.href}>{link(it, compact, false, onPick)}</div>)}</div>;
         const isOpen = expanded === g.title;
@@ -159,7 +161,7 @@ export function HqShell({ groups, who, isOwner, initialCollapsed, search, childr
       {/* Desktop sidebar */}
       <aside className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 print:hidden lg:flex ${collapsed ? "w-[68px]" : "w-60"}`}>
         <div className={`flex items-center border-b border-slate-200 py-3 ${collapsed ? "flex-col gap-2 px-2" : "justify-between px-4"}`}>
-          <Link href="/platform/home" className="flex items-center gap-2" title="Matrix HQ">
+          <Link href="/platform/home" className="flex items-center gap-2" title={brand}>
             {collapsed ? <span className="badge bg-violet-100 text-violet-800">HQ</span> : <><Logo className="text-lg" /><span className="badge bg-violet-100 text-violet-800">HQ</span></>}
           </Link>
           <button type="button" onClick={toggle} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label={collapsed ? "Expand menu" : "Collapse menu"} title={collapsed ? "Expand menu" : "Collapse menu"} aria-expanded={!collapsed}>

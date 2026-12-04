@@ -16,6 +16,7 @@ export const AR: Record<string, string> = {
   "Enter your PIN": "أدخل رقمك السري",
   "Checking…": "جارٍ التحقق…",
   "Sign in": "تسجيل الدخول",
+  "sign in here": "سجّل الدخول هنا",
   "Back office": "لوحة الإدارة",
   "Unlink this device from the till?": "فصل هذا الجهاز عن نقطة البيع؟",
   "Unlink device": "فصل الجهاز",

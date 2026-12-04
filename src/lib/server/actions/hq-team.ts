@@ -1,5 +1,6 @@
 "use server";
 import { randomBytes } from "node:crypto";
+import { hqName, LEGAL } from "@/lib/legal";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/server/db";
@@ -19,8 +20,8 @@ async function sendInvite(user: { id: string; name: string; email: string }, inv
   const link = `${await appUrl()}/reset-password?token=${token}`;
   return sendEmail({
     to: user.email,
-    subject: "You've been invited to Matrix HQ",
-    text: `Hi ${user.name},\n\n${inviter} has added you to Matrix HQ, Matrix Infotech's business system. Choose your password here to get started:\n\n${link}\n\nThe link works for 2 days and can be used once. Then sign in at ${await appUrl()}/login with this email address.\n\nIf you weren't expecting this, you can ignore this email.`,
+    subject: `You've been invited to ${hqName()}`,
+    text: `Hi ${user.name},\n\n${inviter} has added you to ${hqName()}, ${LEGAL.company}'s business system. Choose your password here to get started:\n\n${link}\n\nThe link works for 2 days and can be used once. Then sign in at ${await appUrl()}/login with this email address.\n\nIf you weren't expecting this, you can ignore this email.`,
   });
 }
 

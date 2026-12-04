@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useActionState, useContext, useState } from "react";
-import { country, vatCodesFor, LAUNCHED_COUNTRIES, CURRENCIES } from "@/lib/region";
+import { country, vatCodesFor, CURRENCIES } from "@/lib/region";
 import { saveSettings } from "@/lib/server/actions/admin";
 import { useT } from "@/components/I18n";
 
@@ -27,7 +27,7 @@ function Toggle({ name, label, desc, on }: { name: string; label: string; desc: 
   );
 }
 
-export function SettingsForm({ org, flags: f, keys, locked = [] }: { org: { name: string; nameAr: string; vatNumber: string; companyNo: string; receiptFooter: string; country: string; countryLocked: boolean }; flags: Flags; keys: { stripe: boolean; sumup: boolean; sumupMerchant: string; dojo: boolean }; locked?: string[] }) {
+export function SettingsForm({ org, flags: f, keys, locked = [], countries = [org.country] }: { countries?: string[]; org: { name: string; nameAr: string; vatNumber: string; companyNo: string; receiptFooter: string; country: string; countryLocked: boolean }; flags: Flags; keys: { stripe: boolean; sumup: boolean; sumupMerchant: string; dojo: boolean }; locked?: string[] }) {
   const t = useT();
   const [state, action, pending] = useActionState(saveSettings, undefined);
   const [cc, setCc] = useState(org.country);
@@ -42,7 +42,8 @@ export function SettingsForm({ org, flags: f, keys, locked = [] }: { org: { name
           <div>
             <label className="label">{t("Country")}</label>
             <select name="country" className="input" value={cc} onChange={(e) => setCc(e.target.value)} disabled={org.countryLocked}>
-              {LAUNCHED_COUNTRIES.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+              {/* Only the countries this site's database holds. The current one is always listed. */}
+              {[...new Set([org.country, ...countries])].map((code) => <option key={code} value={code}>{country(code).name}</option>)}
             </select>
             <p className="mt-1 text-xs text-slate-500">
               {c.hasVat ? `VAT ${vatCodesFor(c).filter((v) => v !== "EXEMPT").map((v) => `${(c.rates[v] ?? 0) / 100}%`).join(", ")}` : "No VAT"} · {CURRENCIES[c.currency].name} · {c.timeZone.split("/")[1].replace("_", " ")} time.

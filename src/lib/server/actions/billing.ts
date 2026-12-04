@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { vatApplies } from "@/lib/legal";
 import { db } from "@/lib/server/db";
 import { requireAdmin } from "@/lib/server/auth";
 import { audit } from "@/lib/server/till";
@@ -106,8 +107,8 @@ export async function payByCard(_: FormState, f: FormData): Promise<FormState> {
   try {
     const st = stripe();
     const price = await priceFor(plan, cycle, org.billingCurrency);
-    // UK VAT only for UK businesses; abroad it's the customer's reverse charge.
-    const ukVat = seller().chargeVat && org.country === "GB";
+    // The seller's VAT only for businesses in its own country; abroad it's the customer's reverse charge.
+    const ukVat = vatApplies(org.country);
 
     // Already paying by card: switch the subscription to the new plan, with a pro-rata adjustment on the next invoice.
     // Ids saved while using test keys don't exist with live keys (and the other way round): forget them and start fresh.

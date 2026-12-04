@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { vatApplies } from "@/lib/legal";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
 import { requirePlatformAdmin } from "@/lib/server/billing";
@@ -90,8 +91,8 @@ export default async function PlatformShop({ params, searchParams }: { params: P
               {org.stripeCustomerId && <> <a href={`https://dashboard.stripe.com/customers/${org.stripeCustomerId}`} target="_blank" rel="noreferrer" className="font-semibold text-brand-700">Open in Stripe</a></>}
             </p>
             <div className="mb-4 flex flex-wrap gap-2">
-              {invAct("send", `Send invoice (${formatMoney(planPrice(plan.id, org.billingCycle, org.billingCurrency), org.billingCurrency as CurrencyCode)}${seller().chargeVat && org.country === "GB" ? " + VAT" : ""})`)}
-              {quick("paid", `Mark paid for ${org.billingCycle === "YEARLY" ? "a year" : "a month"} (${formatMoney(planPrice(plan.id, org.billingCycle, org.billingCurrency), org.billingCurrency as CurrencyCode)}${seller().chargeVat && org.country === "GB" ? " + VAT" : ""})`, "btn-primary")}
+              {invAct("send", `Send invoice (${formatMoney(planPrice(plan.id, org.billingCycle, org.billingCurrency), org.billingCurrency as CurrencyCode)}${vatApplies(org.country) ? " + VAT" : ""})`)}
+              {quick("paid", `Mark paid for ${org.billingCycle === "YEARLY" ? "a year" : "a month"} (${formatMoney(planPrice(plan.id, org.billingCycle, org.billingCurrency), org.billingCurrency as CurrencyCode)}${vatApplies(org.country) ? " + VAT" : ""})`, "btn-primary")}
               {quick("extend7", "Extend trial 7 days")}
               {quick("extend14", "Extend trial 14 days")}
               {status === "SUSPENDED" || status === "CANCELLED" ? quick("reactivate", "Reactivate") : quick("suspend", "Suspend", "btn-danger")}

@@ -4,12 +4,20 @@ import { useT } from "@/components/I18n";
 import { signup } from "@/lib/server/actions/auth";
 import { PLANS, TRIAL_DAYS } from "@/lib/plans";
 import { formatGBP } from "@/lib/pos/money";
-import { COUNTRIES, LAUNCHED_COUNTRIES, CURRENCIES, type CountryCode } from "@/lib/region";
+import { COUNTRIES, CURRENCIES, type CountryCode } from "@/lib/region";
 
-export function SignupForm({ plan = "BUSINESS", vat = false, initialCountry = "GB" }: { plan?: string; vat?: boolean; initialCountry?: string }) {
+type OtherRegion = { url: string; countries: { code: string; name: string }[] } | null;
+
+export function SignupForm({ plan = "BUSINESS", vat = false, initialCountry = "GB", countries = ["GB"], other = null }: {
+  plan?: string; vat?: boolean; initialCountry?: string;
+  /** Countries this site hosts. */
+  countries?: string[];
+  /** Countries hosted on the other site (UK or Gulf), where picking one sends the visitor. */
+  other?: OtherRegion;
+}) {
   const [state, action, pending] = useActionState(signup, undefined);
   const t = useT();
-  const [cc, setCc] = useState<CountryCode>((initialCountry in COUNTRIES ? initialCountry : "GB") as CountryCode);
+  const [cc, setCc] = useState<CountryCode>((countries.includes(initialCountry) ? initialCountry : countries[0] ?? "GB") as CountryCode);
   const c = COUNTRIES[cc];
   const uk = cc === "GB";
   const f = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
@@ -19,8 +27,18 @@ export function SignupForm({ plan = "BUSINESS", vat = false, initialCountry = "G
     <form action={action} className="space-y-4">
       <div>
         <label className="label" htmlFor="country">{t("Country")}</label>
-        <select id="country" name="country" className="input" value={cc} onChange={(e) => setCc(e.target.value as CountryCode)}>
-          {LAUNCHED_COUNTRIES.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+        <select id="country" name="country" className="input" value={cc} onChange={(e) => {
+          const v = e.target.value;
+          // The other region's shops sign up on their own site, which keeps their data in their region.
+          if (other?.countries.some((x) => x.code === v)) {
+            const q = new URLSearchParams({ plan, country: v });
+            window.location.href = `${other.url}/signup?${q.toString()}`;
+            return;
+          }
+          setCc(v as CountryCode);
+        }}>
+          {countries.map((code) => <option key={code} value={code}>{COUNTRIES[code as CountryCode].name}</option>)}
+          {other?.countries.map((x) => <option key={x.code} value={x.code}>{x.name} ↗</option>)}
         </select>
         <p className="mt-1 text-xs text-slate-500">
           Sets your VAT ({c.hasVat ? `${(c.rates.STANDARD ?? 0) / 100}% standard rate` : "none"}), currency ({CURRENCIES[c.currency].name}) and local time.
