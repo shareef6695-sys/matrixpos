@@ -8,6 +8,8 @@ import { LANDING_PAGES } from "@/lib/landing";
 import { JsonLd, homeJsonLd } from "@/lib/site";
 import { showDemoLogin } from "@/lib/server/demo";
 import { GCC_MARKETS, MARKET_ALTERNATES } from "@/lib/gcc";
+import { redirect } from "next/navigation";
+import { deployment } from "@/lib/deployment";
 
 export const metadata = { alternates: { canonical: "/", languages: MARKET_ALTERNATES } };
 
@@ -32,6 +34,8 @@ const features = [
 ];
 
 export default function Home() {
+  // The Riyadh site is for Gulf shops: its home page is the Saudi one.
+  if (deployment() === "GCC") redirect("/sa");
   return (
     <main className="min-h-screen bg-gradient-to-b from-white to-brand-50">
       <JsonLd data={homeJsonLd(faqs)} />

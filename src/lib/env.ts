@@ -87,6 +87,17 @@ export function checkEnv(env: Env = process.env): EnvReport {
   else if (!/^https:\/\//.test(env.APP_URL!.trim())) warnings.push("APP_URL should start with https://");
   if (!has(env, "PLATFORM_ADMIN_EMAILS")) warnings.push("PLATFORM_ADMIN_EMAILS is not set, so nobody can open the HQ dashboard.");
 
+  // Regional sites (see src/lib/deployment.ts): the UK site, and the Riyadh site for Gulf shops.
+  const region = env.MATRIXPOS_REGION?.trim().toUpperCase();
+  if (region && region !== "UK" && region !== "GCC") errors.push(`MATRIXPOS_REGION must be "UK" or "GCC".`);
+  for (const k of ["GCC_APP_URL", "UK_APP_URL"]) {
+    if (has(env, k) && !/^https:\/\/[^/]+/.test(env[k]!.trim())) errors.push(`${k} must be the other site's address, starting with https://`);
+  }
+  if (region === "GCC") {
+    if (has(env, "GCC_APP_URL")) errors.push("GCC_APP_URL is for the UK site. On the Riyadh site set UK_APP_URL instead.");
+    if (!has(env, "UK_APP_URL")) warnings.push("UK_APP_URL is not set, so UK shops reaching the Riyadh site aren't sent to the UK site.");
+  }
+
   for (const k of Object.keys(env)) {
     if (k.startsWith("NEXT_PUBLIC_") && /SECRET|KEY|PASSWORD|TOKEN|DATABASE/i.test(k))
       errors.push(`${k} looks like a secret but has the NEXT_PUBLIC_ prefix, which copies it into every browser. Rename it without NEXT_PUBLIC_.`);

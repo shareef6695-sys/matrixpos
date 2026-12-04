@@ -8,7 +8,8 @@ import { nextCounter, audit } from "@/lib/server/till";
 import { postSaleVoid, postStockAdjustment } from "@/lib/server/accounting";
 import { orgRegion } from "@/lib/server/region";
 import { EMIRATES } from "@/lib/server/gcc-vat";
-import { LAUNCHED_COUNTRIES, parseMoney, vatCodesFor } from "@/lib/region";
+import { parseMoney, vatCodesFor } from "@/lib/region";
+import { hostedCountries } from "@/lib/deployment";
 import type { FormState } from "./auth";
 import { eraseStaffMember } from "@/lib/server/account";
 import { overLimit, clampFeatures } from "@/lib/server/billing";
@@ -406,7 +407,8 @@ export async function saveSettings(_: FormState, f: FormData): Promise<FormState
   // report and ledger entry of a business is in one currency and one tax system.
   const current = await db.organization.findUniqueOrThrow({ where: { id: s.orgId }, select: { country: true } });
   const wanted = str(f, "country") || current.country;
-  const c = LAUNCHED_COUNTRIES.find((x) => x.code === wanted);
+  // Only countries stored in this site's database: a UK business can't become Saudi here, or the other way round.
+  const c = hostedCountries().find((x) => x.code === wanted);
   if (!c) return { error: "Choose your country" };
   if (c.code !== current.country && (await db.sale.findFirst({ where: { organizationId: s.orgId }, select: { id: true } })))
     return { error: "The country can't be changed after your first sale" };

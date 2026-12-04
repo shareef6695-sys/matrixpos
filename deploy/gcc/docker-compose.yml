@@ -1,0 +1,99 @@
+# MatrixPOS for Gulf shops (Saudi Arabia, UAE...) on the Riyadh VPS: the site and its own database, both in the Kingdom.
+# Separate from the UK site and database. See docs/GCC-HOSTING.md. Start it with `sudo ./setup.sh <domain>`.
+#
+# The VPS also runs other Supabase stacks behind the host's Caddy, so this stack:
+#  - publishes nothing to the internet itself: the site listens on 127.0.0.1:3100 and Caddy forwards the domain to it;
+#  - never publishes the database at all (only the site and the backup job can reach it, on this stack's own network);
+#  - avoids the ports already in use (5432, 5433, 6543, 6544, 8000, 8100, 2019).
+name: matrixpos-gcc
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: matrixpos
+      POSTGRES_USER: matrixpos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+      TZ: Asia/Riyadh
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/certs/server.crt
+      - -c
+      - ssl_key_file=/certs/server.key
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - max_connections=50
+      - -c
+      - shared_buffers=256MB
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./certs:/certs:ro
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U matrixpos -d matrixpos"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: ../..
+      args:
+        MATRIXPOS_REGION: GCC
+    image: matrixpos-gcc:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: app.env
+    environment:
+      MATRIXPOS_REGION: GCC
+      TZ: Asia/Riyadh
+      DATABASE_URL: postgresql://matrixpos:${POSTGRES_PASSWORD}@db:5432/matrixpos?sslmode=require&sslaccept=accept_invalid_certs&connection_limit=10&pool_timeout=20
+      DIRECT_URL: postgresql://matrixpos:${POSTGRES_PASSWORD}@db:5432/matrixpos?sslmode=require&sslaccept=accept_invalid_certs
+    ports:
+      - "127.0.0.1:${APP_PORT:-3100}:3000"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # The jobs Vercel runs for the UK site (vercel.json): the daily clean-up and ZATCA reporting.
+  cron:
+    image: curlimages/curl:latest
+    restart: unless-stopped
+    depends_on: [app]
+    env_file: app.env
+    environment:
+      TZ: Asia/Riyadh
+    volumes:
+      - ./cron.sh:/cron.sh:ro
+    entrypoint: ["sh", "/cron.sh"]
+    mem_limit: 64m
+
+  # Nightly dump at 02:30 Riyadh time, 14 days kept in ./backups. Copy them off the server too (see docs/GCC-HOSTING.md).
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGSSLMODE: require
+      TZ: Asia/Riyadh
+    volumes:
+      - ./backups:/backups
+      - ./backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+    mem_limit: 256m
+
+volumes:
+  pgdata:
