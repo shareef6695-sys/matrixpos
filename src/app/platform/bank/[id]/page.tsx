@@ -12,6 +12,7 @@ import { createFromTxn, ignoreTxn, importStatement, matchTxn, payFromTxn, receiv
 import { formatMoney } from "@/lib/hq/money";
 import { SOURCE_LABEL } from "@/lib/hq/labels";
 import { fmtDate } from "@/lib/dates";
+import { baseCurrency, oneBase } from "@/lib/hq/base";
 
 export const metadata = { title: "Bank account" };
 
@@ -96,10 +97,10 @@ export default async function BankAccount({ params, searchParams }: { params: Pr
                       )}
                       <form action={createFromTxn} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
                         <Hidden txnId={t.id} />
-                        <AccountSelect accounts={others} name="accountId" required />
+                        <AccountSelect base={baseCurrency()} accounts={others} name="accountId" required />
                         <input name="description" className="input" defaultValue={t.description} aria-label="Description" />
                         <button className="btn-secondary">Add to books</button>
-                        {a.currency !== "GBP" && <input name="perGbp" className="input sm:col-span-3" inputMode="decimal" placeholder={`£1 = ? ${a.currency} (blank = saved rate)`} />}
+                        {a.currency !== baseCurrency() && <input name="perGbp" className="input sm:col-span-3" inputMode="decimal" placeholder={`${oneBase()} = ? ${a.currency} (blank = saved rate)`} />}
                       </form>
                       <form action={ignoreTxn}><Hidden txnId={t.id} /><button className="text-xs text-slate-500">Ignore this line (a duplicate, or already covered)</button></form>
                     </div>

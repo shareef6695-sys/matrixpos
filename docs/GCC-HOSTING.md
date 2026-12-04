@@ -36,8 +36,9 @@ Saudi bank details, `CHARGE_VAT="true"`). The back office at `/platform` is call
 - Saudi businesses are charged 15% VAT. Their invoices are bilingual tax invoices with the ZATCA QR code
   (Phase 1 fields: seller, VAT number, time, total, VAT).
 - UAE and other non-Saudi businesses are charged no VAT (cross-border service, reverse charge).
-- Still to do: ZATCA Phase 2 (signing and clearing these B2B invoices through Fatoora) for Horizon's own invoices,
-  once Horizon is in a Phase 2 wave; Horizon HQ's books still count in GBP and its VAT pages file to HMRC.
+- Horizon HQ keeps Horizon's own books in SAR on Riyadh time, with a Saudi chart of accounts, Saudi VAT returns,
+  Zakat and ZATCA Phase 2 e-invoicing for its invoices, credit notes and subscription invoices (off until switched
+  on under Books → ZATCA). See "Horizon HQ" in `docs/HQ.md`.
 - The terms, privacy policy and DPA name Horizon and its CR number; the privacy policy adds a PDPL paragraph. Their
   wording is otherwise the UK version, so have them reviewed for Saudi law.
 

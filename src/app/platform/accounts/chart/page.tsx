@@ -6,9 +6,9 @@ import { PageHeader } from "@/components/admin";
 import { BooksNav } from "@/components/hq/BooksNav";
 import { ActionForm } from "@/components/FormMessage";
 import { saveAccount } from "@/lib/server/actions/hq-books";
-import { currencies, formatMoney } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
+import { currenciesFrom, formatMoney } from "@/lib/hq/money";
 import type { HqAccount } from "@prisma/client";
+import { fmtBase, baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Chart of accounts" };
 
@@ -22,7 +22,7 @@ function Fields({ a, list }: { a?: HqAccount; list: string[] }) {
       <div><label className="label">Type</label><select name="type" className="input" defaultValue={a?.type ?? "EXPENSE"}>{Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
       <div className="sm:col-span-2"><label className="label">Name</label><input name="name" className="input" defaultValue={a?.name} required /></div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isBank" defaultChecked={a?.isBank} /> Bank, card or payment account</label>
-      <div><label className="label">Currency (bank accounts)</label><select name="currency" className="input" defaultValue={a?.currency ?? "GBP"}>{list.map((c) => <option key={c}>{c}</option>)}</select></div>
+      <div><label className="label">Currency (bank accounts)</label><select name="currency" className="input" defaultValue={a?.currency ?? baseCurrency()}>{list.map((c) => <option key={c}>{c}</option>)}</select></div>
       <div className="sm:col-span-2"><label className="label">Notes</label><input name="description" className="input" defaultValue={a?.description ?? ""} placeholder="e.g. Lloyds business account ending 1234" /></div>
       {a && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="archived" defaultChecked={a.archived} /> Archived (hidden from pickers)</label>}
     </div>
@@ -34,10 +34,10 @@ export default async function Chart() {
   const edit = h.can("accounts.edit");
   const [balances, accounts] = await Promise.all([hqBalances(), db.hqAccount.findMany({ orderBy: { code: "asc" } })]);
   const bal = new Map(balances.map((b) => [b.id, b]));
-  const list = currencies();
+  const list = currenciesFrom(baseCurrency());
   return (
     <div>
-      <PageHeader title="Chart of accounts" sub="Balances are to today, in GBP. Bank accounts in another currency also show their own balance." />
+      <PageHeader title="Chart of accounts" sub={`Balances are to today, in ${baseCurrency()}. Bank accounts in another currency also show their own balance.`} />
       <BooksNav current="/platform/accounts/chart" />
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-6">
@@ -52,8 +52,8 @@ export default async function Chart() {
                       <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm">
                         <span><span className="font-mono text-xs text-slate-500">{a.code}</span> <b>{a.name}</b>{a.isBank && <span className="badge ms-1 bg-sky-100 text-sky-800">Bank {a.currency}</span>}{a.systemKey && <span className="badge ms-1 bg-slate-100 text-slate-600">Automatic</span>}</span>
                         <span className="flex items-center gap-3 tabular-nums">
-                          {a.isBank && a.currency !== "GBP" && b ? <span className="text-xs text-slate-500">{formatMoney(b.foreign, a.currency)}</span> : null}
-                          {formatGBP(b?.balance ?? 0)}
+                          {a.isBank && a.currency !== baseCurrency() && b ? <span className="text-xs text-slate-500">{formatMoney(b.foreign, a.currency)}</span> : null}
+                          {fmtBase(b?.balance ?? 0)}
                           <Link href={`/platform/accounts/ledger/${a.id}`} className="text-xs text-violet-700">Ledger</Link>
                         </span>
                       </summary>

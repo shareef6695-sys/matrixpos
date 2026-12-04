@@ -4,8 +4,9 @@ import { requireHq } from "@/lib/server/hq";
 import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
 import { saveSupplier } from "@/lib/server/actions/hq-books";
-import { currencies, formatMoney } from "@/lib/hq/money";
+import { currenciesFrom, formatMoney } from "@/lib/hq/money";
 import type { HqSupplier } from "@prisma/client";
+import { baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Suppliers" };
 
@@ -16,7 +17,7 @@ function Fields({ s, list }: { s?: HqSupplier; list: string[] }) {
       <div className="sm:col-span-2"><label className="label">Name</label><input name="name" className="input" defaultValue={s?.name} required /></div>
       <div><label className="label">Email</label><input name="email" type="email" className="input" defaultValue={s?.email ?? ""} /></div>
       <div><label className="label">Phone</label><input name="phone" className="input" defaultValue={s?.phone ?? ""} /></div>
-      <div><label className="label">Currency</label><select name="currency" className="input" defaultValue={s?.currency ?? "GBP"}>{list.map((c) => <option key={c}>{c}</option>)}</select></div>
+      <div><label className="label">Currency</label><select name="currency" className="input" defaultValue={s?.currency ?? baseCurrency()}>{list.map((c) => <option key={c}>{c}</option>)}</select></div>
       <div><label className="label">VAT number</label><input name="vatNumber" className="input" defaultValue={s?.vatNumber ?? ""} /></div>
       <div className="sm:col-span-2"><label className="label">Address</label><textarea name="address" className="input min-h-12" defaultValue={s?.address ?? ""} /></div>
       <div className="sm:col-span-2"><label className="label">Notes</label><textarea name="notes" className="input min-h-12" defaultValue={s?.notes ?? ""} /></div>
@@ -29,7 +30,7 @@ export default async function Suppliers() {
   const h = await requireHq("accounts.view");
   const edit = h.can("accounts.edit");
   const suppliers = await db.hqSupplier.findMany({ orderBy: [{ archived: "asc" }, { name: "asc" }], include: { bills: { where: { status: { in: ["OPEN", "PARTIAL"] } }, select: { totalMinor: true, paidMinor: true, currency: true } } } });
-  const list = currencies();
+  const list = currenciesFrom(baseCurrency());
   return (
     <div>
       <PageHeader title="Suppliers" sub="Who you buy from: software vendors, freelancers, hosting, your accountant." actions={<Link href="/platform/bills" className="btn-secondary">Bills and expenses</Link>} />

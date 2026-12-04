@@ -2,6 +2,10 @@ import { fmtDate } from "@/lib/dates";
 import { registrationLine } from "@/lib/legal";
 import { companyDetails } from "@/lib/server/company";
 import { formatMoney } from "@/lib/hq/money";
+import { isSaudiHq } from "@/lib/hq/base";
+import { LEGAL } from "@/lib/legal";
+import { qrPath } from "@/lib/qr";
+import { zatcaQr } from "@/lib/zatca/qr";
 
 export interface DocLine { id: string; description: string; quantity: unknown; unitMinor: number; discountPct: unknown; taxPct: unknown; amountMinor: number }
 export interface DocData {
@@ -14,9 +18,28 @@ export interface DocData {
   notes: string | null; terms: string | null;
   billToName: string; billToAddress: string | null; billToEmail: string | null; billToVatNumber: string | null;
   lines: DocLine[];
+  /** Horizon HQ: the signed e-invoice's QR code and whether it went as a simplified invoice. */
+  zatca?: { qr: string; simplified: boolean } | null;
 }
 
+const decimal = (minor: number) => `${minor < 0 ? "-" : ""}${Math.floor(Math.abs(minor) / 100)}.${String(Math.abs(minor) % 100).padStart(2, "0")}`;
+
 const qty = (q: unknown) => Number(q).toLocaleString("en-GB", { maximumFractionDigits: 3 });
+
+/**
+ * Horizon HQ issues tax invoices: the Arabic title, and the ZATCA QR code (Phase 2 once e-invoiced, otherwise the
+ * Phase 1 fields). Shared by the page and the PDF.
+ */
+export function taxDoc(d: DocData, sellerName: string, vatNumber: string | null | undefined, paid: boolean) {
+  const saudi = isSaudiHq() && d.kind !== "quote" && !!vatNumber;
+  const qrText = saudi && d.status !== "DRAFT" && d.status !== "VOID"
+    ? d.zatca?.qr ?? zatcaQr({ sellerName: LEGAL.companyAr || sellerName, vatNumber: vatNumber!, timestamp: d.issueDate, total: decimal(d.totalMinor), vat: decimal(d.taxMinor) })
+    : null;
+  const arabic = !saudi ? null : d.kind === "credit" ? "إشعار دائن" : d.zatca?.simplified ? "فاتورة ضريبية مبسطة" : "فاتورة ضريبية";
+  const heading = saudi && d.kind === "invoice" && d.status !== "VOID" ? (d.zatca?.simplified ? "Simplified tax invoice" : "Tax invoice")
+    : d.kind === "credit" ? (d.status === "VOID" ? "Credit note (cancelled)" : "Credit note") : d.kind === "quote" ? "Quote" : paid ? "Receipt" : d.status === "VOID" ? "Invoice (cancelled)" : "Invoice";
+  return { saudi, qrText, arabic, heading };
+}
 
 /** A printable A4 quote or invoice. Print → Save as PDF downloads it. */
 export async function HqDocument({ d }: { d: DocData }) {
@@ -25,19 +48,22 @@ export async function HqDocument({ d }: { d: DocData }) {
   const due = d.totalMinor - (d.paidMinor ?? 0);
   const anyDiscount = d.lines.some((l) => Number(l.discountPct) > 0);
   const anyTax = d.lines.some((l) => Number(l.taxPct) > 0);
-  const heading = d.kind === "credit" ? (d.status === "VOID" ? "Credit note (cancelled)" : "Credit note") : d.kind === "quote" ? "Quote" : paid ? "Receipt" : d.status === "VOID" ? "Invoice (cancelled)" : "Invoice";
+  const { saudi, qrText, arabic, heading } = taxDoc(d, s.name, s.vatNumber, paid);
+  const qr = qrText ? qrPath(qrText) : null;
   return (
     <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div>
           <div className="text-2xl font-bold tracking-tight text-violet-800">{s.name}</div>
+          {saudi && LEGAL.companyAr && <div className="text-lg font-semibold text-violet-800" dir="rtl" lang="ar">{LEGAL.companyAr}</div>}
           {s.address.map((l) => <div key={l}>{l}</div>)}
           {[s.email, s.phone, s.website].filter(Boolean).map((l) => <div key={l}>{l}</div>)}
           {s.companyNumber && <div>{registrationLine(s.companyNumber, s.country)}</div>}
-          {s.vatNumber && <div>VAT no. {s.vatNumber}</div>}
+          {s.vatNumber && <div>VAT no. {s.vatNumber}{saudi && <span lang="ar"> · الرقم الضريبي</span>}</div>}
         </div>
         <div className="text-end">
           <div className="text-2xl font-bold tracking-tight">{heading}</div>
+          {arabic && <div className="text-lg font-semibold" dir="rtl" lang="ar">{arabic}</div>}
           <div className="mt-1 font-mono">{d.number}</div>
           <div className="mt-3">Date: {fmtDate(d.issueDate)}</div>
           {d.against && <div>Against invoice: <span className="font-mono">{d.against}</span></div>}
@@ -101,6 +127,14 @@ export async function HqDocument({ d }: { d: DocData }) {
         </div>
       )}
       {d.terms && <div className="mt-6 whitespace-pre-line text-xs text-slate-600"><div className="font-semibold">Terms</div>{d.terms}</div>}
+      {qr && (
+        <div className="mt-6 flex items-center gap-3">
+          <svg viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`} width={120} height={120} shapeRendering="crispEdges" role="img" aria-label="ZATCA QR code">
+            <rect x={-2} y={-2} width={qr.size + 4} height={qr.size + 4} fill="#fff" /><path d={qr.path} fill="#000" />
+          </svg>
+          <div className="text-xs text-slate-500">{d.zatca ? "ZATCA e-invoice" : "ZATCA QR code"}</div>
+        </div>
+      )}
     </div>
   );
 }

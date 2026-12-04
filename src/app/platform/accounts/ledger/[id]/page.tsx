@@ -6,9 +6,9 @@ import { PageHeader } from "@/components/admin";
 import { BooksNav } from "@/components/hq/BooksNav";
 import { balanceOf } from "@/lib/hq/books";
 import { formatMoney } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
 import { fmtDate, londonDayStart } from "@/lib/dates";
 import { SOURCE_LABEL } from "@/lib/hq/labels";
+import { fmtBase, baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Ledger" };
 
@@ -29,7 +29,7 @@ export default async function Ledger({ params, searchParams }: { params: Promise
   ]);
   let run = before ? balanceOf(a.type, before._sum.debitPence ?? 0, before._sum.creditPence ?? 0) : 0;
   let runF = before?._sum.foreignMinor ?? 0;
-  const foreign = a.isBank && a.currency !== "GBP";
+  const foreign = a.isBank && a.currency !== baseCurrency();
   return (
     <div>
       <PageHeader title={`${a.code} ${a.name}`} sub={a.isBank ? `Bank account in ${a.currency}` : undefined} actions={a.isBank ? <Link href={`/platform/bank/${a.id}`} className="btn-secondary">Bank statement</Link> : null} />
@@ -43,7 +43,7 @@ export default async function Ledger({ params, searchParams }: { params: Promise
         <table className="table">
           <thead><tr><th>Date</th><th>Type</th><th>Details</th><th className="text-end">Debit</th><th className="text-end">Credit</th><th className="text-end">Balance</th>{foreign && <th className="text-end">{a.currency}</th>}</tr></thead>
           <tbody>
-            {before && <tr className="text-slate-500"><td colSpan={5}>Brought forward</td><td className="text-end tabular-nums">{formatGBP(run)}</td>{foreign && <td className="text-end tabular-nums">{formatMoney(runF, a.currency)}</td>}</tr>}
+            {before && <tr className="text-slate-500"><td colSpan={5}>Brought forward</td><td className="text-end tabular-nums">{fmtBase(run)}</td>{foreign && <td className="text-end tabular-nums">{formatMoney(runF, a.currency)}</td>}</tr>}
             {lines.map((l) => {
               run += balanceOf(a.type, l.debitPence, l.creditPence);
               runF += l.foreignMinor ?? 0;
@@ -52,9 +52,9 @@ export default async function Ledger({ params, searchParams }: { params: Promise
                   <td className="whitespace-nowrap">{fmtDate(l.journal.date)}</td>
                   <td className="whitespace-nowrap text-xs">{SOURCE_LABEL[l.journal.source] ?? l.journal.source}</td>
                   <td className="text-sm">{l.journal.memo}{l.journal.reference ? <span className="font-mono text-xs text-slate-500"> {l.journal.reference}</span> : null}{l.description ? <span className="text-slate-400"> · {l.description}</span> : null}</td>
-                  <td className="text-end tabular-nums">{l.debitPence ? formatGBP(l.debitPence) : ""}</td>
-                  <td className="text-end tabular-nums">{l.creditPence ? formatGBP(l.creditPence) : ""}</td>
-                  <td className="text-end tabular-nums">{formatGBP(run)}</td>
+                  <td className="text-end tabular-nums">{l.debitPence ? fmtBase(l.debitPence) : ""}</td>
+                  <td className="text-end tabular-nums">{l.creditPence ? fmtBase(l.creditPence) : ""}</td>
+                  <td className="text-end tabular-nums">{fmtBase(run)}</td>
                   {foreign && <td className="text-end tabular-nums">{formatMoney(runF, a.currency)}</td>}
                 </tr>
               );

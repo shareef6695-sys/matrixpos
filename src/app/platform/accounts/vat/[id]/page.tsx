@@ -10,8 +10,9 @@ import { BooksNav } from "@/components/hq/BooksNav";
 import { PrintButton } from "@/components/PrintButton";
 import { VatFileForm } from "@/components/hq/VatForms";
 import { VAT_BOXES } from "@/lib/hq/labels";
-import { formatGBP } from "@/lib/pos/money";
 import { fmtDate, fmtDateTime, londonDate } from "@/lib/dates";
+import { fmtBase, isSaudiHq } from "@/lib/hq/base";
+import { SaudiVatReturnView } from "../SaudiVat";
 
 export const metadata = { title: "VAT return" };
 
@@ -19,12 +20,13 @@ export default async function VatReturn({ params }: { params: Promise<{ id: stri
   const h = await requireHq("accounts.view");
   const r = await db.hqVatReturn.findUnique({ where: { id: (await params).id } });
   if (!r) notFound();
+  if (isSaudiHq()) return <SaudiVatReturnView h={h} r={r} />;
   const [s, connected, vatAccounts] = await Promise.all([hqSettings(), hmrcConnected(), db.hqAccount.findMany({ where: { systemKey: { in: ["VAT_OUTPUT", "VAT_INPUT", "VAT_CONTROL"] } }, orderBy: { code: "asc" } })]);
   const start = londonDate(r.periodStart), end = londonDate(r.periodEnd);
   const ended = end < londonDate();
   const edit = h.can("accounts.edit");
   const receipt = (r.hmrcReceipt ?? null) as Record<string, string | null> | null;
-  const value = (n: number, i: number) => (i < 5 ? formatGBP(n) : `£${n.toLocaleString("en-GB")}`);
+  const value = (n: number, i: number) => (i < 5 ? fmtBase(n) : `£${n.toLocaleString("en-GB")}`);
   return (
     <div>
       <PageHeader title={`VAT return: ${fmtDate(start)} to ${fmtDate(end)}`} sub={`Due ${fmtDate(r.dueDate)}${r.periodKey ? ` · HMRC period ${r.periodKey}` : ""}`} actions={<PrintButton />} />
@@ -47,7 +49,7 @@ export default async function VatReturn({ params }: { params: Promise<{ id: stri
               })}
             </tbody>
           </table>
-          <p className="mt-4 text-sm font-semibold">{r.box5 > 0 ? `You pay HMRC ${formatGBP(r.box5)}.` : r.box5 < 0 ? `HMRC pays you ${formatGBP(-r.box5)}.` : "Nothing to pay."}</p>
+          <p className="mt-4 text-sm font-semibold">{r.box5 > 0 ? `You pay HMRC ${fmtBase(r.box5)}.` : r.box5 < 0 ? `HMRC pays you ${fmtBase(-r.box5)}.` : "Nothing to pay."}</p>
           <p className="mt-2 text-xs text-slate-500">
             Boxes 1 and 4 are the VAT in the books for the period. Box 6 is all income before VAT; box 7 is costs before VAT, plus equipment bought, leaving out
             wages, depreciation, exchange differences and Corporation Tax. Boxes 2, 8 and 9 are for trade in goods with the EU from Northern Ireland, so are nil.

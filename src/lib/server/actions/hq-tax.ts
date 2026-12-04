@@ -12,6 +12,9 @@ import { closingJournal, corporationTax, corporationTaxJournal, financialYear, p
 import { fraudHeaders, parseClientInfo, returnBody } from "@/lib/hq/hmrc";
 import { addDays, londonDate, londonDayStart } from "@/lib/dates";
 import type { FormState } from "./auth";
+import { baseCurrency, isSaudiHq } from "@/lib/hq/base";
+import { parseMoney } from "@/lib/hq/money";
+import { zakatFor } from "@/lib/server/hq-saudi";
 
 const str = (f: FormData, k: string, max = 200) => String(f.get(k) ?? "").trim().slice(0, max);
 const ymdOk = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -204,15 +207,17 @@ const months = (start: string, end: string) => {
 export async function postCorporationTax(f: FormData) {
   const h = await requireHq("accounts.edit");
   const y = await yearFor(f);
-  if (await db.hqYearEnd.findUnique({ where: { yearEnd: londonDayStart(y.end) } })) back(YEAR, "That year is closed. Reopen it to change the Corporation Tax.");
+  const saudi = isSaudiHq();
+  const what = saudi ? "Zakat" : "Corporation Tax";
+  if (await db.hqYearEnd.findUnique({ where: { yearEnd: londonDayStart(y.end) } })) back(YEAR, `That year is closed. Reopen it to change the ${what}.`);
   const typed = str(f, "taxPounds");
-  const { profit } = await profitBeforeTax(y.start, y.end);
-  const tax = typed ? Math.round(Number(typed.replace(/[£,]/g, "")) * 100) : corporationTax(profit, months(y.start, y.end));
-  if (!Number.isFinite(tax) || tax < 0) back(YEAR, "Type the Corporation Tax in pounds, or leave it blank to use the estimate");
+  const estimate = saudi ? (await zakatFor(y.start, y.end)).zakat : corporationTax((await profitBeforeTax(y.start, y.end)).profit, months(y.start, y.end));
+  const tax = typed ? parseMoney(typed, baseCurrency()) ?? -1 : estimate;
+  if (!Number.isFinite(tax) || tax < 0) back(YEAR, `Type the ${what} in ${saudi ? "riyals" : "pounds"}, or leave it blank to use the estimate`);
   try {
     await db.$transaction(async (tx) => {
       await unpostHq(tx, "CT_ACCRUAL", y.end, { yearEnd: true });
-      await postHq(tx, { date: londonDayStart(y.end), source: "CT_ACCRUAL", sourceId: y.end, reference: `CT ${y.end}`, memo: `Corporation Tax for the year to ${y.end}`, userId: h.userId, lines: corporationTaxJournal(tax), yearEnd: true });
+      await postHq(tx, { date: londonDayStart(y.end), source: "CT_ACCRUAL", sourceId: y.end, reference: `${saudi ? "Zakat" : "CT"} ${y.end}`, memo: `${what} for the year to ${y.end}`, userId: h.userId, lines: corporationTaxJournal(tax).map((l) => ({ ...l, description: l.description ? `${what} for the year` : l.description })), yearEnd: true });
     });
   } catch (e) {
     if (e instanceof HqLockedError) back(YEAR, e.message);

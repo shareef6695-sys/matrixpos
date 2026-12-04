@@ -9,9 +9,10 @@ import { BooksNav } from "@/components/hq/BooksNav";
 import { ActionForm } from "@/components/FormMessage";
 import { HmrcObligations } from "@/components/hq/VatForms";
 import { VAT_THRESHOLD_PENCE, vatQuarters } from "@/lib/hq/books";
-import { formatGBP } from "@/lib/pos/money";
 import { seller } from "@/lib/legal";
 import { fmtDate, londonDate } from "@/lib/dates";
+import { fmtBase, isSaudiHq } from "@/lib/hq/base";
+import { SaudiVatPage } from "./SaudiVat";
 
 export const metadata = { title: "VAT" };
 
@@ -27,6 +28,7 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ hm
   const h = await requireHq("accounts.view");
   const sp = await searchParams;
   await catchUpBooks();
+  if (isSaudiHq()) return <SaudiVatPage h={h} error={sp.error} />;
   const today = londonDate();
   const [s, turnover, returns, connected] = await Promise.all([hqSettings(), rollingTurnover(today), db.hqVatReturn.findMany({ orderBy: { periodStart: "desc" } }), hmrcConnected()]);
   const charging = seller().chargeVat;
@@ -45,7 +47,7 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ hm
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
         <div className="card">
           <h2 className="mb-1 font-semibold">VAT threshold</h2>
-          <p className="mb-3 text-sm text-slate-600">Sales in the last 12 months: <b>{formatGBP(turnover)}</b> of the {formatGBP(VAT_THRESHOLD_PENCE)} registration threshold.</p>
+          <p className="mb-3 text-sm text-slate-600">Sales in the last 12 months: <b>{fmtBase(turnover)}</b> of the {fmtBase(VAT_THRESHOLD_PENCE)} registration threshold.</p>
           <div className="h-3 overflow-hidden rounded-full bg-slate-100"><div className={`h-full ${pct >= 90 ? "bg-red-500" : pct >= 75 ? "bg-amber-500" : "bg-violet-600"}`} style={{ width: `${pct}%` }} /></div>
           <p className="mt-3 text-xs text-slate-500">
             {from ? "You're registered, so this is for reference." : pct >= 100
@@ -111,7 +113,7 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ hm
                 <tr key={q.start}>
                   <td>{fmtDate(q.start)} to {fmtDate(q.end)}</td>
                   <td className={late ? "font-semibold text-red-700" : ""}>{fmtDate(q.due)}</td>
-                  <td className="text-end tabular-nums">{r ? formatGBP(r.box5) : ""}</td>
+                  <td className="text-end tabular-nums">{r ? fmtBase(r.box5) : ""}</td>
                   <td>{r?.status === "FILED" ? <span className="badge bg-emerald-100 text-emerald-800">Filed{r.submittedToHmrc ? " with HMRC" : ""}</span> : q.end >= today ? <span className="badge bg-slate-100 text-slate-700">In progress</span> : r ? <span className="badge bg-amber-100 text-amber-800">Draft</span> : <span className="badge bg-amber-100 text-amber-800">To do</span>}</td>
                   <td className="text-end">
                     {r ? <Link href={`/platform/accounts/vat/${r.id}`} className="text-violet-700">Open</Link> : edit && (
@@ -126,7 +128,7 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ hm
             })}
             {returns.filter((r) => !quarters.some((q) => byPeriod.get(`${q.start}|${q.end}`)?.id === r.id)).map((r) => (
               <tr key={r.id}>
-                <td>{fmtDate(r.periodStart)} to {fmtDate(r.periodEnd)}</td><td>{fmtDate(r.dueDate)}</td><td className="text-end tabular-nums">{formatGBP(r.box5)}</td>
+                <td>{fmtDate(r.periodStart)} to {fmtDate(r.periodEnd)}</td><td>{fmtDate(r.dueDate)}</td><td className="text-end tabular-nums">{fmtBase(r.box5)}</td>
                 <td><span className={`badge ${r.status === "FILED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{r.status === "FILED" ? "Filed" : "Draft"}</span></td>
                 <td className="text-end"><Link href={`/platform/accounts/vat/${r.id}`} className="text-violet-700">Open</Link></td>
               </tr>

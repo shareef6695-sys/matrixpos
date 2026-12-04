@@ -17,7 +17,8 @@ let nextKey = 1;
 const blank = (): Row => ({ key: nextKey++, itemId: null, description: "", quantity: "1", unit: "", discountPct: "", taxPct: "" });
 
 /** The quote / invoice editor. Totals here are a preview only: the server works every amount out again. */
-export function DocumentForm({ kind, action, clients, items, currencies, rates, chargeVat, defaults, extra, projects }: {
+export function DocumentForm({ kind, action, clients, items, currencies, rates, chargeVat, defaults, extra, projects, base = "GBP" }: {
+  base?: string;
   /** Open projects, so an invoice can be tied to one. */
   projects?: { id: string; name: string; clientId: string | null }[];
   kind: "quote" | "invoice" | "recurring";
@@ -30,7 +31,7 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
   const [state, run, pending] = useActionState(action, undefined);
   const firstClient = clients.find((c) => c.id === defaults.clientId);
   const [clientId, setClientId] = useState(defaults.clientId ?? "");
-  const [currency, setCurrency] = useState(defaults.currency ?? firstClient?.currency ?? "GBP");
+  const [currency, setCurrency] = useState(defaults.currency ?? firstClient?.currency ?? base);
   const [rows, setRows] = useState<Row[]>(() => (defaults.lines?.length ? defaults.lines.map((l) => ({ ...l, key: nextKey++ })) : [blank()]));
 
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -52,7 +53,7 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
   }, [rows, currency, chargeVat]);
 
   const json = JSON.stringify(rows.map(({ itemId, description, quantity, unit, discountPct, taxPct }) => ({ itemId, description, quantity, unit, discountPct, taxPct: chargeVat ? taxPct : "0" })));
-  const needsRate = currency !== "GBP";
+  const needsRate = currency !== base;
 
   return (
     <form action={run} className="space-y-6">
@@ -81,7 +82,7 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
           </select>
         </div>
         <div>
-          <label className="label">{needsRate ? `£1 = ? ${currency}` : "Exchange rate"}</label>
+          <label className="label">{needsRate ? `${base === "GBP" ? "£1" : `1 ${base}`} = ? ${currency}` : "Exchange rate"}</label>
           {needsRate && kind === "recurring"
             ? <input className="input bg-slate-50" value="The rate on each invoice's date" readOnly />
             : needsRate

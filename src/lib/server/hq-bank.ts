@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { db } from "./db";
 import { londonDayStart } from "@/lib/dates";
 import type { StatementLine } from "@/lib/hq/bank-csv";
+import { baseCurrency } from "@/lib/hq/base";
 
 /**
  * A fingerprint for a statement line, so importing the same statement twice (or two overlapping ones) adds each
@@ -39,7 +40,7 @@ export async function openDocumentsFor(amountMinor: number, currency: string) {
   if (amountMinor > 0) {
     return {
       invoices: await db.hqInvoice.findMany({
-        where: { status: { in: ["SENT", "PARTIAL"] }, ...(currency === "GBP" ? {} : { currency }) },
+        where: { status: { in: ["SENT", "PARTIAL"] }, ...(currency === baseCurrency() ? {} : { currency }) },
         orderBy: { dueDate: "asc" }, take: 200, select: { id: true, number: true, billToName: true, currency: true, totalMinor: true, paidMinor: true },
       }),
       bills: [],
@@ -48,7 +49,7 @@ export async function openDocumentsFor(amountMinor: number, currency: string) {
   return {
     invoices: [],
     bills: await db.hqBill.findMany({
-      where: { status: { in: ["OPEN", "PARTIAL"] }, ...(currency === "GBP" ? {} : { currency }) },
+      where: { status: { in: ["OPEN", "PARTIAL"] }, ...(currency === baseCurrency() ? {} : { currency }) },
       orderBy: { dueDate: "asc" }, take: 200, select: { id: true, payee: true, reference: true, currency: true, totalMinor: true, paidMinor: true },
     }),
   };

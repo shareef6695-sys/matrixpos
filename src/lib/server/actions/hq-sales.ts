@@ -8,7 +8,7 @@ import { requireHq, hqAudit, nextInvoiceNumber, nextQuoteNumber, publicToken, do
 import { billTo, emailHqInvoice, emailQuote, settleInvoice } from "@/lib/server/hq-docs";
 import { clientIp, overLimit } from "@/lib/server/ratelimit";
 import { parseLines } from "@/lib/hq/lines";
-import { parseMoney, toGbpPence } from "@/lib/hq/money";
+import { parseMoney } from "@/lib/hq/money";
 import { PAYMENT_METHODS } from "@/lib/hq/labels";
 import { londonDate, londonDayStart, addDays } from "@/lib/dates";
 import { HqLockedError, assertOpen, bankAccount, bankAmount, postInvoice, postInvoiceVoid, postPayment, unpostHq } from "@/lib/server/hq-books";
@@ -24,6 +24,8 @@ async function guarded<T>(f: () => Promise<T>): Promise<T | { locked: string }> 
 }
 const isLocked = (r: unknown): r is { locked: string } => !!r && typeof r === "object" && "locked" in r;
 import type { FormState } from "./auth";
+import { einvoice, zatcaLocked } from "@/lib/server/hq-zatca";
+import { toBase, baseCurrency } from "@/lib/hq/base";
 
 const str = (f: FormData, k: string, max = 500) => String(f.get(k) ?? "").trim().slice(0, max);
 const opt = (f: FormData, k: string, max = 500) => str(f, k, max) || null;
@@ -157,6 +159,7 @@ export async function saveInvoice(_: FormState, f: FormData): Promise<FormState>
     if (!inv) return { error: "Invoice not found" };
     if (inv.status !== "DRAFT" && inv.status !== "SENT") return { error: "Only a draft or unpaid invoice can be changed" };
     if (inv._count.payments) return { error: "This invoice has payments, so it can't be changed. Delete the payments first." };
+    if (await zatcaLocked("INVOICE", id)) return { error: "ZATCA already has this invoice, so it can't be changed. Issue a credit note and a new invoice instead." };
     // A sent invoice is already in the books: take it out and put the changed one back in.
     const r = await guarded(() => db.$transaction(async (tx) => {
       if (inv.status === "SENT") { await unpostHq(tx, "INVOICE", id); await assertOpen(d.issueDate, tx); }
@@ -186,6 +189,9 @@ export async function invoiceAction(f: FormData) {
     if (inv.status === "VOID") return;
     // The bill-to details are fixed as they are on the day it goes out.
     if (inv.status === "DRAFT") {
+      // Horizon HQ with e-invoicing on: ZATCA clears (or is told about) the invoice before it goes out.
+      const e = await einvoice("INVOICE", id, inv.updatedAt);
+      if (!e.ok) redirect(`/platform/invoices/${id}?error=${encodeURIComponent(e.error)}`);
       const r = await guarded(() => db.$transaction(async (tx) => {
         await tx.hqInvoice.update({ where: { id }, data: { status: "SENT", sentAt: new Date(), ...billTo(inv.client) } });
         await postInvoice(tx, id, h.userId);
@@ -196,6 +202,7 @@ export async function invoiceAction(f: FormData) {
     if (!msg && op === "send") await db.hqInvoice.update({ where: { id }, data: { sentAt: new Date() } });
   } else if (op === "void" && inv.status !== "VOID") {
     if (inv._count.payments) msg = "Delete the payments on this invoice before voiding it";
+    else if (await zatcaLocked("INVOICE", id)) msg = "ZATCA already has this invoice, so it can't be voided. Issue a credit note for the full amount instead.";
     else {
       const r = await guarded(() => db.$transaction(async (tx) => {
         await tx.hqInvoice.update({ where: { id }, data: { status: "VOID", voidedAt: new Date() } });
@@ -236,8 +243,8 @@ export async function recordPayment(_: FormState, f: FormData): Promise<FormStat
   if (typeof rate === "string") return { error: rate };
   const bank = await bankAccount(db, opt(f, "bankAccountId", 40));
   if (!bank) return { error: "Add a bank account under Accounts first" };
-  const gbp = toGbpPence(amount, inv.currency, rate);
-  if (bankAmount(bank.currency, inv.currency, amount, gbp) === null) return { error: `${bank.name} is in ${bank.currency}. Choose a GBP or ${inv.currency} account.` };
+  const gbp = toBase(amount, inv.currency, rate);
+  if (bankAmount(bank.currency, inv.currency, amount, gbp) === null) return { error: `${bank.name} is in ${bank.currency}. Choose a ${baseCurrency()} or ${inv.currency} account.` };
   const r = await guarded(() => db.$transaction(async (tx) => {
     const p = await tx.hqPayment.create({
       data: { invoiceId: id, date, amountMinor: amount, perGbp: rate, gbpPence: gbp, method: method.data, bankAccountId: bank.id, reference: opt(f, "reference", 120), notes: opt(f, "notes", 500), userId: h.userId },

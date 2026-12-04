@@ -2,6 +2,7 @@ import type { HqContract } from "@prisma/client";
 import { minorToInput } from "@/lib/hq/money";
 import { CONTRACT_KIND_LABEL } from "@/lib/hq/labels";
 import { londonDate } from "@/lib/dates";
+import { baseCurrency } from "@/lib/hq/base";
 
 export function ContractFields({ c, clients, currencies, recurring, defaultClient, today }: {
   c?: HqContract; clients: { id: string; name: string }[]; currencies: string[];
@@ -19,7 +20,7 @@ export function ContractFields({ c, clients, currencies, recurring, defaultClien
       <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="autoRenew" defaultChecked={c?.autoRenew} /> Renews automatically when it ends</label>
       <div><label className="label">Each renewal is for (months)</label><input name="renewMonths" className="input" inputMode="numeric" defaultValue={c?.renewMonths ?? 12} /></div>
       <div><label className="label">Remind me (days before it ends)</label><input name="noticeDays" className="input" inputMode="numeric" defaultValue={c?.noticeDays ?? 30} /></div>
-      <div><label className="label">Currency</label><select name="currency" className="input" defaultValue={c?.currency ?? "GBP"}>{currencies.map((x) => <option key={x}>{x}</option>)}</select></div>
+      <div><label className="label">Currency</label><select name="currency" className="input" defaultValue={c?.currency ?? baseCurrency()}>{currencies.map((x) => <option key={x}>{x}</option>)}</select></div>
       <div><label className="label">Value per term</label><input name="value" className="input" inputMode="decimal" defaultValue={c?.valueMinor ? minorToInput(c.valueMinor, c.currency) : ""} placeholder="0.00" /></div>
       <div><label className="label">Your cost per term</label><input name="cost" className="input" inputMode="decimal" defaultValue={c?.costMinor != null ? minorToInput(c.costMinor, c.currency) : ""} placeholder="For resold licences" /></div>
       <div><label className="label">Vendor</label><input name="vendor" className="input" defaultValue={c?.vendor ?? ""} placeholder="e.g. Microsoft, Shopify" /></div>

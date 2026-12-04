@@ -851,6 +851,9 @@ model HqClient {
   country      String   @default("United Kingdom")
   vatNumber    String?
   companyNo    String?
+  nameAr       String? // Arabic name, for Saudi tax invoices
+  buildingNo   String? // Saudi national address: building number (4 digits)
+  district     String? // Saudi national address: district
   currency     String   @default("GBP")
   paymentDays  Int      @default(14)
   notes        String?
@@ -1175,6 +1178,15 @@ model HqSettings {
   companyNumber  String?
   bankDetails    String? // one line per row
 
+  // Horizon HQ (Saudi): how often VAT returns are due (1 = monthly, 3 = quarterly), and ZATCA e-invoicing.
+  vatPeriodMonths Int?
+  zatcaEnabled    Boolean @default(false) // sign and clear or report HQ invoices and credit notes
+  zatcaStreet     String?
+  zatcaBuilding   String? // 4 digits
+  zatcaDistrict   String?
+  zatcaCity       String?
+  zatcaPostcode   String? // 5 digits
+
   updatedAt DateTime @updatedAt
 }
 
@@ -1210,6 +1222,9 @@ model HqBill {
   payee       String // as on the bill or receipt
   reference   String? // their invoice number
   isExpense   Boolean      @default(false)
+  // Saudi VAT return box: STANDARD (domestic, VAT on the lines), REVERSE_CHARGE (services bought from abroad),
+  // IMPORT (goods, VAT paid at customs), ZERO (zero-rated), EXEMPT, OUT_OF_SCOPE (left out of the return).
+  vatTreatment String      @default("STANDARD")
   status      HqBillStatus @default(OPEN)
   date        DateTime
   dueDate     DateTime
@@ -1544,6 +1559,8 @@ model HqVatReturn {
   filedAt         DateTime?
   filedById       String?
   submittedToHmrc Boolean           @default(false)
+  boxes           Json? // Saudi VAT return (ZATCA form): every box, amount and VAT, in halalas
+  reference       String? // the authority's acknowledgement or payment number
   hmrcReceipt     Json? // processingDate, formBundleNumber, paymentIndicator, chargeRefNumber
   notes           String?
   createdAt       DateTime          @default(now())
@@ -1559,7 +1576,7 @@ model HqYearEnd {
   yearStart   DateTime
   yearEnd     DateTime @unique
   profitPence Int
-  taxPence    Int      @default(0) // Corporation Tax put aside
+  taxPence    Int      @default(0) // Corporation Tax (Matrix HQ) or Zakat (Horizon HQ) put aside
   closedById  String?
   closedAt    DateTime @default(now())
 }
@@ -1617,4 +1634,51 @@ model ZatcaInvoice {
   @@unique([deviceId, icv])
   @@index([status, nextAttemptAt])
   @@index([organizationId, status])
+}
+
+/**
+ * Horizon HQ's own e-invoicing unit (EGS) registered with ZATCA. One row: every HQ invoice and credit note is
+ * signed with it and chained to the one before.
+ */
+model HqZatcaDevice {
+  id                  String    @id @default("hq")
+  env                 ZatcaEnv
+  serial              String
+  privateKey          String // encrypted at rest
+  certificate         String
+  secret              String // encrypted at rest
+  complianceRequestId String?
+  icv                 Int       @default(0)
+  lastHash            String
+  createdAt           DateTime  @default(now())
+  activatedAt         DateTime?
+}
+
+/**
+ * A signed e-invoice for an HQ invoice, credit note or MatrixPOS subscription invoice. Standard (B2B) documents
+ * are cleared by ZATCA before they reach the client; simplified (B2C) ones are reported within 24 hours.
+ * A document that was rejected and then fixed gets a new row; the latest one counts.
+ */
+model HqZatcaDoc {
+  id            String    @id @default(cuid())
+  docKind       String // INVOICE, CREDIT_NOTE, POS_INVOICE
+  docId         String
+  number        String
+  profile       String // STANDARD or SIMPLIFIED
+  uuid          String    @unique
+  icv           Int       @unique
+  hash          String
+  qr            String
+  xml           String
+  clearedXml    String? // what ZATCA sends back for a cleared standard invoice
+  // PENDING, CLEARED, REPORTED, WARNING, REJECTED, FAILED (will retry)
+  status        String    @default("PENDING")
+  messages      Json?
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  sentAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([docKind, docId])
+  @@index([status, nextAttemptAt])
 }

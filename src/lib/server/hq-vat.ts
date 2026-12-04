@@ -5,6 +5,8 @@ import { seller } from "@/lib/legal";
 import { londonDate, londonDayStart, addDays, fmtDate } from "@/lib/dates";
 import { financialYear, vatQuarters, yearEndDeadlines, type Balance } from "@/lib/hq/books";
 import { returnBody } from "@/lib/hq/hmrc";
+import { isSaudiHq } from "@/lib/hq/base";
+import { saudiVatPeriods, zakatDeadline } from "@/lib/hq/saudi-vat";
 import { openSecret, sealSecret } from "./secret-box";
 
 /** Journals that aren't trading: they move balances about at a return or a year end, so reports and VAT leave them out. */
@@ -46,10 +48,14 @@ export const tradingBalances = (range: { gte?: Date; lt?: Date }): Promise<Balan
 export async function taxDeadlines(today = londonDate()) {
   const s = await hqSettings();
   const out: { what: string; due: string; href: string }[] = [];
-  if (s?.vatRegisteredFrom && s.vatStaggerMonth) {
+  const saudi = isSaudiHq();
+  const periods = !s?.vatRegisteredFrom ? []
+    : saudi ? (s.vatPeriodMonths ? saudiVatPeriods(londonDate(s.vatRegisteredFrom), s.vatPeriodMonths as 1 | 3, today) : [])
+    : s.vatStaggerMonth ? vatQuarters(londonDate(s.vatRegisteredFrom), s.vatStaggerMonth as 1 | 2 | 3, today) : [];
+  if (periods.length) {
     const filed = await db.hqVatReturn.findMany({ where: { status: "FILED" }, select: { periodStart: true, periodEnd: true } });
     const done = new Set(filed.map((r) => `${londonDate(r.periodStart)}|${londonDate(r.periodEnd)}`));
-    for (const q of vatQuarters(londonDate(s.vatRegisteredFrom), s.vatStaggerMonth as 1 | 2 | 3, today)) {
+    for (const q of periods) {
       if (q.end < today && !done.has(`${q.start}|${q.end}`)) out.push({ what: `VAT return for ${fmtDate(q.start)} to ${fmtDate(q.end)}`, due: q.due, href: "/platform/accounts/vat" });
     }
   }
@@ -60,7 +66,9 @@ export async function taxDeadlines(today = londonDate()) {
   const traded = await db.hqJournal.count({ where: { date: { gte: londonDayStart(last.start), lt: londonDayStart(addDays(last.end, 1)) } } });
   // Once the year is closed, deadlines that have passed are taken as done.
   const closed = !!(await db.hqYearEnd.findUnique({ where: { yearEnd: londonDayStart(last.end) } }));
-  if (traded) out.push(...[
+  if (traded && saudi) {
+    if (!closed || zakatDeadline(last.end) >= today) out.push({ what: `Zakat return and payment for the year to ${fmtDate(last.end)}`, due: zakatDeadline(last.end), href: "/platform/accounts/year-end" });
+  } else if (traded) out.push(...[
     { what: `Corporation Tax to pay for the year to ${fmtDate(last.end)}`, due: d.ctPayment, href: "/platform/accounts/year-end" },
     { what: `Accounts to Companies House for the year to ${fmtDate(last.end)}`, due: d.accounts, href: "/platform/accounts/year-end" },
     { what: `Company Tax Return (CT600) for the year to ${fmtDate(last.end)}`, due: d.ct600, href: "/platform/accounts/year-end" },

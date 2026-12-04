@@ -11,11 +11,11 @@ import { ProjectFields } from "@/components/hq/ProjectFields";
 import { TaskFields } from "@/components/hq/TaskFields";
 import { LogTimeForm } from "@/components/hq/TimeForms";
 import { deleteProject, deleteTask, deleteTime, invoiceTime, logTime, moveTask, saveProject, saveTask, startTimer } from "@/lib/server/actions/hq-projects";
-import { currencies, formatMoney, toGbpPence } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
+import { currenciesFrom, formatMoney } from "@/lib/hq/money";
 import { fmtMinutes } from "@/lib/hq/projects";
 import { BILLING_LABEL, BILL_STATUS, INVOICE_STATUS, PRIORITY, PROJECT_STATUS, TASK_STATUS_LABEL } from "@/lib/hq/labels";
 import { fmtDate, londonDate } from "@/lib/dates";
+import { fmtBase, toBase, baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Project" };
 
@@ -45,9 +45,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const unbilled = p.time.filter((t) => t.billable && !t.invoiceId);
   const unbilledMin = unbilled.reduce((n, t) => n + t.minutes, 0);
   const live = p.invoices.filter((i) => i.status !== "VOID" && i.status !== "DRAFT");
-  const invoicedNet = live.reduce((n, i) => n + toGbpPence(i.totalMinor - i.taxMinor, i.currency, Number(i.perGbp)), 0);
+  const invoicedNet = live.reduce((n, i) => n + toBase(i.totalMinor - i.taxMinor, i.currency, Number(i.perGbp)), 0);
   const invoicedSame = live.filter((i) => i.currency === p.currency).reduce((n, i) => n + i.totalMinor, 0);
-  const costs = p.bills.filter((b) => b.status !== "VOID").reduce((n, b) => n + toGbpPence(b.netMinor, b.currency, Number(b.perGbp)), 0);
+  const costs = p.bills.filter((b) => b.status !== "VOID").reduce((n, b) => n + toBase(b.netMinor, b.currency, Number(b.perGbp)), 0);
   const minsBy = new Map<string, number>();
   for (const t of p.time) if (t.taskId) minsBy.set(t.taskId, (minsBy.get(t.taskId) ?? 0) + t.minutes);
   const canMove = (assignee: string | null) => edit || (h.can("time.log") && assignee === h.userId);
@@ -79,8 +79,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Time logged" value={fmtMinutes(total)} sub={hoursBudget ? `of ${Number(p.budgetHours)} hours budgeted${total > hoursBudget ? " (over)" : ""}` : "hours"} />
         <Stat label="Not yet invoiced" value={fmtMinutes(unbilledMin)} sub={money && p.rateMinor ? formatMoney(Math.round((unbilledMin / 60) * p.rateMinor), p.currency) : "billable hours"} />
-        {money && <><Stat label="Invoiced" value={formatGBP(invoicedNet)} sub={p.billing === "FIXED" && p.budgetMinor ? `${formatMoney(Math.max(0, p.budgetMinor - invoicedSame), p.currency)} of ${formatMoney(p.budgetMinor, p.currency)} left to invoice` : "before VAT"} />
-        <Stat label="Profit so far" value={formatGBP(invoicedNet - costs)} sub={`after ${formatGBP(costs)} of bills for this project`} /></>}
+        {money && <><Stat label="Invoiced" value={fmtBase(invoicedNet)} sub={p.billing === "FIXED" && p.budgetMinor ? `${formatMoney(Math.max(0, p.budgetMinor - invoicedSame), p.currency)} of ${formatMoney(p.budgetMinor, p.currency)} left to invoice` : "before VAT"} />
+        <Stat label="Profit so far" value={fmtBase(invoicedNet - costs)} sub={`after ${fmtBase(costs)} of bills for this project`} /></>}
       </div>
 
       <h2 className="mb-2 font-semibold">Tasks</h2>
@@ -180,7 +180,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           {edit && (
             <details className="card">
               <summary className="cursor-pointer font-semibold">Project details</summary>
-              <ActionForm action={saveProject} className="mt-3 space-y-3" submit="Save"><ProjectFields p={p} clients={clients} people={people} currencies={currencies()} money={money} /></ActionForm>
+              <ActionForm action={saveProject} className="mt-3 space-y-3" submit="Save"><ProjectFields p={p} clients={clients} people={people} currencies={currenciesFrom(baseCurrency())} money={money} /></ActionForm>
               <form action={deleteProject} className="mt-3"><input type="hidden" name="id" value={p.id} /><button className="text-xs text-red-600">Delete project</button></form>
             </details>
           )}

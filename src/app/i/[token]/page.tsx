@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
 import { HqDocument } from "@/components/hq/HqDocument";
 import { PrintButton } from "@/components/PrintButton";
+import { docZatca } from "@/lib/server/hq-zatca";
 
 // The link's secret is the only key, so the page is never indexed and never passes its address on to other sites.
 export const metadata = { title: "Invoice", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
@@ -20,6 +21,7 @@ export default async function PublicInvoice({ params }: { params: Promise<{ toke
         kind: "invoice", number: inv.number, title: inv.title, status: inv.status, currency: inv.currency, issueDate: inv.issueDate, endDate: inv.dueDate,
         subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, taxMinor: inv.taxMinor, totalMinor: inv.totalMinor, paidMinor: inv.paidMinor,
         notes: inv.notes, terms: inv.terms, billToName: inv.billToName ?? "", billToAddress: inv.billToAddress, billToEmail: inv.billToEmail, billToVatNumber: inv.billToVatNumber, lines: inv.lines,
+        zatca: await docZatca("INVOICE", inv.id),
       }} />
     </main>
   );

@@ -6,7 +6,9 @@ import { billTo } from "./hq-docs";
 import { companyDetails } from "@/lib/server/company";
 import { formatMoney } from "@/lib/hq/money";
 import { fmtDate } from "@/lib/dates";
-import type { DocData } from "@/components/hq/HqDocument";
+import { taxDoc, type DocData } from "@/components/hq/HqDocument";
+import { docZatca } from "./hq-zatca";
+import { qrPath } from "@/lib/qr";
 
 export type DocKind = "quote" | "invoice" | "credit";
 
@@ -26,6 +28,7 @@ export async function loadDoc(kind: DocKind, where: { id: string } | { publicTok
         kind: "invoice", number: inv.number, title: inv.title, status: inv.status, currency: inv.currency, issueDate: inv.issueDate, endDate: inv.dueDate,
         subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, taxMinor: inv.taxMinor, totalMinor: inv.totalMinor, paidMinor: inv.paidMinor,
         notes: inv.notes, terms: inv.terms, billToName: to.billToName ?? inv.client.name, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: inv.lines,
+        zatca: await docZatca("INVOICE", inv.id),
       },
     };
   }
@@ -51,6 +54,7 @@ export async function loadDoc(kind: DocKind, where: { id: string } | { publicTok
       kind: "credit", against: inv.number, number: c.number, title: c.reason, status: c.status, currency: c.currency, issueDate: c.date, endDate: null,
       subtotalMinor: c.subtotalMinor, discountMinor: c.discountMinor, taxMinor: c.taxMinor, totalMinor: c.totalMinor,
       notes: null, terms: null, billToName: inv.billToName ?? inv.client.name, billToAddress: inv.billToAddress, billToEmail: inv.billToEmail, billToVatNumber: inv.billToVatNumber, lines: c.lines,
+      zatca: await docZatca("CREDIT_NOTE", c.id),
     },
   };
 }
@@ -112,7 +116,8 @@ export async function docPdf(d: DocData): Promise<Uint8Array> {
   const money = (n: number) => formatMoney(n, d.currency);
 
   const paid = d.kind === "invoice" && d.status === "PAID";
-  const heading = d.kind === "credit" ? (d.status === "VOID" ? "Credit note (cancelled)" : "Credit note") : d.kind === "quote" ? "Quote" : paid ? "Receipt" : d.status === "VOID" ? "Invoice (cancelled)" : "Invoice";
+  // The Arabic title can't be drawn with the standard PDF fonts; the page and the QR code carry it.
+  const { heading, qrText } = taxDoc(d, s.name, s.vatNumber, paid);
 
   // Seller on the left, the document on the right.
   const top = y;
@@ -183,6 +188,16 @@ export async function docPdf(d: DocData): Promise<Uint8Array> {
     for (const l of s.bank) para(l);
   }
   if (d.terms) { para("Terms", 8.5, bold, MUTED); para(d.terms, 8.5, reg, MUTED); }
+  if (qrText) {
+    // The ZATCA QR code, drawn as vector squares.
+    const q = qrPath(qrText);
+    const size = 100;
+    room(size + 10);
+    page.drawRectangle({ x: M, y: y - size, width: size, height: size, color: rgb(1, 1, 1) });
+    page.drawSvgPath(q.path, { x: M, y, scale: size / q.size, color: rgb(0, 0, 0) });
+    page.drawText(d.zatca ? "ZATCA e-invoice" : "ZATCA QR code", { x: M + size + 10, y: y - size / 2, size: 8, font: reg, color: MUTED });
+    y -= size + 10;
+  }
 
   // Page numbers when it runs over a page.
   const pages = pdf.getPages();

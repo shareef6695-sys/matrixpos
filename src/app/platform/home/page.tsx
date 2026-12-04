@@ -3,14 +3,15 @@ import { hqName, LEGAL } from "@/lib/legal";
 import { db } from "@/lib/server/db";
 import { requireHq, latestRates } from "@/lib/server/hq";
 import { PageHeader, Stat } from "@/components/admin";
-import { formatMoney, toGbpPence } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
+import { formatMoney } from "@/lib/hq/money";
 import { LEAD_STAGES, LEAD_STAGE_LABEL, INVOICE_STATUS } from "@/lib/hq/labels";
 import { addDays, fmtDate, londonDate, londonDayStart } from "@/lib/dates";
 import { Pill } from "@/components/hq/ui";
 import { fmtMinutes, renewalState } from "@/lib/hq/projects";
 import { hqSettings, rollingTurnover, taxDeadlines } from "@/lib/server/hq-vat";
 import { VAT_THRESHOLD_PENCE } from "@/lib/hq/books";
+import { SA_VAT_THRESHOLD } from "@/lib/hq/saudi-vat";
+import { fmtBase, toBase, baseCurrency, isSaudiHq } from "@/lib/hq/base";
 
 
 export const dynamic = "force-dynamic";
@@ -47,10 +48,11 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
   const books = h.can("accounts.view");
   const [deadlines, turnover, settings] = books ? await Promise.all([taxDeadlines(today), rollingTurnover(today), hqSettings()]) : [[], 0, null];
   const soon = deadlines.filter((d) => d.due <= addDays(today, 45));
-  const nearVat = books && !settings?.vatRegisteredFrom && turnover >= VAT_THRESHOLD_PENCE * 0.75;
+  const threshold = isSaudiHq() ? SA_VAT_THRESHOLD : VAT_THRESHOLD_PENCE;
+  const nearVat = books && !settings?.vatRegisteredFrom && turnover >= threshold * 0.75;
   const renewalsDue = work[2].filter((c) => ["due", "overdue"].includes(renewalState({ status: c.status, endDate: londonDate(c.endDate!), noticeDays: c.noticeDays }, today))).length;
   const now = Date.now();
-  const owed = (i: (typeof open)[number]) => toGbpPence(i.totalMinor - i.paidMinor, i.currency, Number(i.perGbp));
+  const owed = (i: (typeof open)[number]) => toBase(i.totalMinor - i.paidMinor, i.currency, Number(i.perGbp));
   const outstanding = open.reduce((n, i) => n + owed(i), 0);
   const overdue = open.filter((i) => i.dueDate.getTime() + 86_400_000 < now);
   const thisMonth = payments.filter((p) => p.date >= monthStart).reduce((n, p) => n + p.gbpPence, 0);
@@ -68,19 +70,19 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
     const rows = leads.filter((l) => l.stage === s);
     const value = rows.reduce((n, l) => {
       if (!rates[l.currency]) { missingRate.add(l.currency); return n; }
-      return n + toGbpPence(l.valueMinor, l.currency, rates[l.currency]);
+      return n + toBase(l.valueMinor, l.currency, rates[l.currency]);
     }, 0);
     return { s, n: rows.length, value };
   });
 
   return (
     <div>
-      <PageHeader title={LEGAL.company} sub="Your business at a glance. Amounts in other currencies are shown in GBP at the rate on each invoice or payment." />
+      <PageHeader title={LEGAL.company} sub={`Your business at a glance. Amounts in other currencies are shown in ${baseCurrency()} at the rate on each invoice or payment.`} />
       {denied && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Your role doesn&apos;t include that page. Ask the owner if you need it.</p>}
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Owed to you" value={formatGBP(outstanding)} sub={`${open.length} unpaid invoice${open.length === 1 ? "" : "s"}`} />
-        <Stat label="Overdue" value={formatGBP(overdue.reduce((n, i) => n + owed(i), 0))} sub={`${overdue.length} invoice${overdue.length === 1 ? "" : "s"}`} />
-        <Stat label="Received this month" value={formatGBP(thisMonth)} sub={`${formatGBP(last12)} in the last 12 months`} />
+        <Stat label="Owed to you" value={fmtBase(outstanding)} sub={`${open.length} unpaid invoice${open.length === 1 ? "" : "s"}`} />
+        <Stat label="Overdue" value={fmtBase(overdue.reduce((n, i) => n + owed(i), 0))} sub={`${overdue.length} invoice${overdue.length === 1 ? "" : "s"}`} />
+        <Stat label="Received this month" value={fmtBase(thisMonth)} sub={`${fmtBase(last12)} in the last 12 months`} />
         <Stat label="Quotes waiting" value={String(quotes)} sub="Sent, no answer yet" />
       </div>
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
@@ -93,7 +95,7 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
         <div className="card mb-6 text-sm">
           <h2 className="mb-2 font-semibold">Tax</h2>
           <ul className="space-y-1">
-            {nearVat && <li><Link href="/platform/accounts/vat" className="font-semibold text-amber-700">Sales in the last 12 months are {formatGBP(turnover)}, {Math.round((turnover / VAT_THRESHOLD_PENCE) * 100)}% of the VAT threshold</Link></li>}
+            {nearVat && <li><Link href="/platform/accounts/vat" className="font-semibold text-amber-700">Sales in the last 12 months are {fmtBase(turnover)}, {Math.round((turnover / threshold) * 100)}% of the VAT threshold</Link></li>}
             {soon.map((d) => (
               <li key={d.what} className="flex flex-wrap justify-between gap-3">
                 <Link href={d.href} className="text-violet-700">{d.what}</Link>
@@ -109,7 +111,7 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
           <h2 className="mb-3 font-semibold">Money received</h2>
           <div className="flex h-36 items-end gap-1">
             {months.map((m) => (
-              <div key={m.key} className="flex flex-1 flex-col items-center gap-1" title={`${m.label}: ${formatGBP(m.n)}`}>
+              <div key={m.key} className="flex flex-1 flex-col items-center gap-1" title={`${m.label}: ${fmtBase(m.n)}`}>
                 <div className="w-full rounded-t bg-violet-500" style={{ height: `${(m.n / maxMonth) * 100}%`, minHeight: m.n ? 2 : 0 }} />
                 <div className="text-[10px] text-slate-500">{m.label}</div>
               </div>
@@ -119,7 +121,7 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
         <div className="card">
           <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Open leads</h2>{h.can("leads.view") && <Link href="/platform/leads" className="text-sm font-semibold text-violet-700">Pipeline</Link>}</div>
           <table className="table">
-            <tbody>{pipeline.map((p) => <tr key={p.s}><td>{LEAD_STAGE_LABEL[p.s]}</td><td className="text-end">{p.n}</td><td className="text-end tabular-nums">{formatGBP(p.value)}</td></tr>)}</tbody>
+            <tbody>{pipeline.map((p) => <tr key={p.s}><td>{LEAD_STAGE_LABEL[p.s]}</td><td className="text-end">{p.n}</td><td className="text-end tabular-nums">{fmtBase(p.value)}</td></tr>)}</tbody>
           </table>
           {missingRate.size > 0 && <p className="mt-2 text-xs text-amber-700">Leads in {[...missingRate].join(", ")} are left out of the values until you add an exchange rate.</p>}
         </div>

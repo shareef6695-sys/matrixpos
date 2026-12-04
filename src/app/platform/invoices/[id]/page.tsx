@@ -15,9 +15,11 @@ import { invoiceAction, recordPayment, deletePayment } from "@/lib/server/action
 import { createCreditNote } from "@/lib/server/actions/hq-books";
 import { accountOptions } from "@/lib/server/hq-forms";
 import { formatMoney, minorToInput } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
 import { INVOICE_STATUS, PAYMENT_METHODS, PAYMENT_METHOD_LABEL } from "@/lib/hq/labels";
 import { fmtDate, fmtDateTime, londonDate } from "@/lib/dates";
+import { fmtBase, baseCurrency, oneBase } from "@/lib/hq/base";
+import { ZatcaPanel } from "@/components/hq/ZatcaPanel";
+import { docZatca, zatcaLocked } from "@/lib/server/hq-zatca";
 
 export const metadata = { title: "Invoice" };
 
@@ -40,9 +42,11 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const pay = h.can("payments.edit");
   const left = inv.totalMinor - inv.paidMinor;
   const link = `${await appUrl()}/i/${inv.publicToken}`;
-  const banks = pay ? (await accountOptions()).banks.filter((b) => b.currency === "GBP" || b.currency === inv.currency) : [];
+  const banks = pay ? (await accountOptions()).banks.filter((b) => b.currency === baseCurrency() || b.currency === inv.currency) : [];
   // A draft shows the client's details as they are now; once sent, as they were on the day.
   const to = inv.status === "DRAFT" ? billTo(inv.client) : inv;
+  // Once ZATCA has it, it can only be credited.
+  const einvoiced = await zatcaLocked("INVOICE", inv.id);
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -56,18 +60,19 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {edit && (inv.status === "DRAFT" || inv.status === "SENT") && !inv.payments.length && <Link href={`/platform/invoices/${inv.id}/edit`} className="btn-secondary">Edit</Link>}
+          {edit && (inv.status === "DRAFT" || inv.status === "SENT") && !inv.payments.length && !einvoiced && <Link href={`/platform/invoices/${inv.id}/edit`} className="btn-secondary">Edit</Link>}
           {edit && inv.status !== "VOID" && <Op id={inv.id} op="send" label={inv.status === "DRAFT" ? `Email to ${to.billToEmail ?? "client"}` : inv.status === "PAID" ? "Email receipt" : "Email again"} primary />}
           {edit && inv.status === "DRAFT" && <Op id={inv.id} op="mark-sent" label="Mark as sent" />}
           <DocActions pdf={`/api/hq/pdf/invoice/${inv.id}`} whatsapp={inv.status === "DRAFT" || inv.status === "VOID" ? null : {
             phone: phoneOf(inv.client),
             text: shareText({ kind: "invoice", number: inv.number, to: to.billToName ?? inv.client.name, amount: formatMoney(inv.status === "PAID" ? inv.totalMinor : left, inv.currency), date: fmtDate(inv.dueDate), paid: inv.status === "PAID", from: (await companyDetails()).name, link }),
           }} />
-          {edit && inv.status !== "VOID" && inv.status !== "DRAFT" && !inv.payments.length && <Op id={inv.id} op="void" label="Void" danger />}
+          {edit && inv.status !== "VOID" && inv.status !== "DRAFT" && !inv.payments.length && !einvoiced && <Op id={inv.id} op="void" label="Void" danger />}
           {edit && inv.status === "DRAFT" && <Op id={inv.id} op="delete" label="Delete draft" danger />}
         </div>
       </div>
       <ErrorBanner error={error} />
+      <ZatcaPanel kind="INVOICE" id={inv.id} draft={inv.status === "DRAFT"} back={`/platform/invoices/${inv.id}`} canEdit={edit} />
       {inv.status !== "DRAFT" && (
         <div className="mb-4 rounded-lg bg-white p-3 text-sm ring-1 ring-slate-200 print:hidden">
           <label className="label">The client&apos;s link (view, print or save as PDF)</label>
@@ -79,16 +84,17 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           kind: "invoice", number: inv.number, title: inv.title, status: inv.status, currency: inv.currency, issueDate: inv.issueDate, endDate: inv.dueDate,
           subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, taxMinor: inv.taxMinor, totalMinor: inv.totalMinor, paidMinor: inv.paidMinor,
           notes: inv.notes, terms: inv.terms, billToName: to.billToName ?? inv.client.name, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: inv.lines,
+          zatca: await docZatca("INVOICE", inv.id),
         }} />
         <div className="space-y-4 print:hidden">
           <div className="card text-sm">
             <h2 className="mb-2 font-semibold">Payments</h2>
-            {inv.currency !== "GBP" && <p className="mb-2 text-xs text-slate-500">Invoiced at £1 = {Number(inv.perGbp)} {inv.currency}.</p>}
+            {inv.currency !== baseCurrency() && <p className="mb-2 text-xs text-slate-500">Invoiced at {oneBase()} = {Number(inv.perGbp)} {inv.currency}.</p>}
             <ul className="space-y-2">
               {inv.payments.map((p) => (
                 <li key={p.id} className="flex items-start justify-between gap-2">
                   <span>{fmtDate(p.date)} · {p.creditNoteId ? "Credit note" : PAYMENT_METHOD_LABEL[p.method as keyof typeof PAYMENT_METHOD_LABEL] ?? p.method}{p.reference ? ` · ${p.reference}` : ""}
-                    {inv.currency !== "GBP" && <div className="text-xs text-slate-500">{formatGBP(p.gbpPence)} at {Number(p.perGbp)}</div>}</span>
+                    {inv.currency !== baseCurrency() && <div className="text-xs text-slate-500">{fmtBase(p.gbpPence)} at {Number(p.perGbp)}</div>}</span>
                   <span className="text-end tabular-nums">{formatMoney(p.amountMinor, inv.currency)}
                     {pay && !p.creditNoteId && <form action={deletePayment}><input type="hidden" name="id" value={p.id} /><button className="text-xs text-red-600">Delete</button></form>}</span>
                 </li>
@@ -110,7 +116,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                 <label className="label">Paid into</label>
                 <select name="bankAccountId" className="input">{banks.map((b) => <option key={b.id} value={b.id}>{b.code} {b.name} ({b.currency})</option>)}</select>
                 <input name="reference" className="input" placeholder="Reference (optional)" />
-                {inv.currency !== "GBP" && <input name="perGbp" className="input" inputMode="decimal" placeholder={`£1 = ? ${inv.currency} on the day (blank = saved rate)`} />}
+                {inv.currency !== baseCurrency() && <input name="perGbp" className="input" inputMode="decimal" placeholder={`${oneBase()} = ? ${inv.currency} on the day (blank = saved rate)`} />}
               </ActionForm>
             </div>
           )}

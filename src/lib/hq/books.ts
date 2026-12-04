@@ -1,7 +1,8 @@
 // Matrix Infotech's books: chart of accounts, the journals each document makes, and the reports.
-// Pure functions, unit tested. Journal amounts are GBP pence and every journal balances.
+// Pure functions, unit tested. Journal amounts are in the base currency's minor units (GBP pence for Matrix HQ,
+// SAR halalas for Horizon HQ) and every journal balances.
 import { allocate } from "@/lib/pos/money";
-import { toGbpPence } from "./money";
+import { toBaseMinor } from "./money";
 
 export type AccountType = "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE";
 export type HqKey =
@@ -64,8 +65,83 @@ export const HQ_CHART: HqChartAccount[] = [
   { code: "9999", name: "Suspense (to sort out)", type: "ASSET", key: "SUSPENSE" },
 ];
 
-/** Accounts counted as cost of sales on the P&L (the rest of the expenses are overheads). */
-export const COST_OF_SALES_CODES = new Set(HQ_CHART.filter((a) => a.cos).map((a) => a.code));
+/**
+ * A Saudi chart of accounts for Horizon HQ: an IT, software and MEP trading establishment, in SAR. Same system keys
+ * (and so the same automatic postings) as the UK chart, with Saudi names: Zakat in place of Corporation Tax, VAT owed
+ * to ZATCA, GOSI and end-of-service benefits. Fixed assets keep codes under 1000, like the UK chart, so the cash flow
+ * and VAT reports treat them the same way.
+ */
+export const HQ_CHART_SA: HqChartAccount[] = [
+  { code: "0010", name: "Furniture and fixtures", type: "ASSET" },
+  { code: "0011", name: "Furniture and fixtures depreciation", type: "ASSET" },
+  { code: "0020", name: "Vehicles", type: "ASSET" },
+  { code: "0021", name: "Vehicles depreciation", type: "ASSET" },
+  { code: "0030", name: "Computer equipment", type: "ASSET" },
+  { code: "0031", name: "Computer equipment depreciation", type: "ASSET" },
+  { code: "1100", name: "Trade receivables (clients owe)", type: "ASSET", key: "DEBTORS" },
+  { code: "1150", name: "Prepayments", type: "ASSET" },
+  { code: "1160", name: "Employee advances", type: "ASSET" },
+  { code: "1170", name: "Retentions receivable", type: "ASSET" },
+  { code: "1200", name: "Bank current account", type: "ASSET", key: "BANK", isBank: true },
+  { code: "1210", name: "Second bank account", type: "ASSET", isBank: true },
+  { code: "1220", name: "Petty cash", type: "ASSET", isBank: true },
+  { code: "1250", name: "Card and payment gateway balances", type: "ASSET", key: "PAYMENTS", isBank: true },
+  { code: "2100", name: "Trade payables (you owe suppliers)", type: "LIABILITY", key: "CREDITORS" },
+  { code: "2109", name: "Accrued expenses", type: "LIABILITY" },
+  { code: "2200", name: "Output VAT (on sales)", type: "LIABILITY", key: "VAT_OUTPUT" },
+  { code: "2201", name: "Input VAT (on purchases)", type: "LIABILITY", key: "VAT_INPUT" },
+  { code: "2202", name: "VAT payable to ZATCA (filed returns)", type: "LIABILITY", key: "VAT_CONTROL" },
+  { code: "2210", name: "GOSI payable", type: "LIABILITY" },
+  { code: "2220", name: "Salaries payable", type: "LIABILITY" },
+  { code: "2230", name: "Advances from customers", type: "LIABILITY" },
+  { code: "2300", name: "Zakat payable", type: "LIABILITY", key: "CT_OWED" },
+  { code: "2400", name: "Owner's current account", type: "LIABILITY" },
+  { code: "2500", name: "End-of-service benefits provision", type: "LIABILITY" },
+  { code: "3000", name: "Owner's capital", type: "EQUITY", key: "CAPITAL" },
+  { code: "3100", name: "Retained earnings", type: "EQUITY", key: "RETAINED" },
+  { code: "3200", name: "Owner's drawings", type: "EQUITY" },
+  { code: "4000", name: "Software and app development", type: "INCOME", key: "SALES" },
+  { code: "4010", name: "Websites and online shops", type: "INCOME", key: "SALES_WEB" },
+  { code: "4020", name: "MatrixPOS subscriptions", type: "INCOME", key: "SALES_POS" },
+  { code: "4030", name: "Third-party software resale", type: "INCOME", key: "SALES_RESALE" },
+  { code: "4040", name: "Support, hosting and maintenance contracts", type: "INCOME", key: "SALES_SUPPORT" },
+  { code: "4050", name: "IT services and consulting", type: "INCOME", key: "SALES_IT" },
+  { code: "4060", name: "MEP trading: materials and equipment sales", type: "INCOME" },
+  { code: "4070", name: "MEP contracting and installation", type: "INCOME" },
+  { code: "4900", name: "Other income", type: "INCOME", key: "OTHER_INCOME" },
+  { code: "4910", name: "Bank income", type: "INCOME" },
+  { code: "5000", name: "Third-party software and licences (resold)", type: "EXPENSE", cos: true },
+  { code: "5100", name: "Subcontractors", type: "EXPENSE", cos: true },
+  { code: "5200", name: "Hosting and servers for clients", type: "EXPENSE", cos: true },
+  { code: "5300", name: "Cost of MEP materials and equipment sold", type: "EXPENSE", cos: true },
+  { code: "5310", name: "Freight, customs and clearing", type: "EXPENSE", cos: true },
+  { code: "6000", name: "Salaries (basic)", type: "EXPENSE" },
+  { code: "6005", name: "Housing and transport allowances", type: "EXPENSE" },
+  { code: "6010", name: "GOSI (employer)", type: "EXPENSE" },
+  { code: "6020", name: "End-of-service benefits", type: "EXPENSE" },
+  { code: "6030", name: "Iqama, visas and government fees", type: "EXPENSE" },
+  { code: "6040", name: "Medical insurance", type: "EXPENSE" },
+  { code: "6100", name: "Rent and office costs", type: "EXPENSE" },
+  { code: "6200", name: "Software subscriptions", type: "EXPENSE" },
+  { code: "6300", name: "Telephone and internet", type: "EXPENSE" },
+  { code: "6400", name: "Advertising and marketing", type: "EXPENSE" },
+  { code: "6500", name: "Travel", type: "EXPENSE" },
+  { code: "6600", name: "Professional and legal fees", type: "EXPENSE" },
+  { code: "6700", name: "Insurance", type: "EXPENSE" },
+  { code: "6800", name: "Bank and payment fees", type: "EXPENSE" },
+  { code: "6850", name: "Training", type: "EXPENSE" },
+  { code: "6900", name: "Depreciation", type: "EXPENSE" },
+  { code: "7000", name: "General expenses", type: "EXPENSE", key: "GENERAL_EXPENSES" },
+  { code: "7900", name: "Exchange rate gains and losses", type: "EXPENSE", key: "FX" },
+  { code: "8000", name: "Zakat", type: "EXPENSE", key: "CT_EXPENSE" },
+  { code: "9999", name: "Suspense (to sort out)", type: "ASSET", key: "SUSPENSE" },
+];
+
+/** The chart a new set of books starts with: Saudi for Horizon HQ, UK for Matrix HQ. */
+export const chartFor = (country: string) => (country === "SA" ? HQ_CHART_SA : HQ_CHART);
+
+/** Accounts counted as cost of sales on the P&L (the rest of the expenses are overheads). Same codes in both charts. */
+export const COST_OF_SALES_CODES = new Set([...HQ_CHART, ...HQ_CHART_SA].filter((a) => a.cos).map((a) => a.code));
 
 /** Which income account a catalogue item's sales go to when it has none of its own. */
 export function incomeKeyFor(kind: string | null | undefined, sku?: string | null): HqKey {
@@ -92,14 +168,16 @@ export const balanceOf = (type: AccountType, debit: number, credit: number) => (
 
 export interface DocForBooks {
   currency: string; perGbp: number; totalMinor: number; taxMinor: number;
+  /** The books' currency (GBP for Matrix HQ, SAR for Horizon HQ). perGbp is units of `currency` per one of it. */
+  base?: string;
   /** Each line's amount after discount (before tax), and where it goes. */
   lines: { account: HqLineDraft["account"]; amountMinor: number }[];
 }
 
-/** The GBP split of a document: gross, net per line (adding up exactly) and tax. */
+/** The base currency split of a document: gross, net per line (adding up exactly) and tax. */
 export function gbpSplit(d: DocForBooks) {
-  const gross = toGbpPence(d.totalMinor, d.currency, d.perGbp);
-  const net = toGbpPence(d.totalMinor - d.taxMinor, d.currency, d.perGbp);
+  const gross = toBaseMinor(d.totalMinor, d.currency, d.perGbp, d.base);
+  const net = toBaseMinor(d.totalMinor - d.taxMinor, d.currency, d.perGbp, d.base);
   const parts = allocate(net, d.lines.map((l) => Math.max(0, l.amountMinor)));
   return { gross, net, tax: gross - net, parts };
 }
@@ -121,8 +199,8 @@ export const creditNoteJournal = (d: DocForBooks) => reverse(invoiceJournal(d));
  * Money received against an invoice. Debtors is cleared at the invoice's rate, the bank gets what actually
  * arrived (at the rate on the day), and any difference is an exchange gain or loss.
  */
-export function receiptJournal(p: { amountMinor: number; currency: string; invoicePerGbp: number; gbpPence: number; bank: HqLineDraft["account"]; bankForeignMinor: number }): HqLineDraft[] {
-  const cleared = toGbpPence(p.amountMinor, p.currency, p.invoicePerGbp);
+export function receiptJournal(p: { amountMinor: number; currency: string; invoicePerGbp: number; gbpPence: number; bank: HqLineDraft["account"]; bankForeignMinor: number; base?: string }): HqLineDraft[] {
+  const cleared = toBaseMinor(p.amountMinor, p.currency, p.invoicePerGbp, p.base);
   return nonZero([
     signed(p.bank, p.gbpPence, "Money in", p.bankForeignMinor),
     signed({ key: "DEBTORS" }, -cleared),
@@ -137,9 +215,13 @@ export function billJournal(d: DocForBooks): HqLineDraft[] {
     : "key" in l.account && l.account.key === "VAT_OUTPUT" ? { ...l, account: { key: "VAT_INPUT" as const } } : l);
 }
 
+/** Saudi reverse charge on services bought from abroad: the VAT is owed and reclaimed at once. */
+export const reverseChargeJournal = (vat: number): HqLineDraft[] =>
+  nonZero([signed({ key: "VAT_INPUT" }, vat, "Reverse charge VAT reclaimed"), signed({ key: "VAT_OUTPUT" }, -vat, "Reverse charge VAT owed")]);
+
 /** Paying a supplier: Dr Creditors at the bill's rate / Cr bank at the day's rate, difference to exchange. */
-export function supplierPaymentJournal(p: { amountMinor: number; currency: string; billPerGbp: number; gbpPence: number; bank: HqLineDraft["account"]; bankForeignMinor: number }): HqLineDraft[] {
-  const cleared = toGbpPence(p.amountMinor, p.currency, p.billPerGbp);
+export function supplierPaymentJournal(p: { amountMinor: number; currency: string; billPerGbp: number; gbpPence: number; bank: HqLineDraft["account"]; bankForeignMinor: number; base?: string }): HqLineDraft[] {
+  const cleared = toBaseMinor(p.amountMinor, p.currency, p.billPerGbp, p.base);
   return nonZero([
     signed({ key: "CREDITORS" }, cleared),
     signed(p.bank, -p.gbpPence, "Money out", -p.bankForeignMinor),

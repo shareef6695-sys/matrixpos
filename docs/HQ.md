@@ -77,6 +77,71 @@ Pure logic (durations, time-to-invoice lines, renewal dates) is in `src/lib/hq/p
 
 Pure logic (VAT boxes and quarters, Corporation Tax, closing journal, deadlines, HMRC headers and return body) is in `src/lib/hq/books.ts` and `src/lib/hq/hmrc.ts`, tested in `tests/hq-tax.test.ts`.
 
+## Horizon HQ: SAR books, Saudi VAT, Zakat and ZATCA e-invoicing
+
+The same back office runs on the Riyadh site as Horizon HQ, for Horizon Business Solutions Est. It follows the
+seller's country (`SELLER_COUNTRY="SA"`, or `MATRIXPOS_REGION="GCC"`), in `src/lib/hq/base.ts`:
+
+| | Matrix HQ (UK site) | Horizon HQ (Riyadh site) |
+|---|---|---|
+| Base currency | GBP | SAR |
+| Dates and day ends | London | Riyadh |
+| Chart of accounts | UK (`HQ_CHART`) | Saudi (`HQ_CHART_SA`): Zakat, VAT payable to ZATCA, GOSI, end-of-service provision, MEP trading income and cost of sales |
+| VAT | HMRC boxes 1-9, Making Tax Digital | ZATCA form boxes 1-16, recorded as filed after submitting on the ZATCA portal |
+| Year end | Corporation Tax, Companies House, CT600 | Zakat estimate, Zakat return 120 days after the year end |
+| E-invoicing | none | ZATCA Phase 2, off until switched on |
+
+The database columns `perGbp` and `gbpPence` are read as "per one unit of the base currency" and "amount in base
+minor units", so nothing was renamed. Horizon HQ books opened before this (the UK chart in GBP) are swapped for the
+Saudi chart the first time they're opened, as long as nothing has been posted to them.
+
+**Saudi VAT returns** (`src/lib/hq/saudi-vat.ts`, `src/lib/server/hq-saudi.ts`) are worked out from the documents of
+the period, not the account balances, because the boxes need the kind of supply:
+- Sales: lines with VAT in box 1; without VAT, box 3 for Saudi clients and box 4 (exports) for clients abroad.
+  Credit notes and voided invoices count as negatives in the period they happen. MatrixPOS subscription invoices are
+  included. Box 2 isn't used.
+- Purchases: each bill or expense has a VAT setting: Saudi supplier (box 7 when it has VAT), service bought from abroad
+  (box 9, the 15% reverse charge is worked out and posted both ways, Dr Input VAT / Cr Output VAT), imported goods
+  with VAT paid at customs (box 8), zero-rated (10), exempt (11), or not on the return (wages, government fees).
+- Box 14 (corrections up to SAR 5,000) and box 15 (credit brought forward, filled from the last filed return) are
+  typed on the return. The page warns when the VAT accounts in the books disagree with the documents.
+- Monthly or quarterly (calendar quarters), due by the end of the following month. There is no filing API: submit on
+  the ZATCA portal, then *Record as filed*, which moves the VAT to 2202 *VAT payable to ZATCA* and locks the books.
+
+**Zakat** (year end): an estimate of 2.5% (scaled by the days in a Gregorian year over 354) of the Zakat base: equity
+plus the year's profit plus long-term funding (2400 owner's current account, 2500 end-of-service provision) less fixed
+assets (codes under 1000), never below the year's profit. It's rough: use the accountant's figure, typed in place of
+the estimate. *Put aside* posts Dr 8000 Zakat / Cr 2300 Zakat payable.
+
+**ZATCA Phase 2** (`src/lib/server/hq-zatca.ts`, `src/lib/hq/zatca-doc.ts`), under Books → ZATCA:
+1. Fill in Horizon's national address (street, 4-digit building number, district, city, 5-digit postal code).
+   The Arabic name, VAT number and CR number come from `INVOICE_COMPANY_NAME_AR`, `INVOICE_VAT_NUMBER` and
+   `INVOICE_COMPANY_NUMBER`.
+2. The owner registers Horizon HQ as an e-invoicing unit with an OTP from the Fatoora portal (sandbox first: OTP
+   123345). This runs ZATCA's six sample checks and gets the production certificate, reusing the till's signing code.
+3. The owner ticks *E-invoice HQ documents*. Until then nothing changes.
+
+Once on:
+- Sending (or marking as sent) a draft invoice signs it as the next document in Horizon's chain. Invoices to a
+  company or a client with a VAT number are **standard** tax invoices: ZATCA must clear them first, and the invoice
+  stays a draft if ZATCA rejects it or can't be reached. Invoices to people are **simplified**: they go out at once and
+  are reported straight after, retried by the ZATCA cron until accepted.
+- A standard invoice needs the client's country, street and city, and for Saudi clients the building number,
+  district, postal code, and VAT or CR number (new fields on the client). The invoice page lists anything missing.
+- An e-invoice is dated the day it's issued, so the invoice or credit note must be dated today.
+- Lines with VAT are category S; without VAT, Z (exports of services, or of goods for catalogue products) for clients
+  abroad and O (not subject to VAT) for Saudi clients. Invoices in USD, EUR, GBP or AED carry the VAT total in SAR
+  too, at the invoice's rate.
+- Once ZATCA has an invoice it can't be edited or voided: issue a credit note (which needs a reason, and is cleared or
+  reported the same way). MatrixPOS subscription invoices are e-invoiced as they're issued (standard when the shop
+  has a full Saudi address, otherwise simplified), without holding up billing if ZATCA is down.
+- Invoices and credit notes show *Tax invoice / فاتورة ضريبية* and the ZATCA QR code (Phase 2 once e-invoiced,
+  Phase 1 fields before), on the page, the client's link and the PDF. The PDF's standard fonts can't draw Arabic, so
+  the Arabic title is on the page only.
+
+Not yet: Stripe card invoices aren't e-invoiced; foreign-currency e-invoices should be checked in the ZATCA sandbox
+first; returns of the SAR 5,000+ kind need a correction filed with ZATCA directly.
+
 ## Search
 
 Press **Ctrl+K** (⌘K on a Mac) or **/** anywhere in HQ, or click the search box in the top bar (the magnifier on phones).

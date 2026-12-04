@@ -7,6 +7,7 @@ import { HqShell, type IconName, type NavGroup } from "./HqShell";
 import { HQ_ACTIONS } from "@/lib/hq/commands";
 import { HQ_SCOPE_HINTS, type Command } from "@/lib/search";
 import { searchableKinds } from "@/lib/server/hq-search";
+import { baseCurrency } from "@/lib/hq/base";
 
 export const generateMetadata = () => ({ title: hqName(), robots: { index: false } });
 
@@ -66,7 +67,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
       search={{
         commands, kinds: searchableKinds(h), userKey: h.userId, endpoint: "/api/hq/search", tone: "violet",
         placeholder: "Search clients, invoices, amounts, pages…", scopeHints: HQ_SCOPE_HINTS,
-        examples: <>Type a name, email, postcode or phone; a number like <code className="rounded bg-slate-100 px-1">MPI-2026</code>; or an amount like <code className="rounded bg-slate-100 px-1">£1,250</code>. Small typos are fine.</>,
+        examples: <>Type a name, email, postcode or phone; a number like <code className="rounded bg-slate-100 px-1">MPI-2026</code>; or an amount like <code className="rounded bg-slate-100 px-1">{baseCurrency() === "GBP" ? "£1,250" : "1,250"}</code>. Small typos are fine.</>,
       }}>
       {children}
       <footer className="pt-10 text-center print:hidden"><PoweredBy /></footer>

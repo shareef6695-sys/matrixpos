@@ -7,9 +7,9 @@ import { ErrorBanner, Pill } from "@/components/hq/ui";
 import { ActionForm } from "@/components/FormMessage";
 import { deleteBillPayment, payBill, voidBill } from "@/lib/server/actions/hq-books";
 import { formatMoney, minorToInput } from "@/lib/hq/money";
-import { formatGBP } from "@/lib/pos/money";
 import { BILL_STATUS } from "@/lib/hq/labels";
 import { fmtDate, londonDate } from "@/lib/dates";
+import { fmtBase, baseCurrency, oneBase } from "@/lib/hq/base";
 
 export const metadata = { title: "Bill" };
 
@@ -22,7 +22,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   if (!b) notFound();
   const opts = await accountOptions();
   const name = new Map(opts.all.map((a) => [a.id, `${a.code} ${a.name}`]));
-  const banks = opts.banks.filter((x) => x.currency === "GBP" || x.currency === b.currency);
+  const banks = opts.banks.filter((x) => x.currency === baseCurrency() || x.currency === b.currency);
   const left = b.totalMinor - b.paidMinor;
   const canEdit = edit && b.status !== "VOID" && (b.isExpense || !b.payments.length);
   return (
@@ -51,7 +51,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
               <tr className="font-bold"><td colSpan={2} className="text-end">Total</td><td className="text-end tabular-nums" colSpan={b.taxMinor > 0 ? 2 : 1}>{formatMoney(b.totalMinor, b.currency)}</td></tr>
             </tbody>
           </table>
-          {b.currency !== "GBP" && <p className="px-4 pb-3 text-xs text-slate-500">At £1 = {Number(b.perGbp)} {b.currency}.</p>}
+          {b.currency !== baseCurrency() && <p className="px-4 pb-3 text-xs text-slate-500">At {oneBase()} = {Number(b.perGbp)} {b.currency}.</p>}
           {b.notes && <p className="whitespace-pre-line px-4 pb-4 text-sm text-slate-600">{b.notes}</p>}
         </div>
         <div className="space-y-4">
@@ -60,7 +60,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
             <ul className="space-y-2">
               {b.payments.map((p) => (
                 <li key={p.id} className="flex items-start justify-between gap-2">
-                  <span>{fmtDate(p.date)} · {name.get(p.bankAccountId) ?? "Bank"}{p.reference ? ` · ${p.reference}` : ""}{b.currency !== "GBP" && <div className="text-xs text-slate-500">{formatGBP(p.gbpPence)}</div>}</span>
+                  <span>{fmtDate(p.date)} · {name.get(p.bankAccountId) ?? "Bank"}{p.reference ? ` · ${p.reference}` : ""}{b.currency !== baseCurrency() && <div className="text-xs text-slate-500">{fmtBase(p.gbpPence)}</div>}</span>
                   <span className="text-end tabular-nums">{formatMoney(p.amountMinor, b.currency)}
                     {edit && !b.isExpense && <form action={deleteBillPayment}><input type="hidden" name="id" value={p.id} /><button className="text-xs text-red-600">Delete</button></form>}</span>
                 </li>
@@ -81,7 +81,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
                 <label className="label">Paid from</label>
                 <select name="bankAccountId" className="input">{banks.map((x) => <option key={x.id} value={x.id}>{x.code} {x.name} ({x.currency})</option>)}</select>
                 <input name="reference" className="input" placeholder="Reference (optional)" />
-                {b.currency !== "GBP" && <input name="perGbp" className="input" inputMode="decimal" placeholder={`£1 = ? ${b.currency} on the day (blank = saved rate)`} />}
+                {b.currency !== baseCurrency() && <input name="perGbp" className="input" inputMode="decimal" placeholder={`${oneBase()} = ? ${b.currency} on the day (blank = saved rate)`} />}
               </ActionForm>
             </div>
           )}

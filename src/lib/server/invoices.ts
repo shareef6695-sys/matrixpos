@@ -1,4 +1,5 @@
 import "server-only";
+import { einvoiceSubscription } from "./hq-zatca";
 import { subscriptionVatBps } from "@/lib/legal";
 import { randomBytes } from "node:crypto";
 import type Stripe from "stripe";
@@ -79,6 +80,7 @@ export async function createBankInvoice(orgId: string, opts: { paid?: boolean } 
     },
   });
   if (opts.paid) await applyPayment(orgId, end);
+  await einvoiceSubscription(inv.id);
   await emailInvoice(inv.id);
   return inv;
 }
