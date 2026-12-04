@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
-import { PrintButton } from "@/components/PrintButton";
+import { DocActions } from "@/components/hq/DocActions";
+import { ErrorBanner, SentBanner } from "@/components/hq/ui";
 import { companyDetails } from "@/lib/server/company";
 import { fmtBase } from "@/lib/hq/base";
 import { fmtDate } from "@/lib/dates";
@@ -12,9 +13,10 @@ export const metadata = { title: "Payslip" };
 const Line = ({ k, v, neg }: { k: string; v: number; neg?: boolean }) =>
   v ? <tr><td className="py-1">{k}</td><td className="py-1 text-end tabular-nums">{neg ? `−${fmtBase(v)}` : fmtBase(v)}</td></tr> : null;
 
-export default async function Payslip({ params }: { params: Promise<{ id: string; slipId: string }> }) {
+export default async function Payslip({ params, searchParams }: { params: Promise<{ id: string; slipId: string }>; searchParams: Promise<{ error?: string; sent?: string }> }) {
   const h = await requireHq("self.service");
   const { id, slipId } = await params;
+  const { error, sent } = await searchParams;
   const s = await db.hqPayslip.findFirst({ where: { id: slipId, runId: id }, include: { run: true, employee: true } });
   // Payroll sees every payslip; everyone else only their own, once it's in the books.
   if (!s || (!h.can("payroll.edit") && (s.employee?.userId !== h.userId || s.run.status === "DRAFT"))) notFound();
@@ -25,8 +27,13 @@ export default async function Payslip({ params }: { params: Promise<{ id: string
     <div className="max-w-2xl">
       <div className="mb-4 flex items-center justify-between print:hidden">
         <Link href={back} className="text-sm text-slate-500">← {h.can("payroll.edit") ? `Payroll ${s.run.period}` : "Back"}</Link>
-        <PrintButton label="Print" />
+        <div className="flex flex-wrap gap-2">
+          <DocActions pdf={`/api/hq/pdf/payslip/${s.id}`}
+            email={h.can("payroll.edit") && s.run.status !== "DRAFT" ? { kind: "payslip", id: s.id, to: s.employee?.email ?? null, back: `/platform/people/payroll/${id}/slip/${s.id}` } : null} />
+        </div>
       </div>
+      <ErrorBanner error={error} />
+      <SentBanner sent={sent} what="Payslip emailed to the employee." />
       <div className="card">
         <div className="flex justify-between gap-4">
           <div><div className="text-lg font-bold">{company.name}</div><div className="whitespace-pre-line text-xs text-slate-500">{company.address.join("\n")}</div></div>

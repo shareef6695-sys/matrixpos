@@ -63,6 +63,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           {q.invoice && <Link href={`/platform/invoices/${q.invoice.id}`} className="btn-secondary">Invoice {q.invoice.number}</Link>}
           <DocActions pdf={`/api/hq/pdf/quote/${q.id}`} whatsapp={q.status === "DRAFT" ? null : {
             phone: phoneOf(q.client),
+            country: q.client.country,
             text: shareText({ kind: "quote", number: q.number, to: to.billToName, amount: formatMoney(q.totalMinor, q.currency), date: q.expiryDate ? fmtDate(q.expiryDate) : null, from: (await companyDetails()).name, link }),
           }} />
           {edit && q.status === "DRAFT" && <Op id={q.id} op="delete" label="Delete draft" confirm />}

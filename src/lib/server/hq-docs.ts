@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/hq/money";
 import { fmtDate } from "@/lib/dates";
 
 /** The document as a PDF attachment. If the PDF can't be made, the email still goes with its link. */
-async function pdfFor(kind: "quote" | "invoice", id: string) {
+async function pdfFor(kind: "quote" | "invoice" | "credit", id: string) {
   try {
     const { docPdf, loadDoc, pdfName } = await import("./hq-pdf");
     const doc = await loadDoc(kind, { id });
@@ -51,8 +51,13 @@ export async function emailQuote(id: string) {
 }
 
 export async function emailHqInvoice(id: string) {
-  const inv = await db.hqInvoice.findUniqueOrThrow({ where: { id } });
-  if (!inv.billToEmail) return "The client has no email address. Add one on the client, or copy the link and send it yourself.";
+  let inv = await db.hqInvoice.findUniqueOrThrow({ where: { id }, include: { client: { include: { contacts: true } } } });
+  if (!inv.billToEmail) {
+    // An email added to the client after the invoice went out: send to it, and keep it on the invoice.
+    const email = billTo(inv.client).billToEmail;
+    if (!email) return "The client has no email address. Add one on the client, or copy the link and send it yourself.";
+    inv = { ...inv, ...(await db.hqInvoice.update({ where: { id }, data: { billToEmail: email } })) };
+  }
   const s = await companyDetails();
   const link = `${await appUrl()}/i/${inv.publicToken}`;
   const due = inv.totalMinor - inv.paidMinor;
@@ -66,8 +71,29 @@ export async function emailHqInvoice(id: string) {
   ];
   if (!paid && s.bank.length) lines.push("", "Please pay by bank transfer, using the invoice number as the reference:", ...s.bank);
   lines.push("", "Thank you,", s.name);
-  const ok = await sendEmail({ to: inv.billToEmail, attachments: await pdfFor("invoice", id), subject: `${paid ? "Receipt" : "Invoice"} ${inv.number} from ${s.name}`, text: lines.join("\n") });
+  const ok = await sendEmail({ to: inv.billToEmail!, attachments: await pdfFor("invoice", id), subject: `${paid ? "Receipt" : "Invoice"} ${inv.number} from ${s.name}`, text: lines.join("\n") });
   return ok ? null : "The email couldn't be sent. Check the email settings, or copy the link and send it yourself.";
+}
+
+export async function emailCreditNote(id: string) {
+  const c = await db.hqCreditNote.findUniqueOrThrow({ where: { id }, include: { invoice: { include: { client: { include: { contacts: true } } } } } });
+  if (c.status === "VOID") return "This credit note is void.";
+  const inv = c.invoice;
+  const to = inv.billToEmail || billTo(inv.client).billToEmail;
+  if (!to) return "The client has no email address. Add one on the client, or download the PDF and send it yourself.";
+  const s = await companyDetails();
+  const ok = await sendEmail({
+    to,
+    attachments: await pdfFor("credit", id),
+    subject: `Credit note ${c.number} from ${s.name}`,
+    text: [
+      `Hello ${inv.billToName ?? inv.client.name},`, "",
+      `Here is credit note ${c.number} for ${formatMoney(c.totalMinor, c.currency)}, against invoice ${inv.number}.${c.reason ? ` Reason: ${c.reason}.` : ""}`, "",
+      "It is attached as a PDF. You can also view or print it here:", `${await appUrl()}/api/doc/credit/${c.publicToken}`, "",
+      "Thank you,", s.name,
+    ].join("\n"),
+  });
+  return ok ? null : "The email couldn't be sent. Check the email settings, or download the PDF and send it yourself.";
 }
 
 /** Re-adds the payments and sets the invoice's paid amount and status from them. */

@@ -3,8 +3,11 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
 import { companyDetails } from "@/lib/server/company";
-import { ErrorBanner, Pill } from "@/components/hq/ui";
-import { PrintButton } from "@/components/PrintButton";
+import { ErrorBanner, Pill, SentBanner } from "@/components/hq/ui";
+import { DocActions } from "@/components/hq/DocActions";
+import { sheetShareText } from "@/lib/server/hq-sheets";
+import { phoneOf } from "@/lib/server/hq-pdf";
+import { billTo } from "@/lib/server/hq-docs";
 import { deliveryAction } from "@/lib/server/actions/hq-orders";
 import { DELIVERY_STATUS } from "@/lib/hq/labels";
 import { fmtQty } from "@/lib/hq/stock";
@@ -14,13 +17,13 @@ import { LEGAL } from "@/lib/legal";
 
 export const metadata = { title: "Delivery note" };
 
-export default async function DeliveryPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function DeliveryPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; sent?: string }> }) {
   const h = await requireHq("orders.view");
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, sent } = await searchParams;
   const d = await db.hqDeliveryNote.findUnique({
     where: { id },
-    include: { lines: { orderBy: { position: "asc" } }, salesOrder: { include: { client: true } } },
+    include: { lines: { orderBy: { position: "asc" } }, salesOrder: { include: { client: { include: { contacts: true } } } } },
   });
   if (!d) notFound();
   const edit = h.can("orders.edit");
@@ -47,12 +50,18 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
               <button className="btn-primary">Mark as delivered</button>
             </form>
           )}
-          <PrintButton label="Print" />
+          <DocActions pdf={`/api/hq/pdf/delivery/${d.id}`}
+            email={edit && d.status !== "CANCELLED" ? { kind: "delivery", id: d.id, to: billTo(c).billToEmail } : null}
+            whatsapp={d.status === "CANCELLED" ? null : {
+              phone: phoneOf(c), country: c.country,
+              text: await sheetShareText("delivery", d.id, c.name, `delivery note ${d.number} for your order ${d.salesOrder.clientRef ?? d.salesOrder.number}`),
+            }} />
           {edit && d.status === "DRAFT" && <form action={deliveryAction}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="op" value="delete" /><button className="btn-secondary text-red-700">Delete</button></form>}
           {edit && d.status === "DELIVERED" && <form action={deliveryAction}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="op" value="cancel" /><button className="btn-secondary text-red-700">Cancel (goods came back)</button></form>}
         </div>
       </div>
       <ErrorBanner error={error} />
+      <SentBanner sent={sent} />
 
       <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
         <div className="flex flex-wrap items-start justify-between gap-6">

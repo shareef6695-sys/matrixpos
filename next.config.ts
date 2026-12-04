@@ -20,6 +20,8 @@ const security = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  // The Arabic font for PDFs is read from disk when a PDF is made, so it ships with the server code.
+  outputFileTracingIncludes: { "/**": ["./src/assets/fonts/*.ttf"] },
   async headers() {
     return [
       { source: "/:path*", headers: security },

@@ -18,7 +18,7 @@ export interface DocData {
   issueDate: Date; endDate: Date | null;
   subtotalMinor: number; discountMinor: number; taxMinor: number; totalMinor: number; paidMinor?: number;
   notes: string | null; terms: string | null;
-  billToName: string; billToAddress: string | null; billToEmail: string | null; billToVatNumber: string | null;
+  billToName: string; billToNameAr?: string | null; billToAddress: string | null; billToEmail: string | null; billToVatNumber: string | null;
   lines: DocLine[];
   /** Horizon HQ: the signed e-invoice's QR code and whether it went as a simplified invoice. */
   zatca?: { qr: string; simplified: boolean } | null;
@@ -37,7 +37,8 @@ export function taxDoc(d: DocData, sellerName: string, vatNumber: string | null 
   const qrText = saudi && d.status !== "DRAFT" && d.status !== "VOID"
     ? d.zatca?.qr ?? zatcaQr({ sellerName: LEGAL.companyAr || sellerName, vatNumber: vatNumber!, timestamp: d.issueDate, total: decimal(d.totalMinor), vat: decimal(d.taxMinor) })
     : null;
-  const arabic = !saudi ? null : d.kind === "credit" ? "إشعار دائن" : d.zatca?.simplified ? "فاتورة ضريبية مبسطة" : "فاتورة ضريبية";
+  const arabic = !isSaudiHq() ? null : d.kind === "quote" ? "عرض سعر" : d.kind === "order" ? "أمر بيع" : !saudi ? null
+    : d.kind === "credit" ? "إشعار دائن" : d.zatca?.simplified ? "فاتورة ضريبية مبسطة" : "فاتورة ضريبية";
   const heading = saudi && d.kind === "invoice" && d.status !== "VOID" ? (d.zatca?.simplified ? "Simplified tax invoice" : "Tax invoice")
     : d.kind === "credit" ? (d.status === "VOID" ? "Credit note (cancelled)" : "Credit note") : d.kind === "quote" ? "Quote" : d.kind === "order" ? "Sales order" : paid ? "Receipt" : d.status === "VOID" ? "Invoice (cancelled)" : "Invoice";
   return { saudi, qrText, arabic, heading };
@@ -57,7 +58,7 @@ export async function HqDocument({ d }: { d: DocData }) {
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div>
           <div className="text-2xl font-bold tracking-tight text-violet-800">{s.name}</div>
-          {saudi && LEGAL.companyAr && <div className="text-lg font-semibold text-violet-800" dir="rtl" lang="ar">{LEGAL.companyAr}</div>}
+          {isSaudiHq() && LEGAL.companyAr && <div className="text-lg font-semibold text-violet-800" dir="rtl" lang="ar">{LEGAL.companyAr}</div>}
           {s.address.map((l) => <div key={l}>{l}</div>)}
           {[s.email, s.phone, s.website].filter(Boolean).map((l) => <div key={l}>{l}</div>)}
           {s.companyNumber && <div>{registrationLine(s.companyNumber, s.country)}</div>}
@@ -77,6 +78,7 @@ export async function HqDocument({ d }: { d: DocData }) {
       <div className="mt-8">
         <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{d.kind === "quote" ? "Prepared for" : d.kind === "order" ? "Ordered by" : d.kind === "credit" ? "Credited to" : "Bill to"}</div>
         <div className="mt-1 font-semibold">{d.billToName}</div>
+        {d.billToNameAr && <div dir="rtl" lang="ar">{d.billToNameAr}</div>}
         {d.billToAddress && <div>{d.billToAddress}</div>}
         {d.billToEmail && <div>{d.billToEmail}</div>}
         {d.billToVatNumber && <div>VAT no. {d.billToVatNumber}</div>}

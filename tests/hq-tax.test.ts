@@ -118,7 +118,7 @@ describe("HMRC fraud prevention headers", () => {
   });
 });
 
-import { shareText, waLink, waNumber } from "@/lib/hq/share";
+import { countryCode, shareText, waLink, waNumber } from "@/lib/hq/share";
 describe("sharing by WhatsApp", () => {
   it("turns typed phone numbers into WhatsApp's form", () => {
     expect(waNumber("07700 900123")).toBe("447700900123");
@@ -126,6 +126,15 @@ describe("sharing by WhatsApp", () => {
     expect(waNumber("0092 300 1234567")).toBe("923001234567");
     expect(waNumber("+971 50 123 4567")).toBe("971501234567");
     expect(waNumber("12")).toBeNull();
+    // Saudi numbers typed the local way, for Horizon HQ or a Saudi client
+    expect(waNumber("0501234567", "SA")).toBe("966501234567");
+    expect(waNumber("050 123 4567", "SA")).toBe("966501234567");
+    expect(waNumber("501234567", "SA")).toBe("966501234567");
+    expect(waNumber("+966 50 123 4567", "GB")).toBe("966501234567");
+    expect(waNumber("050 123 4567", "AE")).toBe("971501234567");
+    expect(countryCode("Saudi Arabia")).toBe("SA");
+    expect(countryCode("sa")).toBe("SA");
+    expect(countryCode("Narnia")).toBeNull();
     expect(waNumber(null)).toBeNull();
   });
   it("builds the link with the message", () => {

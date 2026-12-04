@@ -4,8 +4,10 @@ import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
 import { billTo } from "@/lib/server/hq-docs";
 import { HqDocument } from "@/components/hq/HqDocument";
-import { ErrorBanner, Pill } from "@/components/hq/ui";
-import { PrintButton } from "@/components/PrintButton";
+import { ErrorBanner, Pill, SentBanner } from "@/components/hq/ui";
+import { DocActions } from "@/components/hq/DocActions";
+import { sheetShareText } from "@/lib/server/hq-sheets";
+import { phoneOf } from "@/lib/server/hq-pdf";
 import { orderAction, orderToInvoice } from "@/lib/server/actions/hq-orders";
 import { lineState } from "@/lib/server/hq-stock";
 import { deliverable, fmtQty, fromMilli, invoiceable, milli } from "@/lib/hq/stock";
@@ -24,10 +26,10 @@ function Op({ id, op, label, primary, danger }: { id: string; op: string; label:
   );
 }
 
-export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; sent?: string }> }) {
   const h = await requireHq("orders.view");
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, sent } = await searchParams;
   const o = await db.hqSalesOrder.findUnique({
     where: { id },
     include: {
@@ -66,7 +68,12 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           {h.can("invoices.edit") && open && toInvoice > 0 && !draftInvoice && (
             <form action={orderToInvoice}><input type="hidden" name="id" value={o.id} /><button className={toDeliver ? "btn-secondary" : "btn-primary"}>Invoice {toDeliver ? "what's delivered" : "the order"}</button></form>
           )}
-          <PrintButton label="Print" />
+          <DocActions pdf={`/api/hq/pdf/order/${o.id}`}
+            email={edit && o.status !== "DRAFT" && o.status !== "CANCELLED" ? { kind: "order", id: o.id, to: to.billToEmail } : null}
+            whatsapp={o.status === "DRAFT" || o.status === "CANCELLED" ? null : {
+              phone: phoneOf(o.client), country: o.client.country,
+              text: await sheetShareText("order", o.id, o.client.name, `our order confirmation ${o.number} for ${formatMoney(o.totalMinor, o.currency)}`),
+            }} />
           {edit && o.status === "CONFIRMED" && !live && <Op id={o.id} op="unconfirm" label="Back to draft" />}
           {edit && open && <Op id={o.id} op="close" label="Close (nothing more to send)" />}
           {edit && o.status === "CLOSED" && <Op id={o.id} op="reopen" label="Reopen" />}
@@ -75,6 +82,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         </div>
       </div>
       <ErrorBanner error={error} />
+      <SentBanner sent={sent} />
 
       {o.status !== "DRAFT" && (
         <div className="card mb-4 overflow-x-auto p-0 print:hidden">
