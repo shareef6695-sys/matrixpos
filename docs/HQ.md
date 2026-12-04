@@ -152,8 +152,8 @@ delivery note → invoice → payment.
   currency. How an item is kept can only change while none are on hand.
 - **Goods received** (Stock → Receive goods). This puts goods into stock at the cost typed, in any currency, and
   records serial numbers. The journal is Dr 1300 Stock / Cr 2150 Goods received, not yet billed. When the supplier's
-  bill comes, put its lines on 2150 so the cost isn't counted twice. Phase 3 will match this automatically against
-  the purchase order. *Opening stock* posts against retained earnings instead. A receipt can be cancelled while its
+  bill comes, put its lines on 2150 so the cost isn't counted twice. Goods received against a purchase order are
+  matched automatically (see below). *Opening stock* posts against retained earnings instead. A receipt can be cancelled while its
   goods (and serials) are still in stock.
 - **Sales orders** (Sales → Sales orders). Start one from scratch or with *Turn into sales order* on a quote. They
   hold the client's PO number and the delivery address. Confirming an order promises its goods, so the stock page
@@ -177,6 +177,35 @@ delivery note → invoice → payment.
   billed, 5300 Cost of goods sold and 5400 Stock adjustments. 5300 and 5400 count as cost of sales. On the UK VAT
   return, stock counts in box 7 when its bill clears 2150, not when it is sold.
 - **Roles.** Sales can create orders and delivery notes and see stock. Accounts can also receive and adjust stock.
+
+## Purchasing: requests, approvals, purchase orders and 3-way match (ERP cycle, phase 3)
+
+The cycle is purchase request → approval → purchase order → goods received → supplier's bill (3-way match) → payment.
+It is found under **Buying** in the menu, together with suppliers.
+
+- **Purchase requests** (MPPR-). Anyone in sales, projects or accounts can ask for something to be bought, with the
+  supplier if known, the lines and why. Submitting sends it for approval.
+- **Approval limit.** Anything over the limit, measured with VAT in the books' currency, needs the owner. The default
+  limit is £1,000 for Matrix HQ and SAR 5,000 for Horizon HQ. The owner can change it, and the price tolerance, on
+  the requests page. Below the limit, and anything the owner submits, is approved straight away.
+- **Purchase orders** (MPPO-). Raise one from an approved request or from scratch. Each line goes either to stock
+  (a stock item) or to an expense account. The same approval rule applies. An approved order can be printed, marked
+  as sent, received in parts, closed when nothing more is coming, or cancelled while nothing has been received.
+- **Receiving against the order.** *Receive goods* on the order makes a goods received note for what is still to
+  come, with serial numbers for serialised items. Stock lines go into stock. Lines for an expense account are
+  recorded as received but don't touch stock. Both are posted to 2150 Goods received, not yet invoiced.
+- **The supplier's bill.** *Enter supplier's bill* on the order fills in what has been received and not yet billed.
+  The bill clears 2150 at the value received, so the cost isn't counted twice. The 3-way match checks each line:
+  - It can't bill more than was received.
+  - Its price can't be more than the order price plus the tolerance (none by default, so any increase is held).
+  If either check fails, the bill is put **on hold**. It can't be paid until the owner releases it, with the reason
+  shown on the bill. Any price difference goes to 5410 Purchase price differences (journal BILL_PPV).
+- **Undoing.** Voiding the bill puts its quantities back as not billed and reverses the price difference. A goods
+  received note can only be cancelled while what it brought in hasn't been billed. A bill raised from an order can't
+  be edited. Void it and bill again instead.
+- **VAT.** On the UK return, box 7 counts purchases when the bill clears 2150, and stock movements are left out.
+- **Roles.** Sales, projects and viewers can see purchasing, and sales and projects can raise requests. Accounts can
+  also raise and receive orders and enter bills. Only the owner approves above the limit and releases held bills.
 
 ## Search
 

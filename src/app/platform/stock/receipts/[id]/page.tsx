@@ -15,7 +15,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   const h = await requireHq("stock.view");
   const { id } = await params;
   const { error } = await searchParams;
-  const r = await db.hqReceipt.findUnique({ where: { id }, include: { supplier: true, lines: { orderBy: { position: "asc" }, include: { item: { select: { id: true, name: true } } } } } });
+  const r = await db.hqReceipt.findUnique({ where: { id }, include: { supplier: true, purchaseOrder: { select: { id: true, number: true } }, lines: { orderBy: { position: "asc" }, include: { item: { select: { id: true, name: true } } } } } });
   if (!r) notFound();
   return (
     <div>
@@ -26,13 +26,14 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
           <form action={receiptAction}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="op" value="cancel" /><button className="btn-secondary text-red-700">Cancel (entered by mistake)</button></form>
         ) : null} />
       <ErrorBanner error={error} />
+      {r.purchaseOrder && <p className="mb-3 text-sm">Against purchase order <Link href={`/platform/purchasing/orders/${r.purchaseOrder.id}`} className="font-mono text-violet-700">{r.purchaseOrder.number}</Link></p>}
       <div className="card overflow-x-auto p-0">
         <table className="table">
           <thead><tr><th>Item</th><th className="text-end">Qty</th><th className="text-end">Cost of one</th><th className="text-end">Amount</th></tr></thead>
           <tbody>
             {r.lines.map((l) => (
               <tr key={l.id}>
-                <td><Link href={`/platform/stock/${l.item.id}`} className="text-violet-700">{l.item.name}</Link>{l.serials.length > 0 && <div className="font-mono text-xs text-slate-500">{l.serials.join(", ")}</div>}</td>
+                <td>{l.item ? <Link href={`/platform/stock/${l.item.id}`} className="text-violet-700">{l.item.name}</Link> : l.description}{l.serials.length > 0 && <div className="font-mono text-xs text-slate-500">{l.serials.join(", ")}</div>}</td>
                 <td className="text-end tabular-nums">{fmtQty(l.quantity)}</td>
                 <td className="text-end tabular-nums">{formatMoney(l.unitCostMinor, r.currency)}</td>
                 <td className="text-end tabular-nums">{formatMoney(Math.round(Number(l.quantity) * l.unitCostMinor), r.currency)}</td>
@@ -43,7 +44,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
         </table>
       </div>
       {r.notes && <p className="mt-3 text-sm text-slate-600">{r.notes}</p>}
-      {r.kind === "PURCHASE" && r.status === "RECEIVED" && h.can("accounts.edit") && (
+      {r.kind === "PURCHASE" && r.status === "RECEIVED" && !r.purchaseOrderId && h.can("accounts.edit") && (
         <p className="mt-4 text-sm text-slate-600">When the supplier&apos;s bill arrives, <Link href={`/platform/bills/new${r.supplierId ? `?supplier=${r.supplierId}` : ""}`} className="text-violet-700">add it</Link> with its lines on <b>2150 Goods received, not yet billed</b>, so the cost isn&apos;t counted twice.</p>
       )}
     </div>

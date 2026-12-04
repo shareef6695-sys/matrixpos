@@ -1176,6 +1176,12 @@ model HqSettings {
   id       String    @id @default("hq")
   lockDate DateTime? // nothing dated on or before this can be added, changed or removed
 
+  // Purchasing (ERP phase 3): requests and orders over this (with VAT, in the books' currency) need the owner's
+  // approval. Blank = SAR 5,000 for Horizon HQ, £1,000 for Matrix HQ.
+  approvalLimitMinor Int?
+  // How far a supplier's price may be above the purchase order's before the bill is held (percent).
+  priceTolerancePct  Decimal? @db.Decimal(5, 2)
+
   // VAT (phase 4). Charging VAT itself is switched on with CHARGE_VAT and INVOICE_VAT_NUMBER.
   vatRegisteredFrom DateTime? // VAT is only charged and reclaimed on documents dated from this day
   vatStaggerMonth   Int? // the month the first VAT quarter of the year ends: 1, 2 or 3
@@ -1228,6 +1234,8 @@ model HqSupplier {
 
   bills    HqBill[]
   receipts HqReceipt[]
+  requests HqPurchaseRequest[]
+  orders   HqPurchaseOrder[]
 }
 
 enum HqBillStatus {
@@ -1267,6 +1275,15 @@ model HqBill {
   project   HqProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   projectId String? // a cost for a client project (freelancer, licence)
 
+  // Billed against a purchase order: the 3-way match (ordered, received, billed). HELD bills can't be paid until
+  // the owner releases them.
+  purchaseOrder   HqPurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
+  purchaseOrderId String?
+  matchStatus     String? // MATCHED, HELD or RELEASED
+  matchNotes      String?
+  releasedById    String?
+  releasedAt      DateTime?
+
   lines    HqBillLine[]
   payments HqBillPayment[]
 
@@ -1275,15 +1292,19 @@ model HqBill {
 }
 
 model HqBillLine {
-  id          String  @id @default(cuid())
-  bill        HqBill  @relation(fields: [billId], references: [id], onDelete: Cascade)
+  id          String   @id @default(cuid())
+  bill        HqBill   @relation(fields: [billId], references: [id], onDelete: Cascade)
   billId      String
-  position    Int     @default(0)
+  position    Int      @default(0)
   description String
   accountId   String
   netMinor    Int
-  taxPct      Decimal @default(0) @db.Decimal(5, 2)
-  taxMinor    Int     @default(0)
+  taxPct      Decimal  @default(0) @db.Decimal(5, 2)
+  taxMinor    Int      @default(0)
+  poLineId    String? // the purchase order line it bills
+  quantity    Decimal? @db.Decimal(12, 3)
+  unitMinor   Int?
+  grniBase    Int? // a stock line: the goods received not billed it cleared, in the books' currency
 }
 
 model HqBillPayment {
@@ -1835,6 +1856,9 @@ model HqReceipt {
   createdById String?
   createdAt   DateTime      @default(now())
 
+  purchaseOrder   HqPurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
+  purchaseOrderId String?
+
   lines HqReceiptLine[]
 
   @@index([date])
@@ -1844,12 +1868,14 @@ model HqReceiptLine {
   id            String    @id @default(cuid())
   receipt       HqReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
   receiptId     String
-  item          HqItem    @relation(fields: [itemId], references: [id])
-  itemId        String
+  item          HqItem?   @relation(fields: [itemId], references: [id])
+  itemId        String? // blank for a service or other line received against a purchase order
+  description   String?
   position      Int       @default(0)
   quantity      Decimal   @db.Decimal(12, 3)
   unitCostMinor Int // in the receipt's currency
   serials       String[]  @default([])
+  poLineId      String? // the purchase order line it receives
 
   @@index([receiptId])
 }
@@ -1908,4 +1934,127 @@ model HqSerial {
 
   @@unique([itemId, serial])
   @@index([serial])
+}
+
+// ---------------- HQ phase 3 of the ERP cycle: purchasing ----------------
+
+enum HqPurchaseStatus {
+  DRAFT
+  SUBMITTED // waiting for the owner's approval
+  APPROVED
+  REJECTED
+  ORDERED // a purchase order was raised from it
+  CANCELLED
+}
+
+/**
+ * Someone at HQ asks to buy something. Over the approval limit, the owner approves it; under it, it's approved as
+ * it's submitted. An approved request becomes a purchase order.
+ */
+model HqPurchaseRequest {
+  id            String           @id @default(cuid())
+  number        String           @unique // MPPR-2026-K7Q3M
+  title         String
+  reason        String?
+  status        HqPurchaseStatus @default(DRAFT)
+  supplier      HqSupplier?      @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierId    String? // suggested
+  neededBy      DateTime?
+  currency      String           @default("GBP")
+  perGbp        Decimal          @default(1) @db.Decimal(18, 8)
+  netMinor      Int              @default(0)
+  taxMinor      Int              @default(0)
+  totalMinor    Int              @default(0)
+  baseMinor     Int              @default(0) // the total with VAT in the books' currency, against the approval limit
+  requestedById String?
+  submittedAt   DateTime?
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  lines HqPurchaseLine[]
+  order HqPurchaseOrder?
+
+  @@index([status])
+}
+
+enum HqPoStatus {
+  DRAFT
+  AWAITING_APPROVAL
+  APPROVED // ready to send to the supplier
+  SENT
+  PARTLY_RECEIVED
+  RECEIVED
+  CLOSED // received and billed, or closed by hand
+  CANCELLED
+}
+
+/**
+ * An order to a supplier. Goods and services are received against it, and the supplier's bill is matched to what
+ * was ordered and received (the 3-way match).
+ */
+model HqPurchaseOrder {
+  id           String             @id @default(cuid())
+  number       String             @unique // MPPO-2026-K7Q3M
+  supplier     HqSupplier         @relation(fields: [supplierId], references: [id])
+  supplierId   String
+  request      HqPurchaseRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  requestId    String?            @unique
+  status       HqPoStatus         @default(DRAFT)
+  orderDate    DateTime
+  expectedDate DateTime?
+  deliverTo    String?
+  vatTreatment String             @default("STANDARD")
+  currency     String             @default("GBP")
+  perGbp       Decimal            @default(1) @db.Decimal(18, 8)
+  netMinor     Int                @default(0)
+  taxMinor     Int                @default(0)
+  totalMinor   Int                @default(0)
+  baseMinor    Int                @default(0)
+  notes        String? // printed on the order
+  terms        String?
+  approvedById String?
+  approvedAt   DateTime?
+  sentAt       DateTime?
+  closedAt     DateTime?
+  createdById  String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  lines    HqPurchaseLine[]
+  receipts HqReceipt[]
+  bills    HqBill[]
+
+  @@index([status])
+  @@index([supplierId])
+}
+
+/**
+ * A line on a purchase request or order: a catalogue item (stock goes into the warehouse) or anything else, which
+ * goes to the expense account chosen.
+ */
+model HqPurchaseLine {
+  id           String             @id @default(cuid())
+  request      HqPurchaseRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  requestId    String?
+  order        HqPurchaseOrder?   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId      String?
+  itemId       String?
+  accountId    String? // for lines that aren't stock: where the cost goes
+  position     Int                @default(0)
+  description  String
+  quantity     Decimal            @db.Decimal(12, 3)
+  unitMinor    Int
+  taxPct       Decimal            @default(0) @db.Decimal(5, 2)
+  netMinor     Int
+  taxMinor     Int                @default(0)
+  receivedQty  Decimal            @default(0) @db.Decimal(12, 3)
+  receivedBase Int                @default(0) // what the stock received is worth in the books (goods received not billed)
+  billedQty    Decimal            @default(0) @db.Decimal(12, 3)
+  billedBase   Int                @default(0) // goods received not billed cleared by bills so far
+
+  @@index([requestId])
+  @@index([orderId])
 }

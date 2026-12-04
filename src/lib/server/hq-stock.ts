@@ -147,18 +147,29 @@ export async function releaseInvoiceLines(tx: Tx, invoiceId: string) {
 
 // ---------------- Posting to the books ----------------
 
-/** Goods received: stock in, serials in, and the journal. */
+/**
+ * Goods received: stock in, serials in, and the journal. Lines against a purchase order also count as received on
+ * it; a line that isn't a stock item (a service, a licence) is only counted there.
+ */
 export async function postReceipt(tx: Tx, id: string, userId?: string | null) {
-  const r = await tx.hqReceipt.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" } }, supplier: { select: { name: true } } } });
+  const r = await tx.hqReceipt.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" }, include: { item: { select: { trackStock: true } } } }, supplier: { select: { name: true } } } });
   const perBase = Number(r.perGbp) || 1;
   let total = 0;
   for (const l of r.lines) {
-    const unitBase = toBaseMinor(l.unitCostMinor, r.currency, perBase, baseCurrency());
-    total += await moveStock(tx, {
-      itemId: l.itemId, date: r.date, kind: r.kind === "OPENING" ? "OPENING" : "RECEIPT", qtyMilli: milli(l.quantity), unitCost: unitBase,
-      source: "RECEIPT", sourceId: r.id, reference: r.number, serials: l.serials, userId,
-    });
-    await serialsIn(tx, l.itemId, l.serials, r.id);
+    let value = 0;
+    if (l.itemId && l.item?.trackStock) {
+      const unitBase = toBaseMinor(l.unitCostMinor, r.currency, perBase, baseCurrency());
+      value = await moveStock(tx, {
+        itemId: l.itemId, date: r.date, kind: r.kind === "OPENING" ? "OPENING" : "RECEIPT", qtyMilli: milli(l.quantity), unitCost: unitBase,
+        source: "RECEIPT", sourceId: r.id, reference: r.number, serials: l.serials, userId,
+      });
+      await serialsIn(tx, l.itemId, l.serials, r.id);
+      total += value;
+    }
+    if (l.poLineId) {
+      const pl = await tx.hqPurchaseLine.findUniqueOrThrow({ where: { id: l.poLineId } });
+      await tx.hqPurchaseLine.update({ where: { id: pl.id }, data: { receivedQty: fromMilli(milli(pl.receivedQty) + milli(l.quantity)), receivedBase: pl.receivedBase + value } });
+    }
   }
   await postHq(tx, {
     date: r.date, source: "RECEIPT", sourceId: r.id, reference: r.number, userId,
@@ -167,17 +178,29 @@ export async function postReceipt(tx: Tx, id: string, userId?: string | null) {
   });
 }
 
-/** Undoes goods received: each item goes back out at what it came in at, and its serials must still be in stock. */
+/**
+ * Undoes goods received: each item goes back out at what it came in at, and its serials must still be in stock.
+ * Against a purchase order, nothing already billed can be taken back off it.
+ */
 export async function cancelReceipt(tx: Tx, id: string, userId?: string | null) {
-  const r = await tx.hqReceipt.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+  const r = await tx.hqReceipt.findUniqueOrThrow({ where: { id }, include: { lines: { include: { item: { select: { trackStock: true } } } } } });
   const moves = await tx.hqStockMove.findMany({ where: { source: "RECEIPT", sourceId: id, kind: { not: "CANCEL" } } });
   const today = new Date();
   for (const l of r.lines) {
-    const mv = moves.find((m) => m.itemId === l.itemId && milli(m.quantity) === milli(l.quantity));
-    await serialsOut(tx, l.itemId, l.serials, { status: "WRITTEN_OFF" });
-    await moveStock(tx, { itemId: l.itemId, date: today, kind: "CANCEL", qtyMilli: -milli(l.quantity), unitCost: mv?.unitCostMinor, source: "RECEIPT", sourceId: r.id, reference: r.number, reason: "Goods received cancelled", serials: l.serials, userId });
-    // Serials that never really arrived aren't kept as written off.
-    if (l.serials.length) await tx.hqSerial.deleteMany({ where: { itemId: l.itemId, receiptId: r.id, status: "WRITTEN_OFF", deliveryId: null } });
+    let value = 0;
+    if (l.itemId && l.item?.trackStock) {
+      const mv = moves.find((m) => m.itemId === l.itemId && milli(m.quantity) === milli(l.quantity));
+      await serialsOut(tx, l.itemId, l.serials, { status: "WRITTEN_OFF" });
+      value = -(await moveStock(tx, { itemId: l.itemId, date: today, kind: "CANCEL", qtyMilli: -milli(l.quantity), unitCost: mv?.unitCostMinor, source: "RECEIPT", sourceId: r.id, reference: r.number, reason: "Goods received cancelled", serials: l.serials, userId }));
+      // Serials that never really arrived aren't kept as written off.
+      if (l.serials.length) await tx.hqSerial.deleteMany({ where: { itemId: l.itemId, receiptId: r.id, status: "WRITTEN_OFF", deliveryId: null } });
+    }
+    if (l.poLineId) {
+      const pl = await tx.hqPurchaseLine.findUniqueOrThrow({ where: { id: l.poLineId } });
+      const left = milli(pl.receivedQty) - milli(l.quantity);
+      if (left < milli(pl.billedQty)) throw new StockError(`${pl.description.split("\n")[0]} has been billed, so it can't be taken off the order. Void the bill first.`);
+      await tx.hqPurchaseLine.update({ where: { id: pl.id }, data: { receivedQty: fromMilli(left), receivedBase: Math.max(0, pl.receivedBase - value) } });
+    }
   }
   const orig = await tx.hqJournal.findUnique({ where: { source_sourceId: { source: "RECEIPT", sourceId: id } }, include: { lines: true } });
   if (orig) await postHq(tx, {

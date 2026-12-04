@@ -21,6 +21,7 @@ import { isCurrency, minorDigits, parseMoney } from "@/lib/hq/money";
 import { allocate } from "@/lib/pos/money";
 import { seller } from "@/lib/legal";
 import { londonDate, londonDayStart } from "@/lib/dates";
+import { releaseBillFromPo } from "@/lib/server/hq-purchasing";
 import type { FormState } from "./auth";
 import { toBase, baseCurrency, fmtBase, isSaudiHq } from "@/lib/hq/base";
 import { isBillVatTreatment } from "@/lib/hq/saudi-vat";
@@ -223,6 +224,7 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
       const b = await tx.hqBill.findUnique({ where: { id }, include: { payments: true } });
       if (!b) throw new HqLockedError("Bill not found");
       if (b.status === "VOID") throw new HqLockedError("This bill is void");
+      if (b.purchaseOrderId) throw new HqLockedError("This bill was matched to a purchase order, so it can't be changed. Void it and bill the order again.");
       // An expense is paid as it's saved, so editing one re-does its payment too. A bill with payments can't be edited.
       if (!b.isExpense && b.payments.length) throw new HqLockedError("Delete the payments on this bill before changing it");
       for (const p of b.payments) { await unpostHq(tx, "BILL_PAYMENT", p.id); await tx.hqBillPayment.delete({ where: { id: p.id } }); }
@@ -250,6 +252,7 @@ export async function payBill(_: FormState, f: FormData): Promise<FormState> {
   const h = await requireHq("accounts.edit");
   const b = await db.hqBill.findUnique({ where: { id: str(f, "billId", 40) } });
   if (!b || b.status === "VOID") return { error: "Bill not found" };
+  if (b.matchStatus === "HELD") return { error: "This bill is on hold: it doesn't match its purchase order. The owner has to release it before it's paid." };
   const amount = parseMoney(str(f, "amount"), b.currency);
   if (amount === null || amount <= 0) return { error: "Enter the amount paid" };
   if (amount > b.totalMinor - b.paidMinor) return { error: "That's more than is left to pay on this bill" };
@@ -299,6 +302,8 @@ export async function voidBill(f: FormData) {
     await tx.hqBillPayment.deleteMany({ where: { billId: b.id } });
     await tx.hqBill.update({ where: { id: b.id }, data: { status: "VOID", voidedAt: new Date(), paidMinor: 0 } });
     await postBill(tx, b.id, h.userId);
+    // Billed against a purchase order: that can be billed again.
+    await releaseBillFromPo(tx, b.id, h.userId);
   }));
   if (msg) back(path, msg);
   await hqAudit(h, "bill.void", { billId: b.id });
@@ -526,6 +531,7 @@ export async function payFromTxn(f: FormData) {
   const b = await db.hqBill.findUnique({ where: { id: str(f, "billId", 40) } });
   if (!b || (b.status !== "OPEN" && b.status !== "PARTIAL")) back(bankPath(t), "Choose an unpaid bill");
   const bill = b!;
+  if (bill.matchStatus === "HELD") back(bankPath(t), "That bill is on hold: it doesn't match its purchase order. The owner has to release it first.");
   const out = -t.amountMinor;
   const rate = await documentRate(bill.currency, "", t.date);
   if (typeof rate === "string") back(bankPath(t), rate as string);

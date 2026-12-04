@@ -22,6 +22,11 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
     ["/platform/deliveries", "Delivery notes", "suppliers", "orders.view"],
     ["/platform/contracts", "Contracts", "contracts", "contracts.view"],
   ] },
+  { title: "Buying", icon: "suppliers", items: [
+    ["/platform/purchasing/requests", "Purchase requests", "bills", "purchasing.view"],
+    ["/platform/purchasing/orders", "Purchase orders", "bills", "purchasing.view"],
+    ["/platform/suppliers", "Suppliers", "suppliers", "accounts.view"],
+  ] },
   { title: "Stock", icon: "catalogue", items: [
     ["/platform/stock", "Stock on hand", "catalogue", "stock.view"],
     ["/platform/stock/receipts", "Goods received", "catalogue", "stock.view"],
@@ -34,7 +39,6 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
     ["/platform/invoices", "Invoices", "invoices", "invoices.view"],
     ["/platform/recurring", "Repeating invoices", "recurring", "invoices.view"],
     ["/platform/bills", "Bills & expenses", "bills", "accounts.view"],
-    ["/platform/suppliers", "Suppliers", "suppliers", "accounts.view"],
     ["/platform/bank", "Bank", "bank", "accounts.view"],
   ] },
   { title: "Accounts", icon: "books", items: [

@@ -41,6 +41,15 @@ export async function companyYear(date = londonDate()) {
   return financialYear(date, s?.yearEndMonth ?? 12, s?.yearEndDay ?? 31);
 }
 
+/**
+ * Stock moving in and out of the warehouse isn't a purchase or a sale for VAT: what was bought counts when its bill
+ * clears goods received not billed, and what was sold is on the invoice.
+ */
+export const STOCK_MOVES = ["RECEIPT", "RECEIPT_VOID", "DELIVERY", "DELIVERY_VOID", "STOCK_ADJ"];
+
+/** Balances for the UK VAT return's boxes 6 and 7. */
+export const vatBalances = (range: { gte?: Date; lt?: Date }): Promise<Balance[]> => hqBalances(range, { exclude: [...NOT_TRADING, ...STOCK_MOVES] });
+
 /** Income and costs for a period, as the reports show them (year-end and VAT return journals left out). */
 export const tradingBalances = (range: { gte?: Date; lt?: Date }): Promise<Balance[]> => hqBalances(range, { exclude: NOT_TRADING });
 
