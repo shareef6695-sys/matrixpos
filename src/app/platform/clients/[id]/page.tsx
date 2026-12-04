@@ -10,7 +10,7 @@ import { Timeline } from "@/components/hq/Timeline";
 import { Pill } from "@/components/hq/ui";
 import { saveClient, saveContact } from "@/lib/server/actions/hq-crm";
 import { currenciesFrom, formatMoney } from "@/lib/hq/money";
-import { INVOICE_STATUS, QUOTE_STATUS, LEAD_STAGE_LABEL, PROJECT_STATUS, CONTRACT_STATUS } from "@/lib/hq/labels";
+import { INVOICE_STATUS, ORDER_STATUS, QUOTE_STATUS, LEAD_STAGE_LABEL, PROJECT_STATUS, CONTRACT_STATUS } from "@/lib/hq/labels";
 import { fmtDate } from "@/lib/dates";
 import { baseCurrency } from "@/lib/hq/base";
 
@@ -24,6 +24,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
     include: {
       contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }] },
       quotes: { orderBy: { issueDate: "desc" }, take: 50 },
+      orders: { orderBy: { orderDate: "desc" }, take: 50 },
       invoices: { orderBy: { issueDate: "desc" }, take: 100 },
       leads: { orderBy: { createdAt: "desc" } },
       projects: { orderBy: { createdAt: "desc" }, take: 50 },
@@ -69,6 +70,17 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
                 <tbody>
                   {c.quotes.map((q) => <tr key={q.id}><td><Link href={`/platform/quotes/${q.id}`} className="font-mono text-xs font-semibold text-violet-700">{q.number}</Link></td><td>{q.title}</td><td>{fmtDate(q.issueDate)}</td><td><Pill s={q.status} map={QUOTE_STATUS} /></td><td className="text-end tabular-nums">{formatMoney(q.totalMinor, q.currency)}</td></tr>)}
                   {!c.quotes.length && <tr><td colSpan={5} className="text-center text-slate-500">No quotes yet.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {h.can("orders.view") && c.orders.length > 0 && (
+            <div className="card overflow-x-auto p-0">
+              <h2 className="p-4 font-semibold">Sales orders</h2>
+              <table className="table">
+                <thead><tr><th>Number</th><th>Their ref</th><th>Date</th><th>Status</th><th className="text-end">Total</th></tr></thead>
+                <tbody>
+                  {c.orders.map((o) => <tr key={o.id}><td><Link href={`/platform/orders/${o.id}`} className="font-mono text-xs font-semibold text-violet-700">{o.number}</Link></td><td className="font-mono text-xs">{o.clientRef}</td><td>{fmtDate(o.orderDate)}</td><td><Pill s={o.status} map={ORDER_STATUS} /></td><td className="text-end tabular-nums">{formatMoney(o.totalMinor, o.currency)}</td></tr>)}
                 </tbody>
               </table>
             </div>

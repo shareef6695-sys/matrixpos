@@ -36,7 +36,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const h = await requireHq("invoices.view");
   const { id } = await params;
   const { error } = await searchParams;
-  const inv = await db.hqInvoice.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" } }, payments: { orderBy: { date: "asc" } }, creditNotes: { orderBy: { date: "asc" } }, quote: { select: { id: true, number: true } } } });
+  const inv = await db.hqInvoice.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" } }, payments: { orderBy: { date: "asc" } }, creditNotes: { orderBy: { date: "asc" } }, quote: { select: { id: true, number: true } }, salesOrder: { select: { id: true, number: true } } } });
   if (!inv) notFound();
   const edit = h.can("invoices.edit");
   const pay = h.can("payments.edit");
@@ -56,11 +56,12 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           <p className="text-sm text-slate-500">
             For <Link href={`/platform/clients/${inv.clientId}`} className="font-semibold text-violet-700">{inv.client.name}</Link>
             {inv.quote && <> · from quote <Link href={`/platform/quotes/${inv.quote.id}`} className="font-semibold text-violet-700">{inv.quote.number}</Link></>}
+            {inv.salesOrder && <> · for order <Link href={`/platform/orders/${inv.salesOrder.id}`} className="font-semibold text-violet-700">{inv.salesOrder.number}</Link></>}
             {inv.sentAt && ` · sent ${fmtDateTime(inv.sentAt)}`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {edit && (inv.status === "DRAFT" || inv.status === "SENT") && !inv.payments.length && !einvoiced && <Link href={`/platform/invoices/${inv.id}/edit`} className="btn-secondary">Edit</Link>}
+          {edit && (inv.status === "DRAFT" || inv.status === "SENT") && !inv.payments.length && !einvoiced && !inv.salesOrderId && <Link href={`/platform/invoices/${inv.id}/edit`} className="btn-secondary">Edit</Link>}
           {edit && inv.status !== "VOID" && <Op id={inv.id} op="send" label={inv.status === "DRAFT" ? `Email to ${to.billToEmail ?? "client"}` : inv.status === "PAID" ? "Email receipt" : "Email again"} primary />}
           {edit && inv.status === "DRAFT" && <Op id={inv.id} op="mark-sent" label="Mark as sent" />}
           <DocActions pdf={`/api/hq/pdf/invoice/${inv.id}`} whatsapp={inv.status === "DRAFT" || inv.status === "VOID" ? null : {

@@ -26,6 +26,12 @@ function Fields({ i, list, income }: { i?: HqItem; list: string[]; income: { id:
         <div><label className="label">Vendor (third-party)</label><input name="vendor" className="input" defaultValue={i?.vendor ?? ""} /></div>
         <div><label className="label">Web page</label><input name="url" className="input" defaultValue={i?.url ?? ""} placeholder="https://" /></div>
         <div className="sm:col-span-2"><label className="label">Sales go to (in the books)</label><select name="incomeAccountId" className="input" defaultValue={i?.incomeAccountId ?? ""}><option value="">By type (automatic)</option>{income.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</select></div>
+        <fieldset className="rounded-lg bg-slate-50 p-3 sm:col-span-2">
+          <legend className="sr-only">Stock</legend>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="trackStock" defaultChecked={i?.trackStock} /> Keep stock (hardware, MEP materials: goes out on delivery notes)</label>
+          <label className="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" name="serialized" defaultChecked={i?.serialized} /> Each unit has a serial number</label>
+          <div className="mt-2 max-w-48"><label className="label">Reorder when free stock falls to</label><input name="reorderLevel" className="input" inputMode="decimal" defaultValue={i?.reorderLevel != null ? String(Number(i.reorderLevel)) : ""} placeholder="Optional" /></div>
+        </fieldset>
         <div className="sm:col-span-2"><label className="label">Description (goes on quotes and invoices)</label><textarea name="description" className="input min-h-16" defaultValue={i?.description ?? ""} /></div>
         {i && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={i.active} /> For sale</label>}
       </div>
@@ -41,13 +47,13 @@ export default async function Catalogue() {
   const income = edit ? (await accountOptions()).all.filter((a) => a.type === "INCOME") : [];
   return (
     <div>
-      <PageHeader title="Catalogue" sub="Everything you sell: custom builds, services, subscriptions and third-party apps. Pick these on quotes and invoices." />
+      <PageHeader title="Catalogue" sub="Everything you sell: custom builds, services, subscriptions, third-party apps, hardware and MEP materials. Pick these on quotes, orders and invoices." />
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-2">
           {items.map((i) => (
             <details key={i.id} id={i.id} className={`card ${i.active ? "" : "opacity-60"}`}>
               <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
-                <span><b>{i.name}</b> {i.sku && <span className="font-mono text-xs text-slate-500">{i.sku}</span>} <span className="badge bg-slate-100 text-slate-700">{ITEM_KIND_LABEL[i.kind]}</span>{!i.active && <span className="badge ms-1 bg-slate-200">Not for sale</span>}</span>
+                <span><b>{i.name}</b> {i.sku && <span className="font-mono text-xs text-slate-500">{i.sku}</span>} <span className="badge bg-slate-100 text-slate-700">{ITEM_KIND_LABEL[i.kind]}</span>{!i.active && <span className="badge ms-1 bg-slate-200">Not for sale</span>}{i.trackStock && <span className="badge ms-1 bg-amber-100 text-amber-800">{Number(i.onHand)} in stock{i.serialized ? " · serials" : ""}</span>}</span>
                 <span className="tabular-nums">{i.priceMinor ? `${formatMoney(i.priceMinor, i.currency)} / ${i.unit}` : "Quoted"}</span>
               </summary>
               {i.description && <p className="mt-2 text-sm text-slate-600">{i.description}</p>}

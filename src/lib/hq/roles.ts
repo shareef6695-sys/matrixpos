@@ -9,6 +9,8 @@ export const PERMISSIONS = [
   "catalogue.view", "catalogue.edit",
   "quotes.view", "quotes.edit",
   "invoices.view", "invoices.edit", "payments.edit",
+  "orders.view", "orders.edit", // sales orders and delivery notes
+  "stock.view", "stock.edit", // stock on hand, goods received, adjustments
   "fx.edit",
   "accounts.view", // the books: ledger, bank, bills, reports
   "accounts.edit", // post journals, bills, bank matching, lock dates
@@ -22,13 +24,13 @@ export const PERMISSIONS = [
 ] as const;
 export type HqPermission = (typeof PERMISSIONS)[number];
 
-const VIEW: HqPermission[] = ["clients.view", "leads.view", "catalogue.view", "quotes.view", "invoices.view", "accounts.view", "projects.view", "contracts.view", "dashboard.view"];
+const VIEW: HqPermission[] = ["clients.view", "leads.view", "catalogue.view", "quotes.view", "invoices.view", "orders.view", "stock.view", "accounts.view", "projects.view", "contracts.view", "dashboard.view"];
 
 export const ROLE_PERMISSIONS: Record<HqRoleName, readonly HqPermission[]> = {
   OWNER: PERMISSIONS,
   MANAGER: PERMISSIONS.filter((p) => p !== "team.manage" && p !== "shops.manage"),
-  SALES: ["clients.view", "clients.edit", "leads.view", "leads.edit", "catalogue.view", "quotes.view", "quotes.edit", "invoices.view", "projects.view", "contracts.view", "contracts.edit", "dashboard.view"],
-  ACCOUNTS: ["clients.view", "clients.edit", "catalogue.view", "catalogue.edit", "quotes.view", "invoices.view", "invoices.edit", "payments.edit", "fx.edit", "accounts.view", "accounts.edit", "projects.view", "contracts.view", "contracts.edit", "dashboard.view"],
+  SALES: ["clients.view", "clients.edit", "leads.view", "leads.edit", "catalogue.view", "quotes.view", "quotes.edit", "orders.view", "orders.edit", "stock.view", "invoices.view", "projects.view", "contracts.view", "contracts.edit", "dashboard.view"],
+  ACCOUNTS: ["clients.view", "clients.edit", "catalogue.view", "catalogue.edit", "quotes.view", "orders.view", "orders.edit", "stock.view", "stock.edit", "invoices.view", "invoices.edit", "payments.edit", "fx.edit", "accounts.view", "accounts.edit", "projects.view", "contracts.view", "contracts.edit", "dashboard.view"],
   PROJECTS: ["clients.view", "catalogue.view", "projects.view", "projects.edit", "time.log", "contracts.view"],
   VIEWER: VIEW,
 };
@@ -36,8 +38,8 @@ export const ROLE_PERMISSIONS: Record<HqRoleName, readonly HqPermission[]> = {
 export const ROLE_LABEL: Record<HqRoleName, { name: string; about: string }> = {
   OWNER: { name: "Owner", about: "Everything, including HQ staff and the POS shop customers" },
   MANAGER: { name: "Manager", about: "Every business module, but not HQ staff or POS shop customers" },
-  SALES: { name: "Sales", about: "Clients, leads, quotes, contracts and renewals. Can see invoices and projects" },
-  ACCOUNTS: { name: "Accounts", about: "Clients, invoices, payments, bills, bank, the books and reports, contracts, catalogue and exchange rates. Can see quotes and projects" },
+  SALES: { name: "Sales", about: "Clients, leads, quotes, sales orders, delivery notes, contracts and renewals. Can see stock, invoices and projects" },
+  ACCOUNTS: { name: "Accounts", about: "Clients, sales orders, stock, invoices, payments, bills, bank, the books and reports, contracts, catalogue and exchange rates. Can see quotes and projects" },
   PROJECTS: { name: "Project staff", about: "Projects, tasks and time tracking. Can see clients, contracts and the catalogue" },
   VIEWER: { name: "Read only", about: "Can see the business modules, but can't change anything" },
 };

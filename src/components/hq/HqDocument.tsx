@@ -9,7 +9,9 @@ import { zatcaQr } from "@/lib/zatca/qr";
 
 export interface DocLine { id: string; description: string; quantity: unknown; unitMinor: number; discountPct: unknown; taxPct: unknown; amountMinor: number }
 export interface DocData {
-  kind: "quote" | "invoice" | "credit";
+  kind: "quote" | "invoice" | "credit" | "order";
+  /** A sales order: the client's own order number. */
+  clientRef?: string | null;
   /** A credit note: the invoice it is against. */
   against?: string;
   number: string; title: string | null; status: string; currency: string;
@@ -31,13 +33,13 @@ const qty = (q: unknown) => Number(q).toLocaleString("en-GB", { maximumFractionD
  * Phase 1 fields). Shared by the page and the PDF.
  */
 export function taxDoc(d: DocData, sellerName: string, vatNumber: string | null | undefined, paid: boolean) {
-  const saudi = isSaudiHq() && d.kind !== "quote" && !!vatNumber;
+  const saudi = isSaudiHq() && (d.kind === "invoice" || d.kind === "credit") && !!vatNumber;
   const qrText = saudi && d.status !== "DRAFT" && d.status !== "VOID"
     ? d.zatca?.qr ?? zatcaQr({ sellerName: LEGAL.companyAr || sellerName, vatNumber: vatNumber!, timestamp: d.issueDate, total: decimal(d.totalMinor), vat: decimal(d.taxMinor) })
     : null;
   const arabic = !saudi ? null : d.kind === "credit" ? "إشعار دائن" : d.zatca?.simplified ? "فاتورة ضريبية مبسطة" : "فاتورة ضريبية";
   const heading = saudi && d.kind === "invoice" && d.status !== "VOID" ? (d.zatca?.simplified ? "Simplified tax invoice" : "Tax invoice")
-    : d.kind === "credit" ? (d.status === "VOID" ? "Credit note (cancelled)" : "Credit note") : d.kind === "quote" ? "Quote" : paid ? "Receipt" : d.status === "VOID" ? "Invoice (cancelled)" : "Invoice";
+    : d.kind === "credit" ? (d.status === "VOID" ? "Credit note (cancelled)" : "Credit note") : d.kind === "quote" ? "Quote" : d.kind === "order" ? "Sales order" : paid ? "Receipt" : d.status === "VOID" ? "Invoice (cancelled)" : "Invoice";
   return { saudi, qrText, arabic, heading };
 }
 
@@ -67,12 +69,13 @@ export async function HqDocument({ d }: { d: DocData }) {
           <div className="mt-1 font-mono">{d.number}</div>
           <div className="mt-3">Date: {fmtDate(d.issueDate)}</div>
           {d.against && <div>Against invoice: <span className="font-mono">{d.against}</span></div>}
-          {d.endDate && <div>{d.kind === "quote" ? "Valid until" : "Due"}: {fmtDate(d.endDate)}</div>}
+          {d.clientRef && <div>Your order: <span className="font-mono">{d.clientRef}</span></div>}
+          {d.endDate && <div>{d.kind === "quote" ? "Valid until" : d.kind === "order" ? "Deliver by" : "Due"}: {fmtDate(d.endDate)}</div>}
         </div>
       </div>
 
       <div className="mt-8">
-        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{d.kind === "quote" ? "Prepared for" : d.kind === "credit" ? "Credited to" : "Bill to"}</div>
+        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{d.kind === "quote" ? "Prepared for" : d.kind === "order" ? "Ordered by" : d.kind === "credit" ? "Credited to" : "Bill to"}</div>
         <div className="mt-1 font-semibold">{d.billToName}</div>
         {d.billToAddress && <div>{d.billToAddress}</div>}
         {d.billToEmail && <div>{d.billToEmail}</div>}

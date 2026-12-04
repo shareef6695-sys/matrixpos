@@ -831,10 +831,20 @@ model HqItem {
   incomeAccount   HqAccount? @relation(fields: [incomeAccountId], references: [id], onDelete: SetNull)
   incomeAccountId String? // where sales of it go in the books (blank = by type)
   active          Boolean    @default(true)
+  // Stock: hardware and MEP materials kept in the warehouse. One warehouse per HQ.
+  trackStock      Boolean    @default(false)
+  serialized      Boolean    @default(false) // each unit has a serial number, recorded in and out
+  reorderLevel    Decimal?   @db.Decimal(12, 3) // warn when what's free to sell falls to this
+  onHand          Decimal    @default(0) @db.Decimal(12, 3)
+  avgCostMinor    Int        @default(0) // weighted average cost of one unit, in the books' currency
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  lines HqLine[]
+  lines         HqLine[]
+  stockMoves    HqStockMove[]
+  serials       HqSerial[]
+  receiptLines  HqReceiptLine[]
+  deliveryLines HqDeliveryLine[]
 }
 
 model HqClient {
@@ -870,6 +880,7 @@ model HqClient {
   recurring HqRecurring[]
   projects  HqProject[]
   contracts HqContract[]
+  orders    HqSalesOrder[]
 
   @@index([name])
 }
@@ -960,6 +971,7 @@ enum HqQuoteStatus {
   ACCEPTED
   DECLINED
   INVOICED
+  ORDERED
 }
 
 model HqQuote {
@@ -986,8 +998,9 @@ model HqQuote {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  lines   HqLine[]
-  invoice HqInvoice?
+  lines      HqLine[]
+  invoice    HqInvoice?
+  salesOrder HqSalesOrder?
 
   @@index([status])
 }
@@ -1041,6 +1054,8 @@ model HqInvoice {
   project       HqProject?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
   projectId     String?
   timeEntries   HqTimeEntry[]
+  salesOrder    HqSalesOrder?  @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
+  salesOrderId  String? // raised from a sales order: its lines carry orderLineId
 
   @@index([status, dueDate])
   @@index([issueDate])
@@ -1057,8 +1072,15 @@ model HqLine {
   invoiceId    String?
   creditNote   HqCreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
   creditNoteId String?
+  salesOrder   HqSalesOrder? @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  salesOrderId String?
   item         HqItem?       @relation(fields: [itemId], references: [id], onDelete: SetNull)
   itemId       String?
+  // On a sales order line: how much has gone out on delivery notes, and how much has been invoiced.
+  deliveredQty Decimal       @default(0) @db.Decimal(12, 3)
+  invoicedQty  Decimal       @default(0) @db.Decimal(12, 3)
+  // On an invoice line raised from a sales order: the order line it bills.
+  orderLineId  String?
   position     Int           @default(0)
   description  String
   quantity     Decimal       @db.Decimal(12, 3)
@@ -1070,6 +1092,8 @@ model HqLine {
   @@index([quoteId])
   @@index([invoiceId])
   @@index([creditNoteId])
+  @@index([salesOrderId])
+  @@index([orderLineId])
 }
 
 model HqPayment {
@@ -1202,7 +1226,8 @@ model HqSupplier {
   archived  Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  bills HqBill[]
+  bills    HqBill[]
+  receipts HqReceipt[]
 }
 
 enum HqBillStatus {
@@ -1216,28 +1241,28 @@ enum HqBillStatus {
  * A supplier bill, or an expense (a bill paid on the spot).
  */
 model HqBill {
-  id          String       @id @default(cuid())
-  supplier    HqSupplier?  @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  supplierId  String?
-  payee       String // as on the bill or receipt
-  reference   String? // their invoice number
-  isExpense   Boolean      @default(false)
+  id           String       @id @default(cuid())
+  supplier     HqSupplier?  @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierId   String?
+  payee        String // as on the bill or receipt
+  reference    String? // their invoice number
+  isExpense    Boolean      @default(false)
   // Saudi VAT return box: STANDARD (domestic, VAT on the lines), REVERSE_CHARGE (services bought from abroad),
   // IMPORT (goods, VAT paid at customs), ZERO (zero-rated), EXEMPT, OUT_OF_SCOPE (left out of the return).
-  vatTreatment String      @default("STANDARD")
-  status      HqBillStatus @default(OPEN)
-  date        DateTime
-  dueDate     DateTime
-  currency    String       @default("GBP")
-  perGbp      Decimal      @default(1) @db.Decimal(18, 8)
-  netMinor    Int
-  taxMinor    Int          @default(0)
-  totalMinor  Int
-  paidMinor   Int          @default(0)
-  notes       String?
-  voidedAt    DateTime?
-  createdById String?
-  createdAt   DateTime     @default(now())
+  vatTreatment String       @default("STANDARD")
+  status       HqBillStatus @default(OPEN)
+  date         DateTime
+  dueDate      DateTime
+  currency     String       @default("GBP")
+  perGbp       Decimal      @default(1) @db.Decimal(18, 8)
+  netMinor     Int
+  taxMinor     Int          @default(0)
+  totalMinor   Int
+  paidMinor    Int          @default(0)
+  notes        String?
+  voidedAt     DateTime?
+  createdById  String?
+  createdAt    DateTime     @default(now())
 
   project   HqProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   projectId String? // a cost for a client project (freelancer, licence)
@@ -1589,7 +1614,9 @@ enum ZatcaEnv {
   PRODUCTION
 }
 
-/** A till registered with ZATCA as an e-invoicing device ("EGS unit"), with its own key and certificate. */
+/**
+ * A till registered with ZATCA as an e-invoicing device ("EGS unit"), with its own key and certificate.
+ */
 model ZatcaDevice {
   id                  String    @id @default(cuid())
   organizationId      String
@@ -1610,7 +1637,9 @@ model ZatcaDevice {
   invoices ZatcaInvoice[]
 }
 
-/** The signed e-invoice (or credit note) for a sale, and where it is with ZATCA. */
+/**
+ * The signed e-invoice (or credit note) for a sale, and where it is with ZATCA.
+ */
 model ZatcaInvoice {
   saleId         String      @id
   sale           Sale        @relation(fields: [saleId], references: [id], onDelete: Cascade)
@@ -1681,4 +1710,202 @@ model HqZatcaDoc {
 
   @@index([docKind, docId])
   @@index([status, nextAttemptAt])
+}
+
+// ---------------- HQ phase 2 of the ERP cycle: sales orders, stock and delivery notes ----------------
+
+enum HqOrderStatus {
+  DRAFT
+  CONFIRMED // stock is promised to it
+  PARTLY_DELIVERED
+  DELIVERED
+  CLOSED // delivered and invoiced, or closed by hand with nothing more to send
+  CANCELLED
+}
+
+/**
+ * A client's order: confirmed, then delivered on one or more delivery notes, then invoiced.
+ */
+model HqSalesOrder {
+  id              String        @id @default(cuid())
+  number          String        @unique // MPS-2026-K7Q3M
+  client          HqClient      @relation(fields: [clientId], references: [id])
+  clientId        String
+  quote           HqQuote?      @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  quoteId         String?       @unique
+  title           String?
+  clientRef       String? // the client's own purchase order number
+  status          HqOrderStatus @default(DRAFT)
+  orderDate       DateTime
+  deliveryDate    DateTime? // when the client expects it
+  deliveryAddress String?
+  currency        String        @default("GBP")
+  perGbp          Decimal       @default(1) @db.Decimal(18, 8)
+  subtotalMinor   Int           @default(0)
+  discountMinor   Int           @default(0)
+  taxMinor        Int           @default(0)
+  totalMinor      Int           @default(0)
+  notes           String?
+  terms           String?
+  confirmedAt     DateTime?
+  closedAt        DateTime?
+  createdById     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  lines      HqLine[]
+  deliveries HqDeliveryNote[]
+  invoices   HqInvoice[]
+
+  @@index([status])
+  @@index([clientId])
+}
+
+enum HqDeliveryStatus {
+  DRAFT
+  DELIVERED
+  CANCELLED
+}
+
+/**
+ * What left the warehouse for a sales order. Delivered: stock goes down at its average cost (Dr cost of sales /
+ * Cr stock) and each serial number is marked as delivered.
+ */
+model HqDeliveryNote {
+  id           String           @id @default(cuid())
+  number       String           @unique // MPD-2026-K7Q3M
+  salesOrder   HqSalesOrder     @relation(fields: [salesOrderId], references: [id])
+  salesOrderId String
+  status       HqDeliveryStatus @default(DRAFT)
+  date         DateTime
+  deliverTo    String?
+  carrier      String? // driver, courier or vehicle
+  receivedBy   String? // who signed for it
+  notes        String?
+  deliveredAt  DateTime?
+  cancelledAt  DateTime?
+  createdById  String?
+  createdAt    DateTime         @default(now())
+
+  lines HqDeliveryLine[]
+
+  @@index([salesOrderId])
+  @@index([status, date])
+}
+
+model HqDeliveryLine {
+  id            String         @id @default(cuid())
+  delivery      HqDeliveryNote @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  deliveryId    String
+  orderLineId   String
+  item          HqItem?        @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  itemId        String?
+  position      Int            @default(0)
+  description   String
+  quantity      Decimal        @db.Decimal(12, 3)
+  unitCostMinor Int            @default(0) // average cost when it went out, in the books' currency
+  serials       String[]       @default([])
+
+  @@index([deliveryId])
+  @@index([orderLineId])
+}
+
+enum HqReceiptKind {
+  PURCHASE // bought from a supplier: Dr stock / Cr goods received not billed, cleared by the supplier's bill
+  OPENING // stock already on the shelf when the books started: Dr stock / Cr retained earnings
+}
+
+/**
+ * Goods received into the warehouse. Phase 3 adds purchase orders and matches these to them and to the bill.
+ */
+model HqReceipt {
+  id          String        @id @default(cuid())
+  number      String        @unique // MPR-2026-K7Q3M
+  kind        HqReceiptKind @default(PURCHASE)
+  supplier    HqSupplier?   @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierId  String?
+  reference   String? // the supplier's delivery note number
+  date        DateTime
+  currency    String        @default("GBP")
+  perGbp      Decimal       @default(1) @db.Decimal(18, 8)
+  totalMinor  Int           @default(0) // cost of the goods, in its currency, before VAT
+  notes       String?
+  status      String        @default("RECEIVED") // RECEIVED or CANCELLED
+  cancelledAt DateTime?
+  createdById String?
+  createdAt   DateTime      @default(now())
+
+  lines HqReceiptLine[]
+
+  @@index([date])
+}
+
+model HqReceiptLine {
+  id            String    @id @default(cuid())
+  receipt       HqReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  receiptId     String
+  item          HqItem    @relation(fields: [itemId], references: [id])
+  itemId        String
+  position      Int       @default(0)
+  quantity      Decimal   @db.Decimal(12, 3)
+  unitCostMinor Int // in the receipt's currency
+  serials       String[]  @default([])
+
+  @@index([receiptId])
+}
+
+enum HqStockMoveKind {
+  RECEIPT
+  OPENING
+  DELIVERY
+  ADJUST
+  CANCEL // a receipt or delivery note undone
+}
+
+/**
+ * Every change to the quantity on hand, with its value in the books' currency. The item keeps the running
+ * quantity and average cost.
+ */
+model HqStockMove {
+  id            String          @id @default(cuid())
+  item          HqItem          @relation(fields: [itemId], references: [id])
+  itemId        String
+  date          DateTime
+  kind          HqStockMoveKind
+  quantity      Decimal         @db.Decimal(12, 3) // + in, - out
+  unitCostMinor Int
+  valueMinor    Int // + in, - out
+  onHandAfter   Decimal         @db.Decimal(12, 3)
+  source        String? // RECEIPT, DELIVERY, ADJUST
+  sourceId      String?
+  reference     String?
+  reason        String?
+  serials       String[]        @default([])
+  userId        String?
+  createdAt     DateTime        @default(now())
+
+  @@index([itemId, date])
+  @@index([source, sourceId])
+}
+
+enum HqSerialStatus {
+  IN_STOCK
+  DELIVERED
+  WRITTEN_OFF
+}
+
+model HqSerial {
+  id         String         @id @default(cuid())
+  item       HqItem         @relation(fields: [itemId], references: [id])
+  itemId     String
+  serial     String
+  status     HqSerialStatus @default(IN_STOCK)
+  receiptId  String?
+  deliveryId String?
+  clientId   String? // who has it, once delivered (for warranty look-ups)
+  updatedAt  DateTime       @updatedAt
+  createdAt  DateTime       @default(now())
+
+  @@unique([itemId, serial])
+  @@index([serial])
 }

@@ -11,6 +11,7 @@ import { phoneOf } from "@/lib/server/hq-pdf";
 import { shareText } from "@/lib/hq/share";
 import { companyDetails } from "@/lib/server/company";
 import { quoteAction, quoteToInvoice } from "@/lib/server/actions/hq-sales";
+import { quoteToOrder } from "@/lib/server/actions/hq-orders";
 import { QUOTE_STATUS } from "@/lib/hq/labels";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/hq/money";
@@ -30,7 +31,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const h = await requireHq("quotes.view");
   const { id } = await params;
   const { error } = await searchParams;
-  const q = await db.hqQuote.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" } }, invoice: { select: { id: true, number: true } } } });
+  const q = await db.hqQuote.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" } }, invoice: { select: { id: true, number: true } }, salesOrder: { select: { id: true, number: true } } } });
   if (!q) notFound();
   const edit = h.can("quotes.edit");
   const link = `${await appUrl()}/q/${q.publicToken}`;
@@ -52,8 +53,12 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           {edit && q.status === "DRAFT" && <Op id={q.id} op="mark-sent" label="Mark as sent" />}
           {edit && q.status === "SENT" && <><Op id={q.id} op="accepted" label="Mark accepted" /><Op id={q.id} op="declined" label="Mark declined" /></>}
           {edit && (q.status === "ACCEPTED" || q.status === "DECLINED") && <Op id={q.id} op="reopen" label="Reopen" />}
-          {h.can("invoices.edit") && (q.status === "ACCEPTED" || q.status === "SENT") && !q.invoice && (
-            <form action={quoteToInvoice}><input type="hidden" name="id" value={q.id} /><button className="btn-primary">Turn into invoice</button></form>
+          {h.can("orders.edit") && (q.status === "ACCEPTED" || q.status === "SENT") && !q.invoice && !q.salesOrder && (
+            <form action={quoteToOrder}><input type="hidden" name="id" value={q.id} /><button className="btn-primary">Turn into sales order</button></form>
+          )}
+          {q.salesOrder && <Link href={`/platform/orders/${q.salesOrder.id}`} className="btn-secondary">Order {q.salesOrder.number}</Link>}
+          {h.can("invoices.edit") && (q.status === "ACCEPTED" || q.status === "SENT") && !q.invoice && !q.salesOrder && (
+            <form action={quoteToInvoice}><input type="hidden" name="id" value={q.id} /><button className="btn-secondary">Turn into invoice</button></form>
           )}
           {q.invoice && <Link href={`/platform/invoices/${q.invoice.id}`} className="btn-secondary">Invoice {q.invoice.number}</Link>}
           <DocActions pdf={`/api/hq/pdf/quote/${q.id}`} whatsapp={q.status === "DRAFT" ? null : {

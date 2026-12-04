@@ -9,7 +9,8 @@ export type HqKey =
   | "BANK" | "DEBTORS" | "CREDITORS" | "VAT_OUTPUT" | "VAT_INPUT" | "CAPITAL" | "RETAINED"
   | "SALES" | "SALES_WEB" | "SALES_POS" | "SALES_RESALE" | "SALES_SUPPORT" | "SALES_IT" | "OTHER_INCOME"
   | "GENERAL_EXPENSES" | "FX" | "SUSPENSE"
-  | "VAT_CONTROL" | "CT_OWED" | "CT_EXPENSE" | "PAYMENTS";
+  | "VAT_CONTROL" | "CT_OWED" | "CT_EXPENSE" | "PAYMENTS"
+  | "STOCK" | "GRNI" | "COGS" | "STOCK_ADJ";
 
 export interface HqChartAccount { code: string; name: string; type: AccountType; key?: HqKey; isBank?: boolean; cos?: boolean }
 
@@ -22,7 +23,9 @@ export const HQ_CHART: HqChartAccount[] = [
   { code: "1200", name: "Business current account", type: "ASSET", key: "BANK", isBank: true },
   { code: "1210", name: "Business savings account", type: "ASSET", isBank: true },
   { code: "1250", name: "Stripe and PayPal balances", type: "ASSET", key: "PAYMENTS", isBank: true },
+  { code: "1300", name: "Stock", type: "ASSET", key: "STOCK" },
   { code: "2100", name: "Trade creditors (you owe suppliers)", type: "LIABILITY", key: "CREDITORS" },
+  { code: "2150", name: "Goods received, not yet billed", type: "LIABILITY", key: "GRNI" },
   { code: "2109", name: "Accruals", type: "LIABILITY" },
   { code: "2200", name: "VAT on sales", type: "LIABILITY", key: "VAT_OUTPUT" },
   { code: "2201", name: "VAT on purchases", type: "LIABILITY", key: "VAT_INPUT" },
@@ -45,6 +48,8 @@ export const HQ_CHART: HqChartAccount[] = [
   { code: "5000", name: "Third-party software and licences (resold)", type: "EXPENSE", cos: true },
   { code: "5100", name: "Subcontractors and freelancers", type: "EXPENSE", cos: true },
   { code: "5200", name: "Hosting and servers for clients", type: "EXPENSE", cos: true },
+  { code: "5300", name: "Cost of hardware and goods sold", type: "EXPENSE", key: "COGS", cos: true },
+  { code: "5400", name: "Stock adjustments and write-offs", type: "EXPENSE", key: "STOCK_ADJ", cos: true },
   { code: "6000", name: "Salaries", type: "EXPENSE" },
   { code: "6010", name: "Employer's National Insurance", type: "EXPENSE" },
   { code: "6020", name: "Pensions", type: "EXPENSE" },
@@ -86,7 +91,9 @@ export const HQ_CHART_SA: HqChartAccount[] = [
   { code: "1210", name: "Second bank account", type: "ASSET", isBank: true },
   { code: "1220", name: "Petty cash", type: "ASSET", isBank: true },
   { code: "1250", name: "Card and payment gateway balances", type: "ASSET", key: "PAYMENTS", isBank: true },
+  { code: "1300", name: "Inventory", type: "ASSET", key: "STOCK" },
   { code: "2100", name: "Trade payables (you owe suppliers)", type: "LIABILITY", key: "CREDITORS" },
+  { code: "2150", name: "Goods received, not yet invoiced", type: "LIABILITY", key: "GRNI" },
   { code: "2109", name: "Accrued expenses", type: "LIABILITY" },
   { code: "2200", name: "Output VAT (on sales)", type: "LIABILITY", key: "VAT_OUTPUT" },
   { code: "2201", name: "Input VAT (on purchases)", type: "LIABILITY", key: "VAT_INPUT" },
@@ -113,8 +120,9 @@ export const HQ_CHART_SA: HqChartAccount[] = [
   { code: "5000", name: "Third-party software and licences (resold)", type: "EXPENSE", cos: true },
   { code: "5100", name: "Subcontractors", type: "EXPENSE", cos: true },
   { code: "5200", name: "Hosting and servers for clients", type: "EXPENSE", cos: true },
-  { code: "5300", name: "Cost of MEP materials and equipment sold", type: "EXPENSE", cos: true },
+  { code: "5300", name: "Cost of goods sold (hardware and MEP materials)", type: "EXPENSE", key: "COGS", cos: true },
   { code: "5310", name: "Freight, customs and clearing", type: "EXPENSE", cos: true },
+  { code: "5400", name: "Inventory adjustments and write-offs", type: "EXPENSE", key: "STOCK_ADJ", cos: true },
   { code: "6000", name: "Salaries (basic)", type: "EXPENSE" },
   { code: "6005", name: "Housing and transport allowances", type: "EXPENSE" },
   { code: "6010", name: "GOSI (employer)", type: "EXPENSE" },
@@ -293,8 +301,12 @@ export function cashFlow(journals: { lines: { accountId: string; debit: number; 
 
 // ---------------- VAT (phase 4) ----------------
 
-/** Costs that are outside the scope of VAT and so left out of box 7: wages, pensions, depreciation, exchange differences, Corporation Tax. */
+/**
+ * Costs left out of box 7: wages, pensions, depreciation, exchange differences and Corporation Tax are outside the
+ * scope of VAT, and the cost of stock sold or written off was counted when the goods were bought.
+ */
 const OUTSIDE_VAT = new Set(["6000", "6010", "6020", "6030", "6900", "7900", "8000"]);
+const STOCK_COSTS = new Set(["COGS", "STOCK_ADJ"]);
 
 /**
  * The nine boxes of a VAT return from the period's balances (accrual basis). Boxes 1-5 in pence; 6-9 in whole
@@ -306,8 +318,10 @@ export function vatBoxes(b: Balance[]) {
   const box1 = out ? out.credit - out.debit : 0;
   const box4 = inp ? inp.debit - inp.credit : 0;
   const sales = b.filter((a) => a.type === "INCOME").reduce((n, a) => n + a.balance, 0);
-  const purchases = b.filter((a) => a.type === "EXPENSE" && !OUTSIDE_VAT.has(a.code)).reduce((n, a) => n + a.balance, 0)
-    + b.filter((a) => a.type === "ASSET" && a.code < "1000" && !/depreciation/i.test(a.name)).reduce((n, a) => n + Math.max(0, a.debit - a.credit), 0);
+  const purchases = b.filter((a) => a.type === "EXPENSE" && !OUTSIDE_VAT.has(a.code) && !STOCK_COSTS.has(a.key ?? "")).reduce((n, a) => n + a.balance, 0)
+    + b.filter((a) => a.type === "ASSET" && a.code < "1000" && !/depreciation/i.test(a.name)).reduce((n, a) => n + Math.max(0, a.debit - a.credit), 0)
+    // Stock bought: the supplier's bill clears "goods received, not yet billed".
+    + b.filter((a) => a.key === "GRNI").reduce((n, a) => n + a.debit, 0);
   const pounds = (p: number) => (p >= 0 ? Math.floor(p / 100) : -Math.floor(-p / 100));
   return { box1, box2: 0, box3: box1, box4, box5: box1 - box4, box6: pounds(sales), box7: pounds(purchases), box8: 0, box9: 0 };
 }
