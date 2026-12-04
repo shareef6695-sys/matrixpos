@@ -1,6 +1,9 @@
 import "server-only";
-import { hqName, registrationLine } from "@/lib/legal";
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { LEGAL, hqName, registrationLine } from "@/lib/legal";
+import { PDFDocument, rgb, type Color, type PDFPage } from "pdf-lib";
+import { clean, textKit, type TextKit } from "./pdf-text";
+import { hasArabic } from "@/lib/hq/bidi";
+import { isSaudiHq } from "@/lib/hq/base";
 import { db } from "./db";
 import { billTo } from "./hq-docs";
 import { companyDetails } from "@/lib/server/company";
@@ -10,9 +13,9 @@ import { taxDoc, type DocData } from "@/components/hq/HqDocument";
 import { docZatca } from "./hq-zatca";
 import { qrPath } from "@/lib/qr";
 
-export type DocKind = "quote" | "invoice" | "credit";
+export type DocKind = "quote" | "invoice" | "credit" | "order";
 
-/** A quote, invoice or credit note ready to render, with what's needed to send it. */
+/** A quote, invoice, credit note or sales order ready to render, with what's needed to send it. */
 export interface LoadedDoc { d: DocData; token: string; clientId: string | null; phone: string | null; draft: boolean }
 
 const lines = { orderBy: { position: "asc" as const } };
@@ -27,7 +30,7 @@ export async function loadDoc(kind: DocKind, where: { id: string } | { publicTok
       d: {
         kind: "invoice", number: inv.number, title: inv.title, status: inv.status, currency: inv.currency, issueDate: inv.issueDate, endDate: inv.dueDate,
         subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, taxMinor: inv.taxMinor, totalMinor: inv.totalMinor, paidMinor: inv.paidMinor,
-        notes: inv.notes, terms: inv.terms, billToName: to.billToName ?? inv.client.name, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: inv.lines,
+        notes: inv.notes, terms: inv.terms, billToName: to.billToName ?? inv.client.name, billToNameAr: inv.client.nameAr, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: inv.lines,
         zatca: await docZatca("INVOICE", inv.id),
       },
     };
@@ -41,7 +44,20 @@ export async function loadDoc(kind: DocKind, where: { id: string } | { publicTok
       d: {
         kind: "quote", number: q.number, title: q.title, status: q.status, currency: q.currency, issueDate: q.issueDate, endDate: q.expiryDate,
         subtotalMinor: q.subtotalMinor, discountMinor: q.discountMinor, taxMinor: q.taxMinor, totalMinor: q.totalMinor, notes: q.notes, terms: q.terms,
-        billToName: to.billToName, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: q.lines,
+        billToName: to.billToName, billToNameAr: q.client.nameAr, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: q.lines,
+      },
+    };
+  }
+  if (kind === "order") {
+    const o = await db.hqSalesOrder.findUnique({ where: { id: (where as { id: string }).id ?? "" }, include: { lines, client: { include: { contacts: true } } } });
+    if (!o) return null;
+    const to = billTo(o.client);
+    return {
+      token: "", clientId: o.clientId, phone: phoneOf(o.client), draft: o.status === "DRAFT",
+      d: {
+        kind: "order", number: o.number, title: o.title, status: o.status, currency: o.currency, issueDate: o.orderDate, endDate: o.deliveryDate, clientRef: o.clientRef,
+        subtotalMinor: o.subtotalMinor, discountMinor: o.discountMinor, taxMinor: o.taxMinor, totalMinor: o.totalMinor, notes: o.notes, terms: o.terms,
+        billToName: to.billToName, billToNameAr: o.client.nameAr, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: o.lines,
       },
     };
   }
@@ -53,7 +69,7 @@ export async function loadDoc(kind: DocKind, where: { id: string } | { publicTok
     d: {
       kind: "credit", against: inv.number, number: c.number, title: c.reason, status: c.status, currency: c.currency, issueDate: c.date, endDate: null,
       subtotalMinor: c.subtotalMinor, discountMinor: c.discountMinor, taxMinor: c.taxMinor, totalMinor: c.totalMinor,
-      notes: null, terms: null, billToName: inv.billToName ?? inv.client.name, billToAddress: inv.billToAddress, billToEmail: inv.billToEmail, billToVatNumber: inv.billToVatNumber, lines: c.lines,
+      notes: null, terms: null, billToName: inv.billToName ?? inv.client.name, billToNameAr: inv.client.nameAr, billToAddress: inv.billToAddress, billToEmail: inv.billToEmail, billToVatNumber: inv.billToVatNumber, lines: c.lines,
       zatca: await docZatca("CREDIT_NOTE", c.id),
     },
   };
@@ -64,145 +80,197 @@ export function phoneOf(c: { phone: string | null; contacts?: { phone: string | 
   return c.phone || contact?.phone || null;
 }
 
-export const pdfName = (d: DocData) => `${d.kind === "credit" ? "Credit note" : d.kind === "quote" ? "Quote" : d.status === "PAID" ? "Receipt" : "Invoice"} ${d.number}.pdf`;
+export const pdfName = (d: DocData) => `${d.kind === "credit" ? "Credit note" : d.kind === "quote" ? "Quote" : d.kind === "order" ? "Sales order" : d.status === "PAID" ? "Receipt" : "Invoice"} ${d.number}.pdf`;
 
 // ---------------- Drawing ----------------
-
-// The standard PDF fonts only cover Western European characters; anything else is shown as "?".
-const OK = /[\n\r\x20-\x7e\xa0-\xff€‘’“”–—•…]/;
-const clean = (s: string) => [...s.replace(/\t/g, "  ").replace(/[  ]/g, " ")].map((c) => (OK.test(c) ? c : "?")).join("");
 
 const A4 = { w: 595.28, h: 841.89 }, M = 50;
 const INK = rgb(0.12, 0.16, 0.22), MUTED = rgb(0.39, 0.45, 0.55), BRAND = rgb(0.36, 0.13, 0.71), RULE = rgb(0.82, 0.85, 0.89);
 
-/** Splits text into lines no wider than `width`, keeping the line breaks typed. */
-function wrap(text: string, font: PDFFont, size: number, width: number) {
-  const out: string[] = [];
-  for (const para of clean(text).split(/\r?\n/)) {
-    let line = "";
-    for (const word of para.split(" ")) {
-      const next = line ? `${line} ${word}` : word;
-      if (font.widthOfTextAtSize(next, size) <= width) { line = next; continue; }
-      if (line) out.push(line);
-      // A single word longer than the line is cut.
-      let w = word;
-      while (font.widthOfTextAtSize(w, size) > width && w.length > 1) {
-        let n = w.length - 1;
-        while (n > 1 && font.widthOfTextAtSize(w.slice(0, n), size) > width) n--;
-        out.push(w.slice(0, n));
-        w = w.slice(n);
-      }
-      line = w;
-    }
-    out.push(line);
+/** An A4 PDF drawn top to bottom, starting a new page when it runs out of room. */
+class Sheet {
+  page: PDFPage;
+  y = A4.h - M;
+  onNewPage: (() => void) | null = null;
+  constructor(readonly pdf: PDFDocument, readonly k: TextKit) { this.page = pdf.addPage([A4.w, A4.h]); }
+  text(t: string, x: number, size = 9.5, b = false, color: Color = INK) { this.k.draw(this.page, t, x, this.y, size, b, color); }
+  right(t: string, xr: number, size = 9.5, b = false, color: Color = INK) { this.text(t, xr - this.k.width(t, size, b), size, b, color); }
+  rule(thick = 0.4, at = this.y) { this.page.drawLine({ start: { x: M, y: at }, end: { x: A4.w - M, y: at }, thickness: thick, color: RULE }); }
+  /** Moves to a new page if fewer than h points are left. */
+  room(h: number) {
+    if (this.y - h >= M + 20) return false;
+    this.page = this.pdf.addPage([A4.w, A4.h]);
+    this.y = A4.h - M;
+    this.onNewPage?.();
+    return true;
   }
-  return out;
+  para(t: string, size = 9.5, b = false, color: Color = INK) {
+    for (const l of this.k.wrap(t, size, A4.w - 2 * M, b)) { this.room(size + 4); this.text(l, M, size, b, color); this.y -= size + 3; }
+    this.y -= 6;
+  }
+
+  /** The seller on the left and the document's title, number and dates on the right. */
+  header(s: Company, heading: string, arabic: string | null, number: string, meta: string[], vat = true) {
+    const top = this.y;
+    this.text(s.name, M, 16, true, BRAND); this.y -= 18;
+    if (isSaudiHq() && LEGAL.companyAr) { this.text(LEGAL.companyAr, M, 13, true, BRAND); this.y -= 17; }
+    for (const l of [...s.address, s.email, s.phone, s.website, registrationLine(s.companyNumber, s.country), vat && s.vatNumber ? `VAT no. ${s.vatNumber}` : ""].filter(Boolean)) { this.text(l, M, 9, false, MUTED); this.y -= 12; }
+    const leftEnd = this.y;
+    this.y = top;
+    this.right(heading, A4.w - M, 18, true); this.y -= 18;
+    if (arabic) { this.right(arabic, A4.w - M, 14, true); this.y -= 18; }
+    this.right(number, A4.w - M, 10, true); this.y -= 18;
+    for (const m of meta) { this.right(m, A4.w - M); this.y -= 13; }
+    this.y = Math.min(this.y, leftEnd) - 18;
+  }
+
+  /** One or two blocks side by side, such as who it's for and where it goes. */
+  parties(blocks: { label: string; lines: string[] }[]) {
+    const top = this.y;
+    let end = top;
+    const w = blocks.length > 1 ? (A4.w - 2 * M) / 2 - 10 : 300;
+    blocks.forEach((b, i) => {
+      this.y = top;
+      const x = M + i * (w + 20);
+      this.text(b.label.toUpperCase(), x, 8, true, MUTED); this.y -= 13;
+      // The first line (a name) is bold; empty lines are left out.
+      b.lines.forEach((l, j) => {
+        if (!l) return;
+        for (const t of this.k.wrap(l, j ? 9.5 : 10.5, w, !j)) { this.text(t, x, j ? 9.5 : 10.5, !j); this.y -= (j ? 12 : 13) + (hasArabic(t) ? 3 : 0); }
+      });
+      end = Math.min(end, this.y);
+    });
+    this.y = end - 12;
+  }
+
+  /** A table: the first column takes what the others leave and wraps; the rest are right-aligned. */
+  table(cols: { label: string; w: number }[], rows: { cells: string[]; sub?: string }[]) {
+    const descW = A4.w - 2 * M - cols.slice(1).reduce((n, c) => n + c.w, 0) - 10;
+    const head = () => {
+      this.text(cols[0].label.toUpperCase(), M, 8, true, MUTED);
+      let x = M + descW + 10;
+      for (const c of cols.slice(1)) { x += c.w; this.right(c.label.toUpperCase(), x, 8, true, MUTED); }
+      this.y -= 6; this.rule(0.8); this.y -= 14;
+    };
+    head();
+    this.onNewPage = head;
+    for (const r of rows) {
+      const desc = this.k.wrap(r.cells[0], 9.5, descW);
+      const sub = r.sub ? this.k.wrap(r.sub, 8, descW) : [];
+      this.room(desc.length * 12 + sub.length * 10 + 8);
+      const rowTop = this.y;
+      let x = M + descW + 10;
+      cols.slice(1).forEach((c, i) => { x += c.w; this.right(r.cells[i + 1] ?? "", x); });
+      for (const t of desc) { this.text(t, M); this.y -= 12; }
+      for (const t of sub) { this.text(t, M, 8, false, MUTED); this.y -= 10; }
+      this.y = Math.min(this.y, rowTop - 12) - 4;
+      this.rule(0.4, this.y + 6);
+      this.y -= 6;
+    }
+    this.onNewPage = null;
+  }
+
+  totals(rows: [label: string, value: string, bold?: boolean, size?: number][]) {
+    this.y -= 4;
+    for (const [label, value, b = false, size = 9.5] of rows) {
+      this.room(16);
+      this.right(label, A4.w - M - 95, size, b); this.right(value, A4.w - M, size, b);
+      this.y -= size + 5;
+    }
+    this.y -= 10;
+  }
+
+  /** Lines to sign on, side by side. */
+  signatures(labels: { label: string; value?: string }[]) {
+    this.room(70);
+    this.y -= 30;
+    const w = (A4.w - 2 * M) / labels.length - 20;
+    labels.forEach((l, i) => {
+      const x = M + i * (w + 20);
+      if (l.value) this.text(l.value, x, 9.5);
+      this.page.drawLine({ start: { x, y: this.y - 6 }, end: { x: x + w, y: this.y - 6 }, thickness: 0.6, color: MUTED });
+      this.k.draw(this.page, l.label, x, this.y - 18, 8, false, MUTED);
+    });
+    this.y -= 30;
+  }
+
+  /** Page numbers when it runs over a page; the finished file. */
+  async save() {
+    const pages = this.pdf.getPages();
+    if (pages.length > 1) pages.forEach((p, i) => { const t = `Page ${i + 1} of ${pages.length}`; p.drawText(t, { x: A4.w - M - this.k.reg.widthOfTextAtSize(t, 8), y: M - 20, size: 8, font: this.k.reg, color: MUTED }); });
+    return this.pdf.save();
+  }
 }
 
-/** The same quote, invoice or credit note as the page shows, as an A4 PDF. */
-export async function docPdf(d: DocData): Promise<Uint8Array> {
+type Company = Awaited<ReturnType<typeof companyDetails>>;
+
+/** A new A4 PDF with its title and author set. */
+export async function newSheet(title: string) {
   const s = await companyDetails();
   const pdf = await PDFDocument.create();
-  pdf.setTitle(clean(pdfName(d).replace(/\.pdf$/, "")));
+  pdf.setTitle(clean(title));
   pdf.setAuthor(clean(s.name));
   pdf.setCreator(hqName());
-  const reg = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  let page: PDFPage = pdf.addPage([A4.w, A4.h]);
-  let y = A4.h - M;
-  const text = (t: string, x: number, size = 9.5, f = reg, color = INK) => page.drawText(clean(t), { x, y, size, font: f, color });
-  const right = (t: string, xr: number, size = 9.5, f = reg, color = INK) => page.drawText(clean(t), { x: xr - f.widthOfTextAtSize(clean(t), size), y, size, font: f, color });
-  const room = (h: number) => { if (y - h < M + 20) { page = pdf.addPage([A4.w, A4.h]); y = A4.h - M; } };
+  return { s, sheet: new Sheet(pdf, await textKit(pdf)) };
+}
+
+export const qtyText = (q: unknown) => Number(q).toLocaleString("en-GB", { maximumFractionDigits: 3 });
+
+/** The same quote, invoice, credit note or sales order as the page shows, as an A4 PDF. */
+export async function docPdf(d: DocData): Promise<Uint8Array> {
+  const { s, sheet } = await newSheet(pdfName(d).replace(/\.pdf$/, ""));
   const money = (n: number) => formatMoney(n, d.currency);
-
   const paid = d.kind === "invoice" && d.status === "PAID";
-  // The Arabic title can't be drawn with the standard PDF fonts; the page and the QR code carry it.
-  const { heading, qrText } = taxDoc(d, s.name, s.vatNumber, paid);
+  const { heading, arabic, qrText } = taxDoc(d, s.name, s.vatNumber, paid);
 
-  // Seller on the left, the document on the right.
-  const top = y;
-  text(s.name, M, 16, bold, BRAND); y -= 18;
-  for (const l of [...s.address, s.email, s.phone, s.website, registrationLine(s.companyNumber, s.country), s.vatNumber ? `VAT no. ${s.vatNumber}` : ""].filter(Boolean)) { text(l, M, 9, reg, MUTED); y -= 12; }
-  const leftEnd = y;
-  y = top;
-  right(heading, A4.w - M, 18, bold); y -= 18;
-  right(d.number, A4.w - M, 10, bold); y -= 18;
-  right(`Date: ${fmtDate(d.issueDate)}`, A4.w - M); y -= 13;
-  if (d.against) { right(`Against invoice: ${d.against}`, A4.w - M); y -= 13; }
-  if (d.endDate) { right(`${d.kind === "quote" ? "Valid until" : "Due"}: ${fmtDate(d.endDate)}`, A4.w - M); y -= 13; }
-  y = Math.min(y, leftEnd) - 18;
+  sheet.header(s, heading, arabic, d.number, [
+    `Date: ${fmtDate(d.issueDate)}`,
+    d.against ? `Against invoice: ${d.against}` : "",
+    d.clientRef ? `Your order: ${d.clientRef}` : "",
+    d.endDate ? `${d.kind === "quote" ? "Valid until" : d.kind === "order" ? "Deliver by" : "Due"}: ${fmtDate(d.endDate)}` : "",
+  ].filter(Boolean));
+  sheet.parties([{
+    label: d.kind === "quote" ? "Prepared for" : d.kind === "order" ? "Ordered by" : d.kind === "credit" ? "Credited to" : "Bill to",
+    lines: [d.billToName, d.billToNameAr ?? "", d.billToAddress ?? "", d.billToEmail ?? "", d.billToVatNumber ? `VAT no. ${d.billToVatNumber}` : ""],
+  }]);
+  if (d.title) { for (const l of sheet.k.wrap(d.title, 11.5, A4.w - 2 * M, true)) { sheet.text(l, M, 11.5, true); sheet.y -= 15; } sheet.y -= 12; }
 
-  text(d.kind === "quote" ? "PREPARED FOR" : d.kind === "credit" ? "CREDITED TO" : "BILL TO", M, 8, bold, MUTED); y -= 13;
-  text(d.billToName, M, 10.5, bold); y -= 13;
-  for (const l of [...(d.billToAddress ? wrap(d.billToAddress, reg, 9.5, 300) : []), d.billToEmail ?? "", d.billToVatNumber ? `VAT no. ${d.billToVatNumber}` : ""].filter(Boolean)) { text(l, M, 9.5); y -= 12; }
-  if (d.title) { y -= 10; for (const l of wrap(d.title, bold, 11.5, A4.w - 2 * M)) { text(l, M, 11.5, bold); y -= 15; } }
-  y -= 12;
-
-  // Lines
   const anyDiscount = d.lines.some((l) => Number(l.discountPct) > 0);
   const anyTax = d.lines.some((l) => Number(l.taxPct) > 0);
-  const cols: { label: string; w: number; get: (l: DocData["lines"][number]) => string }[] = [
-    { label: "QTY", w: 40, get: (l) => Number(l.quantity).toLocaleString("en-GB", { maximumFractionDigits: 3 }) },
-    { label: "PRICE", w: 75, get: (l) => money(l.unitMinor) },
-    ...(anyDiscount ? [{ label: "DISC", w: 40, get: (l: DocData["lines"][number]) => (Number(l.discountPct) ? `${Number(l.discountPct)}%` : "") }] : []),
-    ...(anyTax ? [{ label: "VAT", w: 35, get: (l: DocData["lines"][number]) => `${Number(l.taxPct)}%` }] : []),
-    { label: "AMOUNT", w: 80, get: (l) => money(l.amountMinor) },
-  ];
-  const descW = A4.w - 2 * M - cols.reduce((n, c) => n + c.w, 0) - 10;
-  const header = () => {
-    text("DESCRIPTION", M, 8, bold, MUTED);
-    let x = M + descW + 10;
-    for (const c of cols) { x += c.w; right(c.label, x, 8, bold, MUTED); }
-    y -= 6; page.drawLine({ start: { x: M, y }, end: { x: A4.w - M, y }, thickness: 0.8, color: RULE }); y -= 14;
-  };
-  header();
-  for (const l of d.lines) {
-    const desc = wrap(l.description, reg, 9.5, descW);
-    room(desc.length * 12 + 8);
-    if (y === A4.h - M) header();
-    const rowTop = y;
-    let x = M + descW + 10;
-    for (const c of cols) { x += c.w; right(c.get(l), x); }
-    for (const t of desc) { text(t, M); y -= 12; }
-    y = Math.min(y, rowTop - 12) - 4;
-    page.drawLine({ start: { x: M, y: y + 6 }, end: { x: A4.w - M, y: y + 6 }, thickness: 0.4, color: RULE });
-    y -= 6;
-  }
+  sheet.table(
+    [{ label: "Description", w: 0 }, { label: "Qty", w: 40 }, { label: "Price", w: 75 }, ...(anyDiscount ? [{ label: "Disc", w: 40 }] : []), ...(anyTax ? [{ label: "VAT", w: 35 }] : []), { label: "Amount", w: 80 }],
+    d.lines.map((l) => ({ cells: [l.description, qtyText(l.quantity), money(l.unitMinor), ...(anyDiscount ? [Number(l.discountPct) ? `${Number(l.discountPct)}%` : ""] : []), ...(anyTax ? [`${Number(l.taxPct)}%`] : []), money(l.amountMinor)] })),
+  );
 
-  // Totals
-  const total = (label: string, n: string, b = false, size = 9.5) => { room(16); right(label, A4.w - M - 95, size, b ? bold : reg); right(n, A4.w - M, size, b ? bold : reg); y -= size + 5; };
-  y -= 4;
-  if (d.discountMinor > 0) { total("Subtotal", money(d.subtotalMinor)); total("Discount", `-${money(d.discountMinor)}`); }
-  if (d.taxMinor > 0) total("VAT", money(d.taxMinor));
-  total(`${d.kind === "credit" ? "Total credited" : "Total"} (${d.currency})`, money(d.totalMinor), true, 11.5);
   const due = d.totalMinor - (d.paidMinor ?? 0);
-  if (d.kind === "invoice" && (d.paidMinor ?? 0) > 0) { total("Paid", `-${money(d.paidMinor!)}`); total("Left to pay", money(due), true); }
-  y -= 10;
+  sheet.totals([
+    ...(d.discountMinor > 0 ? [["Subtotal", money(d.subtotalMinor)], ["Discount", `-${money(d.discountMinor)}`]] as [string, string][] : []),
+    ...(d.taxMinor > 0 ? [["VAT", money(d.taxMinor)]] as [string, string][] : []),
+    [`${d.kind === "credit" ? "Total credited" : "Total"} (${d.currency})`, money(d.totalMinor), true, 11.5],
+    ...(d.kind === "invoice" && (d.paidMinor ?? 0) > 0 ? [["Paid", `-${money(d.paidMinor!)}`], ["Left to pay", money(due), true]] as [string, string, boolean?][] : []),
+  ]);
 
-  const para = (t: string, size = 9.5, f = reg, color = INK) => { for (const l of wrap(t, f, size, A4.w - 2 * M)) { room(size + 4); text(l, M, size, f, color); y -= size + 3; } y -= 6; };
-  if (!d.taxMinor && !s.chargeVat) para(`${s.name} is not registered for VAT, so no VAT is charged.`, 8.5, reg, MUTED);
-  if (d.notes) para(d.notes);
+  if (!d.taxMinor && !s.chargeVat) sheet.para(`${s.name} is not registered for VAT, so no VAT is charged.`, 8.5, false, MUTED);
+  if (d.notes) sheet.para(d.notes);
   if (d.kind === "invoice" && due > 0 && d.status !== "VOID" && s.bank.length) {
-    para("How to pay", 10, bold);
-    para(`By bank transfer, using ${d.number} as the reference.`);
-    for (const l of s.bank) para(l);
+    sheet.para("How to pay", 10, true);
+    sheet.para(`By bank transfer, using ${d.number} as the reference.`);
+    for (const l of s.bank) sheet.para(l);
   }
-  if (d.terms) { para("Terms", 8.5, bold, MUTED); para(d.terms, 8.5, reg, MUTED); }
+  if (d.terms) { sheet.para("Terms", 8.5, true, MUTED); sheet.para(d.terms, 8.5, false, MUTED); }
   if (qrText) {
     // The ZATCA QR code, drawn as vector squares.
     const q = qrPath(qrText);
     const size = 100;
-    room(size + 10);
+    sheet.room(size + 10);
+    const { page, y } = sheet;
     page.drawRectangle({ x: M, y: y - size, width: size, height: size, color: rgb(1, 1, 1) });
     page.drawSvgPath(q.path, { x: M, y, scale: size / q.size, color: rgb(0, 0, 0) });
-    page.drawText(d.zatca ? "ZATCA e-invoice" : "ZATCA QR code", { x: M + size + 10, y: y - size / 2, size: 8, font: reg, color: MUTED });
-    y -= size + 10;
+    sheet.y = y - size / 2;
+    sheet.text(d.zatca ? "ZATCA e-invoice" : "ZATCA QR code", M + size + 10, 8, false, MUTED);
+    sheet.y = y - size - 10;
   }
-
-  // Page numbers when it runs over a page.
-  const pages = pdf.getPages();
-  if (pages.length > 1) pages.forEach((p, i) => { const t = `Page ${i + 1} of ${pages.length}`; p.drawText(t, { x: A4.w - M - reg.widthOfTextAtSize(t, 8), y: M - 20, size: 8, font: reg, color: MUTED }); });
-  return pdf.save();
+  return sheet.save();
 }
 
 /** The response for a PDF: shown in the browser to preview and print, or downloaded. */

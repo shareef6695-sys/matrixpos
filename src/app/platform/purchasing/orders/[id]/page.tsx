@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
 import { companyDetails } from "@/lib/server/company";
-import { ErrorBanner, Pill } from "@/components/hq/ui";
-import { PrintButton } from "@/components/PrintButton";
+import { ErrorBanner, Pill, SentBanner } from "@/components/hq/ui";
+import { DocActions } from "@/components/hq/DocActions";
+import { sheetShareText } from "@/lib/server/hq-sheets";
 import { PurchaseLines } from "@/components/hq/PurchaseLines";
 import { poAction } from "@/lib/server/actions/hq-purchasing";
 import { purchasingRules } from "@/lib/server/hq-purchasing";
@@ -27,10 +28,10 @@ function Op({ id, op, label, primary, danger }: { id: string; op: string; label:
   );
 }
 
-export default async function PoPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function PoPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; sent?: string }> }) {
   const h = await requireHq("purchasing.view");
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, sent } = await searchParams;
   const o = await db.hqPurchaseOrder.findUnique({
     where: { id },
     include: {
@@ -73,7 +74,14 @@ export default async function PoPage({ params, searchParams }: { params: Promise
           {edit && o.status === "APPROVED" && <Op id={o.id} op="sent" label="Mark as sent to supplier" primary />}
           {edit && receivable && <Link href={`/platform/purchasing/orders/${o.id}/receive`} className="btn-primary">Receive goods</Link>}
           {edit && h.can("accounts.edit") && billable && <Link href={`/platform/purchasing/orders/${o.id}/bill`} className="btn-primary">Enter supplier&apos;s bill</Link>}
-          {!["DRAFT", "AWAITING_APPROVAL"].includes(o.status) && <PrintButton label="Print" />}
+          {!["DRAFT", "AWAITING_APPROVAL"].includes(o.status) && (
+            <DocActions pdf={`/api/hq/pdf/po/${o.id}`}
+              email={edit && o.status !== "CANCELLED" ? { kind: "po", id: o.id, to: o.supplier.email } : null}
+              whatsapp={o.status === "CANCELLED" ? null : {
+                phone: o.supplier.phone,
+                text: await sheetShareText("po", o.id, o.supplier.name, `our purchase order ${o.number} for ${formatMoney(o.totalMinor, o.currency)}`),
+              }} />
+          )}
           {edit && ["APPROVED", "SENT", "PARTLY_RECEIVED", "RECEIVED"].includes(o.status) && <Op id={o.id} op="close" label="Close" />}
           {edit && o.status === "CLOSED" && <Op id={o.id} op="reopen" label="Reopen" />}
           {edit && !["CLOSED", "CANCELLED"].includes(o.status) && !live && <Op id={o.id} op="cancel" label="Cancel order" danger />}
@@ -81,6 +89,7 @@ export default async function PoPage({ params, searchParams }: { params: Promise
         </div>
       </div>
       <ErrorBanner error={error} />
+      <SentBanner sent={sent} />
       {o.status === "AWAITING_APPROVAL" && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 print:hidden">{fmtBase(o.baseMinor)} with VAT is over the {fmtBase(rules.limit)} limit, so the owner needs to approve this order before it goes to the supplier.</p>}
 
       <div className="mb-4 print:hidden">

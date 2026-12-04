@@ -9,6 +9,10 @@ export function ErrorBanner({ error }: { error?: string }) {
   return error ? <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error.slice(0, 300)}</div> : null;
 }
 
+export function SentBanner({ sent, what = "Emailed with the PDF attached." }: { sent?: string; what?: string }) {
+  return sent ? <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 print:hidden">{what}</div> : null;
+}
+
 export function Tabs({ base, current, tabs }: { base: string; current: string; tabs: [string, string][] }) {
   return (
     <div className="mb-4 flex flex-wrap gap-2">
