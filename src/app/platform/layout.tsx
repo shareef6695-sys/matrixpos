@@ -14,6 +14,7 @@ export const generateMetadata = () => ({ title: hqName(), robots: { index: false
 // Modules and their sub-modules. A module with a title folds open in the sidebar; one without is a single link.
 const NAV: { title: string | null; icon: IconName; items: [string, string, IconName, HqPermission][] }[] = [
   { title: null, icon: "home", items: [["/platform/home", "Dashboard", "home", "dashboard.view"]] },
+  { title: null, icon: "contracts", items: [["/platform/approvals", "Approvals", "contracts", "self.service"]] },
   { title: "Sales", icon: "leads", items: [
     ["/platform/leads", "Leads", "leads", "leads.view"],
     ["/platform/clients", "Clients", "clients", "clients.view"],
@@ -52,6 +53,8 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
     ["/platform/accounts/reports", "Reports", "reports", "accounts.view"],
     ["/platform/accounts/chart", "Chart of accounts", "books", "accounts.view"],
     ["/platform/accounts/journals", "Journals", "books", "accounts.view"],
+    ["/platform/accounts/assets", "Fixed assets", "catalogue", "accounts.view"],
+    ["/platform/accounts/budgets", "Budgets", "reports", "accounts.view"],
     ["/platform/accounts/vat", "VAT", "reports", "accounts.view"],
     ["/platform/accounts/year-end", "Year end", "reports", "accounts.view"],
     ["/platform/accounts/settings", "Lock date", "books", "accounts.view"],

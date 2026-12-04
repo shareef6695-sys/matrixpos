@@ -105,6 +105,11 @@ export const PAYRUN_STATUS: Record<string, { label: string; cls: string }> = {
   PAID: { label: "Paid", cls: "bg-emerald-100 text-emerald-800" },
 };
 
+export const ASSET_STATUS: Record<string, { label: string; cls: string }> = {
+  ACTIVE: { label: "In use", cls: "bg-emerald-100 text-emerald-800" },
+  DISPOSED: { label: "Sold or scrapped", cls: "bg-slate-200 text-slate-600" },
+};
+
 export const SOURCE_LABEL: Record<string, string> = {
   INVOICE: "Invoice", INVOICE_VOID: "Invoice voided", PAYMENT: "Payment received", CREDIT_NOTE: "Credit note", BILL: "Bill",
   BILL_VOID: "Bill voided", BILL_PAYMENT: "Bill paid", BANK: "Bank line", MANUAL: "Journal",
@@ -113,6 +118,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   BILL_PPV: "Price difference", BILL_PPV_VOID: "Price difference reversed",
   RECEIPT: "Goods received", RECEIPT_VOID: "Goods received cancelled", DELIVERY: "Delivery note", DELIVERY_VOID: "Delivery cancelled", STOCK_ADJ: "Stock adjustment",
   PAYRUN: "Payroll", PAYRUN_PAID: "Salaries paid", CLAIM: "Expense claim", CLAIM_PAID: "Expense claim paid",
+  DEPRECIATION: "Depreciation", ASSET_DISPOSAL: "Asset sold or scrapped",
 };
 
 export function sourceLink(source: string, sourceId: string | null, ref?: { invoiceId?: string; billId?: string; accountId?: string }) {
@@ -122,6 +128,8 @@ export function sourceLink(source: string, sourceId: string | null, ref?: { invo
   if (source === "RECEIPT" || source === "RECEIPT_VOID") return `/platform/stock/receipts/${sourceId}`;
   if (source === "DELIVERY" || source === "DELIVERY_VOID") return `/platform/deliveries/${sourceId}`;
   if (source === "BILL" || source === "BILL_VOID" || source === "BILL_PPV" || source === "BILL_PPV_VOID") return `/platform/bills/${sourceId}`;
+  if (source === "DEPRECIATION") return "/platform/accounts/assets";
+  if (source === "ASSET_DISPOSAL") return `/platform/accounts/assets/${sourceId}`;
   if (source === "PAYRUN" || source === "PAYRUN_PAID") return `/platform/people/payroll/${sourceId}`;
   if (source === "CLAIM" || source === "CLAIM_PAID") return `/platform/people/expenses/${sourceId}`;
   if (source === "PAYMENT" && ref?.invoiceId) return `/platform/invoices/${ref.invoiceId}`;

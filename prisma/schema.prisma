@@ -2097,12 +2097,12 @@ model HqEmployee {
   iban     String?
   bankName String?
 
-  basicMinor      Int  @default(0) // monthly
-  housingMinor    Int  @default(0)
-  transportMinor  Int  @default(0)
-  otherAllowMinor Int  @default(0)
-  annualLeaveDays Int? // blank = 21 (KSA, 30 after five years) or 28 (UK, including bank holidays)
-  eosbOpeningMinor Int @default(0) // end-of-service provision already in the books before payroll ran here
+  basicMinor       Int  @default(0) // monthly
+  housingMinor     Int  @default(0)
+  transportMinor   Int  @default(0)
+  otherAllowMinor  Int  @default(0)
+  annualLeaveDays  Int? // blank = 21 (KSA, 30 after five years) or 28 (UK, including bank holidays)
+  eosbOpeningMinor Int  @default(0) // end-of-service provision already in the books before payroll ran here
 
   notes     String?
   createdAt DateTime @default(now())
@@ -2275,4 +2275,95 @@ model HqPayslip {
 
   @@index([runId])
   @@index([employeeId])
+}
+
+// ---------------- Fixed assets and budgets (ERP cycle, phase 5) ----------------
+
+enum HqAssetStatus {
+  ACTIVE
+  DISPOSED
+}
+
+/**
+ * A fixed asset in the register. Its cost reaches the books through the supplier's bill (or a journal) to its cost
+ * account; the register works out the depreciation and posts it monthly, and posts the disposal.
+ */
+model HqAsset {
+  id              String               @id @default(cuid())
+  number          String               @unique // FA-0001
+  name            String
+  costAccountId   String // e.g. 0030 Computer equipment
+  depAccountId    String // e.g. 0031 Computer equipment depreciation
+  purchaseDate    DateTime
+  inServiceDate   DateTime // depreciation starts in this month
+  costMinor       Int // books' currency
+  residualMinor   Int                  @default(0)
+  lifeMonths      Int
+  openingDepMinor Int                  @default(0) // depreciation already charged before the register (in the books already)
+  serialNo        String?
+  location        String?
+  supplierName    String?
+  billId          String?
+  status          HqAssetStatus        @default(ACTIVE)
+  disposedOn      DateTime?
+  proceedsMinor   Int?
+  disposalBankId  String?
+  disposalNote    String?
+  notes           String?
+  createdById     String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  depreciation    HqDepreciationLine[]
+
+  @@index([status])
+}
+
+/**
+ * One month's depreciation for the whole register, posted as one journal.
+ */
+model HqDepreciationRun {
+  id          String               @id @default(cuid())
+  period      String               @unique // 2026-12
+  date        DateTime // the month's last day
+  totalMinor  Int
+  createdById String?
+  createdAt   DateTime             @default(now())
+  lines       HqDepreciationLine[]
+}
+
+model HqDepreciationLine {
+  id          String            @id @default(cuid())
+  run         HqDepreciationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  runId       String
+  asset       HqAsset           @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  assetId     String
+  amountMinor Int
+
+  @@unique([runId, assetId])
+  @@index([assetId])
+}
+
+/**
+ * A budget for a financial year: an amount per income or expense account per month.
+ */
+model HqBudget {
+  id          String         @id @default(cuid())
+  name        String
+  startPeriod String // first month, 2027-01; the budget runs 12 months
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  lines       HqBudgetLine[]
+
+  @@unique([name, startPeriod])
+}
+
+model HqBudgetLine {
+  id          String   @id @default(cuid())
+  budget      HqBudget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  budgetId    String
+  accountId   String
+  period      String // 2027-03
+  amountMinor Int // income and costs both positive
+
+  @@unique([budgetId, accountId, period])
 }
