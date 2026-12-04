@@ -189,7 +189,19 @@ export async function saveItem(_: FormState, f: FormData): Promise<FormState> {
   const incomeId = opt(f, "incomeAccountId", 40);
   const income = incomeId ? await db.hqAccount.findFirst({ where: { id: incomeId, type: "INCOME" } }) : null;
   if (incomeId && !income) return { error: "Choose an income account" };
+  // Stock: switching it off or changing serial numbers is only safe while none are on hand.
+  const trackStock = f.get("trackStock") === "on";
+  const serialized = trackStock && f.get("serialized") === "on";
+  const reorderText = str(f, "reorderLevel", 20);
+  const reorderLevel = reorderText ? Number(reorderText.replace(/,/g, "")) : null;
+  if (reorderLevel !== null && (!Number.isFinite(reorderLevel) || reorderLevel < 0 || reorderLevel > 1_000_000)) return { error: "Enter the reorder level as a number" };
+  if (id) {
+    const was = await db.hqItem.findUnique({ where: { id }, select: { trackStock: true, serialized: true, onHand: true } });
+    if (was && Number(was.onHand) !== 0 && (was.trackStock !== trackStock || was.serialized !== serialized))
+      return { error: `There are ${Number(was.onHand)} on hand. Bring the stock to 0 (Stock → adjust) before changing how it's kept.` };
+  }
   const data = {
+    trackStock, serialized, reorderLevel: trackStock ? reorderLevel : null,
     incomeAccountId: income?.id ?? null,
     name, sku, kind: kind.data, description: opt(f, "description", 2000), unit: str(f, "unit", 20) || "each", currency, priceMinor: price, costMinor: cost,
     vendor: opt(f, "vendor", 120), url, active: id ? f.get("active") === "on" : true,

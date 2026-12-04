@@ -3,7 +3,7 @@ import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
 import { documentTotals, formatMoney, minorToInput, parseMoney } from "@/lib/hq/money";
 
-export interface FormItem { id: string; name: string; description: string | null; currency: string; priceMinor: number; unit: string }
+export interface FormItem { id: string; name: string; description: string | null; currency: string; priceMinor: number; unit: string; trackStock?: boolean; onHand?: unknown }
 export interface FormClient { id: string; name: string; currency: string; paymentDays: number }
 interface Row { key: number; itemId: string | null; description: string; quantity: string; unit: string; discountPct: string; taxPct: string }
 
@@ -21,7 +21,7 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
   base?: string;
   /** Open projects, so an invoice can be tied to one. */
   projects?: { id: string; name: string; clientId: string | null }[];
-  kind: "quote" | "invoice" | "recurring";
+  kind: "quote" | "invoice" | "recurring" | "order";
   /** More fields for the top card (the repeating invoice's schedule). */
   extra?: React.ReactNode;
   action: (s: FormState, f: FormData) => Promise<FormState>;
@@ -73,8 +73,9 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
           </select>
         </div>
         <div className="sm:col-span-2"><label className="label">Title (optional)</label><input name="title" className="input" defaultValue={defaults.title} placeholder="e.g. Booking app, phase 1" /></div>
-        <div><label className="label">{kind === "quote" ? "Quote date" : kind === "recurring" ? "Next invoice date" : "Invoice date"}</label><input type="date" name="issueDate" className="input" defaultValue={defaults.issueDate} required /></div>
-        {kind !== "recurring" && <div><label className="label">{kind === "quote" ? "Valid until" : "Due date"} (blank = {kind === "quote" ? "30 days" : "client's terms"})</label><input type="date" name={kind === "quote" ? "expiryDate" : "dueDate"} className="input" defaultValue={defaults.endDate} /></div>}
+        <div><label className="label">{kind === "quote" ? "Quote date" : kind === "recurring" ? "Next invoice date" : kind === "order" ? "Order date" : "Invoice date"}</label><input type="date" name="issueDate" className="input" defaultValue={defaults.issueDate} required /></div>
+        {kind === "order" && <div><label className="label">Deliver by (optional)</label><input type="date" name="deliveryDate" className="input" defaultValue={defaults.endDate} /></div>}
+        {(kind === "quote" || kind === "invoice") && <div><label className="label">{kind === "quote" ? "Valid until" : "Due date"} (blank = {kind === "quote" ? "30 days" : "client's terms"})</label><input type="date" name={kind === "quote" ? "expiryDate" : "dueDate"} className="input" defaultValue={defaults.endDate} /></div>}
         <div>
           <label className="label">Currency</label>
           <select name="currency" className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
@@ -112,7 +113,7 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
                   <td>
                     <select className="input mb-1 text-xs" value={r.itemId ?? ""} onChange={(e) => pickItem(r.key, e.target.value)} aria-label="Catalogue item">
                       <option value="">Custom line (not from the catalogue)</option>
-                      {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                      {items.map((i) => <option key={i.id} value={i.id}>{i.name}{i.trackStock ? ` (${Number(i.onHand ?? 0)} in stock)` : ""}</option>)}
                     </select>
                     <textarea className="input min-h-16" value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} placeholder="Description" aria-label="Description" />
                   </td>
@@ -144,7 +145,7 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
         <div><label className="label">Terms</label><textarea name="terms" className="input min-h-24" defaultValue={defaults.terms} /></div>
       </div>
       {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
-      <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : defaults.id ? "Save changes" : kind === "recurring" ? "Save repeating invoice" : `Create ${kind}`}</button>
+      <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : defaults.id ? "Save changes" : kind === "recurring" ? "Save repeating invoice" : kind === "order" ? "Create sales order" : `Create ${kind}`}</button>
     </form>
   );
 }

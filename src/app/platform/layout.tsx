@@ -18,7 +18,13 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
     ["/platform/leads", "Leads", "leads", "leads.view"],
     ["/platform/clients", "Clients", "clients", "clients.view"],
     ["/platform/quotes", "Quotes", "quotes", "quotes.view"],
+    ["/platform/orders", "Sales orders", "quotes", "orders.view"],
+    ["/platform/deliveries", "Delivery notes", "suppliers", "orders.view"],
     ["/platform/contracts", "Contracts", "contracts", "contracts.view"],
+  ] },
+  { title: "Stock", icon: "catalogue", items: [
+    ["/platform/stock", "Stock on hand", "catalogue", "stock.view"],
+    ["/platform/stock/receipts", "Goods received", "catalogue", "stock.view"],
   ] },
   { title: "Work", icon: "projects", items: [
     ["/platform/projects", "Projects", "projects", "projects.view"],

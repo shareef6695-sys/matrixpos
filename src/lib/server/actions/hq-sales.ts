@@ -25,33 +25,10 @@ async function guarded<T>(f: () => Promise<T>): Promise<T | { locked: string }> 
 const isLocked = (r: unknown): r is { locked: string } => !!r && typeof r === "object" && "locked" in r;
 import type { FormState } from "./auth";
 import { einvoice, zatcaLocked } from "@/lib/server/hq-zatca";
+import { releaseInvoiceLines } from "@/lib/server/hq-stock";
 import { toBase, baseCurrency } from "@/lib/hq/base";
 
-const str = (f: FormData, k: string, max = 500) => String(f.get(k) ?? "").trim().slice(0, max);
-const opt = (f: FormData, k: string, max = 500) => str(f, k, max) || null;
-const ymd = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? londonDayStart(s) : null);
-
-/** The parts every quote and invoice form shares, checked and with every amount worked out on the server. */
-async function readDocument(f: FormData, kind: "quote" | "invoice") {
-  const client = await db.hqClient.findUnique({ where: { id: str(f, "clientId", 40) }, include: { contacts: true } });
-  if (!client) return { error: "Choose a client" };
-  const currency = str(f, "currency", 3).toUpperCase() || client.currency;
-  const issueDate = ymd(str(f, "issueDate")) ?? londonDayStart(londonDate());
-  const rate = await documentRate(currency, str(f, "perGbp", 30), issueDate);
-  if (typeof rate === "string") return { error: rate };
-  const parsed = parseLines(String(f.get("lines") ?? "[]"), currency, await chargesVatOn(issueDate));
-  if ("error" in parsed) return { error: parsed.error };
-  const itemIds = parsed.lines.map((l) => l.itemId).filter((x): x is string => !!x);
-  const known = new Set((await db.hqItem.findMany({ where: { id: { in: itemIds } }, select: { id: true } })).map((i) => i.id));
-  const lines = parsed.lines.map((l) => ({ ...l, itemId: l.itemId && known.has(l.itemId) ? l.itemId : null }));
-  const endKey = kind === "quote" ? "expiryDate" : "dueDate";
-  const end = ymd(str(f, endKey)) ?? londonDayStart(addDays(londonDate(issueDate), kind === "quote" ? 30 : client.paymentDays));
-  if (end < issueDate) return { error: kind === "quote" ? "The quote can't expire before it's issued" : "The due date can't be before the invoice date" };
-  return {
-    client, currency, rate, issueDate, end, lines, totals: parsed.totals,
-    title: opt(f, "title", 200), notes: opt(f, "notes", 4000), terms: opt(f, "terms", 4000),
-  };
-}
+import { readDocument, str, opt, ymd } from "@/lib/server/hq-doc-form";
 
 // ---------------- Quotes ----------------
 
@@ -116,6 +93,7 @@ export async function quoteToInvoice(f: FormData) {
   const q = await db.hqQuote.findUnique({ where: { id: str(f, "id", 40) }, include: { lines: { orderBy: { position: "asc" } }, client: { include: { contacts: true } }, invoice: true } });
   if (!q) return;
   if (q.invoice) redirect(`/platform/invoices/${q.invoice.id}`);
+  if (q.status === "ORDERED") redirect(`/platform/quotes/${q.id}?error=${encodeURIComponent("This quote is now a sales order. Invoice it from the order.")}`);
   if (q.status === "DECLINED") redirect(`/platform/quotes/${q.id}?error=${encodeURIComponent("A declined quote can't be invoiced. Reopen it first.")}`);
   const today = londonDayStart(londonDate());
   const rate = (await rateFor(q.currency, today)) ?? Number(q.perGbp);
@@ -149,7 +127,7 @@ export async function saveInvoice(_: FormState, f: FormData): Promise<FormState>
   if (projectId && (!project || (project.clientId && project.clientId !== d.client.id))) return { error: "That project belongs to another client" };
   const data = {
     projectId: project?.id ?? null,
-    clientId: d.client.id, title: d.title, issueDate: d.issueDate, dueDate: d.end, currency: d.currency, perGbp: d.rate,
+    clientId: d.client.id, title: d.title, issueDate: d.issueDate, dueDate: d.end ?? d.issueDate, currency: d.currency, perGbp: d.rate,
     ...d.totals, notes: d.notes, terms: d.terms, ...billTo(d.client),
   };
   const lines = d.lines.map(({ itemId, position, description, quantity, unitMinor, discountPct, taxPct, amountMinor }) => ({ itemId, position, description, quantity, unitMinor, discountPct, taxPct, amountMinor }));
@@ -159,6 +137,7 @@ export async function saveInvoice(_: FormState, f: FormData): Promise<FormState>
     if (!inv) return { error: "Invoice not found" };
     if (inv.status !== "DRAFT" && inv.status !== "SENT") return { error: "Only a draft or unpaid invoice can be changed" };
     if (inv._count.payments) return { error: "This invoice has payments, so it can't be changed. Delete the payments first." };
+    if (inv.salesOrderId) return { error: "This invoice was raised from a sales order, so its lines follow the order. Delete this draft (or void it) and invoice the order again." };
     if (await zatcaLocked("INVOICE", id)) return { error: "ZATCA already has this invoice, so it can't be changed. Issue a credit note and a new invoice instead." };
     // A sent invoice is already in the books: take it out and put the changed one back in.
     const r = await guarded(() => db.$transaction(async (tx) => {
@@ -206,6 +185,8 @@ export async function invoiceAction(f: FormData) {
     else {
       const r = await guarded(() => db.$transaction(async (tx) => {
         await tx.hqInvoice.update({ where: { id }, data: { status: "VOID", voidedAt: new Date() } });
+        // What it billed on a sales order can be invoiced again.
+        await releaseInvoiceLines(tx, id);
         // Time billed on it can be invoiced again.
         await tx.hqTimeEntry.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } });
         await postInvoiceVoid(tx, id, h.userId);
@@ -213,10 +194,11 @@ export async function invoiceAction(f: FormData) {
       if (isLocked(r)) msg = r.locked;
     }
   } else if (op === "delete" && inv.status === "DRAFT") {
-    await db.$transaction([
-      db.hqQuote.updateMany({ where: { id: inv.quoteId ?? "", status: "INVOICED" }, data: { status: "ACCEPTED" } }),
-      db.hqInvoice.delete({ where: { id } }),
-    ]);
+    await db.$transaction(async (tx) => {
+      await releaseInvoiceLines(tx, id);
+      await tx.hqQuote.updateMany({ where: { id: inv.quoteId ?? "", status: "INVOICED" }, data: { status: "ACCEPTED" } });
+      await tx.hqInvoice.delete({ where: { id } });
+    });
     await hqAudit(h, "invoice.delete", { invoiceId: id, number: inv.number });
     redirect("/platform/invoices");
   } else return;

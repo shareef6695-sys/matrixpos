@@ -142,6 +142,42 @@ Once on:
 Not yet: Stripe card invoices aren't e-invoiced; foreign-currency e-invoices should be checked in the ZATCA sandbox
 first; returns of the SAR 5,000+ kind need a correction filed with ZATCA directly.
 
+## Sales orders, delivery notes and stock (ERP cycle, phase 2)
+
+Both HQs (Matrix HQ in GBP, Horizon HQ in SAR) have one warehouse each. The cycle is quote → sales order →
+delivery note → invoice → payment.
+
+- **Stock items.** In the catalogue, tick *Keep stock* for hardware and MEP materials, and *Each unit has a serial
+  number* where it applies. A reorder level is optional. Stock is valued at weighted average cost in the books'
+  currency. How an item is kept can only change while none are on hand.
+- **Goods received** (Stock → Receive goods). This puts goods into stock at the cost typed, in any currency, and
+  records serial numbers. The journal is Dr 1300 Stock / Cr 2150 Goods received, not yet billed. When the supplier's
+  bill comes, put its lines on 2150 so the cost isn't counted twice. Phase 3 will match this automatically against
+  the purchase order. *Opening stock* posts against retained earnings instead. A receipt can be cancelled while its
+  goods (and serials) are still in stock.
+- **Sales orders** (Sales → Sales orders). Start one from scratch or with *Turn into sales order* on a quote. They
+  hold the client's PO number and the delivery address. Confirming an order promises its goods, so the stock page
+  shows them as on orders and they are no longer free to sell. Lines can be changed until the first delivery note
+  or invoice.
+- **Delivery notes.** Goods (stock items and products) go out on one or more delivery notes. Serial numbers are
+  ticked from what is in stock. A delivery note is a draft until it is *marked as delivered*, with who signed for
+  it. At that point stock goes down at average cost (Dr 5300 Cost of goods sold / Cr 1300 Stock) and the serials
+  are recorded against the client. A delivered note can be cancelled (the goods came back) unless they have been
+  invoiced.
+- **Invoicing an order.** *Invoice what's delivered* makes a draft invoice for goods delivered and not yet
+  invoiced, plus any services on the order. Each invoice line remembers its order line. Deleting or voiding that
+  invoice frees those quantities to invoice again. Its lines can't be edited (they follow the order). The order
+  closes by itself once everything is delivered and invoiced, or can be closed by hand when the client no longer
+  wants the rest.
+- **Stock page.** This shows, per item, on hand, on orders, free to sell, average cost and value, and the reorder
+  list. You can look up a serial number (where it is, which client has it, on which delivery note). It also warns
+  if the stock account in the books stops matching the stock value. Each item has its own history and an
+  *Adjust stock* form for counts and write-offs (Dr/Cr 5400 Stock adjustments).
+- **New accounts.** These are added automatically to existing books: 1300 Stock / Inventory, 2150 Goods received not
+  billed, 5300 Cost of goods sold and 5400 Stock adjustments. 5300 and 5400 count as cost of sales. On the UK VAT
+  return, stock counts in box 7 when its bill clears 2150, not when it is sold.
+- **Roles.** Sales can create orders and delivery notes and see stock. Accounts can also receive and adjust stock.
+
 ## Search
 
 Press **Ctrl+K** (⌘K on a Mac) or **/** anywhere in HQ, or click the search box in the top bar (the magnifier on phones).
