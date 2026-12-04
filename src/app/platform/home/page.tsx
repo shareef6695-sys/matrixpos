@@ -12,6 +12,7 @@ import { hqSettings, rollingTurnover, taxDeadlines } from "@/lib/server/hq-vat";
 import { VAT_THRESHOLD_PENCE } from "@/lib/hq/books";
 import { SA_VAT_THRESHOLD } from "@/lib/hq/saudi-vat";
 import { fmtBase, toBase, baseCurrency, isSaudiHq } from "@/lib/hq/base";
+import { documentAlerts } from "@/lib/server/hq-hr";
 
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,9 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
   const books = h.can("accounts.view");
   const [deadlines, turnover, settings] = books ? await Promise.all([taxDeadlines(today), rollingTurnover(today), hqSettings()]) : [[], 0, null];
   const soon = deadlines.filter((d) => d.due <= addDays(today, 45));
+  const [docAlerts, hrWaiting] = h.can("hr.view")
+    ? await Promise.all([documentAlerts(today), h.can("hr.edit") ? Promise.all([db.hqLeave.count({ where: { status: "REQUESTED" } }), db.hqExpenseClaim.count({ where: { status: "SUBMITTED" } })]).then(([a, b]) => a + b) : Promise.resolve(0)])
+    : [[], 0];
   const threshold = isSaudiHq() ? SA_VAT_THRESHOLD : VAT_THRESHOLD_PENCE;
   const nearVat = books && !settings?.vatRegisteredFrom && turnover >= threshold * 0.75;
   const renewalsDue = work[2].filter((c) => ["due", "overdue"].includes(renewalState({ status: c.status, endDate: londonDate(c.endDate!), noticeDays: c.noticeDays }, today))).length;
@@ -90,6 +94,22 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
         <Link href="/platform/projects" className="block"><Stat label="Unbilled hours" value={fmtMinutes(work[1]._sum.minutes ?? 0)} sub="Billable time not yet invoiced" /></Link>
         <Link href="/platform/contracts" className="block"><Stat label="Renewals due" value={String(renewalsDue)} sub="Contracts to renew now" /></Link>
       </div>
+
+      {(docAlerts.length > 0 || hrWaiting > 0) && (
+        <div className="card mb-6 text-sm">
+          <h2 className="mb-2 font-semibold">People</h2>
+          <ul className="space-y-1">
+            {hrWaiting > 0 && <li><Link href="/platform/people" className="font-semibold text-violet-700">{hrWaiting} leave request{hrWaiting === 1 ? "" : "s"} or expense claim{hrWaiting === 1 ? "" : "s"} waiting for approval</Link></li>}
+            {docAlerts.slice(0, 8).map((a) => (
+              <li key={a.employeeId + a.what} className="flex flex-wrap justify-between gap-3">
+                <Link href={`/platform/people/${a.employeeId}`} className={a.days < 15 ? "font-semibold text-red-700" : "text-amber-700"}>{a.name}: {a.what} {a.days < 0 ? "expired" : "expires"}</Link>
+                <span className="text-slate-500">{fmtDate(a.date)}{a.days >= 0 ? ` (${a.days} day${a.days === 1 ? "" : "s"})` : ""}</span>
+              </li>
+            ))}
+            {docAlerts.length > 8 && <li><Link href="/platform/people" className="text-violet-700">and {docAlerts.length - 8} more</Link></li>}
+          </ul>
+        </div>
+      )}
 
       {(soon.length > 0 || nearVat) && (
         <div className="card mb-6 text-sm">

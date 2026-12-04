@@ -2058,3 +2058,221 @@ model HqPurchaseLine {
   @@index([requestId])
   @@index([orderId])
 }
+
+// ---------------- HR and payroll (ERP cycle, phase 4) ----------------
+
+enum HqEmployeeStatus {
+  ACTIVE
+  LEFT
+}
+
+/**
+ * Someone on the payroll. Horizon HQ (Saudi): full payroll with GOSI, end-of-service benefit and the WPS file.
+ * Matrix HQ (UK): staff records, leave and expenses; the payroll itself is run by the payroll provider and its
+ * journal imported. Pay is monthly, in the books' currency, in minor units.
+ */
+model HqEmployee {
+  id         String           @id @default(cuid())
+  number     String           @unique // E0001
+  userId     String?          @unique // their HQ sign-in, for their own leave and expense claims
+  name       String
+  nameAr     String?
+  email      String?
+  phone      String?
+  jobTitle   String?
+  department String?
+  status     HqEmployeeStatus @default(ACTIVE)
+  startDate  DateTime
+  endDate    DateTime? // last day worked
+  leaving    String? // RESIGNED, TERMINATED, CONTRACT_END, RETIRED, OTHER: decides the end-of-service benefit
+
+  nationality      String    @default("SA") // ISO country; SA = Saudi for GOSI
+  idNumber         String? // Saudi national ID or Iqama number (10 digits)
+  idExpiry         DateTime? // Iqama expiry (KSA) or right to work expiry (UK)
+  passportNo       String?
+  passportExpiry   DateTime?
+  niNumber         String? // UK National Insurance number
+  gosiRegisteredOn DateTime? // first registered with GOSI (decides the rate); blank = start date
+
+  iban     String?
+  bankName String?
+
+  basicMinor      Int  @default(0) // monthly
+  housingMinor    Int  @default(0)
+  transportMinor  Int  @default(0)
+  otherAllowMinor Int  @default(0)
+  annualLeaveDays Int? // blank = 21 (KSA, 30 after five years) or 28 (UK, including bank holidays)
+  eosbOpeningMinor Int @default(0) // end-of-service provision already in the books before payroll ran here
+
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  leave    HqLeave[]
+  claims   HqExpenseClaim[]
+  payslips HqPayslip[]
+
+  @@index([status])
+}
+
+enum HqLeaveType {
+  ANNUAL
+  SICK
+  UNPAID
+  COMPASSIONATE
+  PARENTAL
+  HAJJ
+  OTHER
+}
+
+enum HqLeaveStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model HqLeave {
+  id            String        @id @default(cuid())
+  employee      HqEmployee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId    String
+  type          HqLeaveType   @default(ANNUAL)
+  fromDate      DateTime
+  toDate        DateTime
+  days          Int // working days (KSA weekend Fri-Sat, UK Sat-Sun)
+  reason        String?
+  status        HqLeaveStatus @default(REQUESTED)
+  requestedById String?
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime      @default(now())
+
+  @@index([employeeId, fromDate])
+  @@index([status])
+}
+
+enum HqClaimStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED // posted to the books, owed to the employee
+  REJECTED
+  PAID
+}
+
+/**
+ * An employee's expense claim, in the books' currency. Approving it posts it; paying it clears what's owed.
+ */
+model HqExpenseClaim {
+  id           String          @id @default(cuid())
+  number       String          @unique // MPEX-2026-XXXXX
+  employee     HqEmployee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  employeeId   String
+  title        String
+  status       HqClaimStatus   @default(DRAFT)
+  netMinor     Int             @default(0)
+  taxMinor     Int             @default(0)
+  totalMinor   Int             @default(0)
+  createdById  String?
+  submittedAt  DateTime?
+  decidedById  String?
+  decidedAt    DateTime?
+  decisionNote String?
+  postedAt     DateTime? // the date of its journal
+  paidAt       DateTime?
+  paidFromId   String? // bank account
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  lines        HqExpenseLine[]
+
+  @@index([status])
+}
+
+model HqExpenseLine {
+  id          String         @id @default(cuid())
+  claim       HqExpenseClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  claimId     String
+  position    Int
+  date        DateTime
+  description String
+  accountId   String
+  netMinor    Int
+  taxPct      Decimal        @default(0) @db.Decimal(5, 2)
+  taxMinor    Int            @default(0)
+  receiptRef  String? // the receipt's number, or where it is kept
+}
+
+enum HqPayRunKind {
+  SAUDI // worked out here: GOSI, end of service, WPS
+  IMPORT // the UK payroll provider's figures, imported as a journal
+}
+
+enum HqPayRunStatus {
+  DRAFT
+  POSTED
+  PAID
+}
+
+model HqPayRun {
+  id                String         @id @default(cuid())
+  kind              HqPayRunKind
+  period            String // 2026-12
+  payDate           DateTime
+  status            HqPayRunStatus @default(DRAFT)
+  grossMinor        Int            @default(0)
+  netMinor          Int            @default(0)
+  employerCostMinor Int            @default(0) // GOSI, NI and pension on top of gross
+  note              String?
+  sourceName        String? // the imported file's name
+  createdById       String?
+  postedAt          DateTime?
+  postedById        String?
+  paidAt            DateTime?
+  paidFromId        String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  payslips          HqPayslip[]
+
+  @@unique([kind, period])
+}
+
+model HqPayslip {
+  id         String      @id @default(cuid())
+  run        HqPayRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+  runId      String
+  employee   HqEmployee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  employeeId String?
+  name       String
+  idNumber   String?
+  iban       String?
+  days       Int         @default(30) // days paid in the month (joiners and leavers)
+
+  basicMinor        Int     @default(0)
+  housingMinor      Int     @default(0)
+  transportMinor    Int     @default(0)
+  otherAllowMinor   Int     @default(0)
+  additionsMinor    Int     @default(0) // overtime, bonus
+  additionsNote     String?
+  unpaidDays        Int     @default(0)
+  absenceMinor      Int     @default(0) // unpaid leave taken off
+  otherDeductMinor  Int     @default(0) // advances and loans recovered
+  deductNote        String?
+  gosiEmployeeMinor Int     @default(0)
+  gosiEmployerMinor Int     @default(0)
+  eosbAccrualMinor  Int     @default(0) // change in the end-of-service provision
+  eosbPaidMinor     Int     @default(0) // paid out to a leaver
+
+  // UK import
+  taxMinor         Int @default(0) // PAYE
+  eeNiMinor        Int @default(0)
+  erNiMinor        Int @default(0)
+  eePensionMinor   Int @default(0)
+  erPensionMinor   Int @default(0)
+  studentLoanMinor Int @default(0)
+
+  grossMinor Int @default(0)
+  netMinor   Int @default(0)
+
+  @@index([runId])
+  @@index([employeeId])
+}

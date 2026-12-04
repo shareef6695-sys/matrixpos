@@ -10,7 +10,10 @@ export type HqKey =
   | "SALES" | "SALES_WEB" | "SALES_POS" | "SALES_RESALE" | "SALES_SUPPORT" | "SALES_IT" | "OTHER_INCOME"
   | "GENERAL_EXPENSES" | "FX" | "SUSPENSE"
   | "VAT_CONTROL" | "CT_OWED" | "CT_EXPENSE" | "PAYMENTS"
-  | "STOCK" | "GRNI" | "COGS" | "STOCK_ADJ" | "PRICE_VAR";
+  | "STOCK" | "GRNI" | "COGS" | "STOCK_ADJ" | "PRICE_VAR"
+  // Payroll and expense claims (ERP phase 4)
+  | "WAGES" | "ALLOWANCES" | "EMPLOYER_SS" | "PENSION_EXP" | "EOSB_EXP"
+  | "PAYROLL_TAX" | "PENSION_OWED" | "NET_PAY" | "EOSB" | "STAFF_ADVANCES" | "EXPENSES_OWED";
 
 export interface HqChartAccount { code: string; name: string; type: AccountType; key?: HqKey; isBank?: boolean; cos?: boolean }
 
@@ -20,6 +23,7 @@ export const HQ_CHART: HqChartAccount[] = [
   { code: "0031", name: "Computer equipment depreciation", type: "ASSET" },
   { code: "1100", name: "Trade debtors (clients owe)", type: "ASSET", key: "DEBTORS" },
   { code: "1150", name: "Prepayments", type: "ASSET" },
+  { code: "1160", name: "Staff loans and advances", type: "ASSET", key: "STAFF_ADVANCES" },
   { code: "1200", name: "Business current account", type: "ASSET", key: "BANK", isBank: true },
   { code: "1210", name: "Business savings account", type: "ASSET", isBank: true },
   { code: "1250", name: "Stripe and PayPal balances", type: "ASSET", key: "PAYMENTS", isBank: true },
@@ -30,8 +34,10 @@ export const HQ_CHART: HqChartAccount[] = [
   { code: "2200", name: "VAT on sales", type: "LIABILITY", key: "VAT_OUTPUT" },
   { code: "2201", name: "VAT on purchases", type: "LIABILITY", key: "VAT_INPUT" },
   { code: "2202", name: "VAT owed to HMRC (filed returns)", type: "LIABILITY", key: "VAT_CONTROL" },
-  { code: "2210", name: "PAYE and National Insurance owed", type: "LIABILITY" },
-  { code: "2220", name: "Pension contributions owed", type: "LIABILITY" },
+  { code: "2210", name: "PAYE and National Insurance owed", type: "LIABILITY", key: "PAYROLL_TAX" },
+  { code: "2220", name: "Pension contributions owed", type: "LIABILITY", key: "PENSION_OWED" },
+  { code: "2230", name: "Net wages owed to staff", type: "LIABILITY", key: "NET_PAY" },
+  { code: "2240", name: "Staff expense claims owed", type: "LIABILITY", key: "EXPENSES_OWED" },
   { code: "2300", name: "Corporation Tax owed", type: "LIABILITY", key: "CT_OWED" },
   { code: "2400", name: "Director's loan account", type: "LIABILITY" },
   { code: "3000", name: "Share capital", type: "EQUITY", key: "CAPITAL" },
@@ -51,9 +57,9 @@ export const HQ_CHART: HqChartAccount[] = [
   { code: "5300", name: "Cost of hardware and goods sold", type: "EXPENSE", key: "COGS", cos: true },
   { code: "5400", name: "Stock adjustments and write-offs", type: "EXPENSE", key: "STOCK_ADJ", cos: true },
   { code: "5410", name: "Purchase price differences", type: "EXPENSE", key: "PRICE_VAR", cos: true },
-  { code: "6000", name: "Salaries", type: "EXPENSE" },
-  { code: "6010", name: "Employer's National Insurance", type: "EXPENSE" },
-  { code: "6020", name: "Pensions", type: "EXPENSE" },
+  { code: "6000", name: "Salaries", type: "EXPENSE", key: "WAGES" },
+  { code: "6010", name: "Employer's National Insurance", type: "EXPENSE", key: "EMPLOYER_SS" },
+  { code: "6020", name: "Pensions", type: "EXPENSE", key: "PENSION_EXP" },
   { code: "6030", name: "Directors' salaries", type: "EXPENSE" },
   { code: "6100", name: "Rent and office costs", type: "EXPENSE" },
   { code: "6200", name: "Software subscriptions", type: "EXPENSE" },
@@ -86,7 +92,7 @@ export const HQ_CHART_SA: HqChartAccount[] = [
   { code: "0031", name: "Computer equipment depreciation", type: "ASSET" },
   { code: "1100", name: "Trade receivables (clients owe)", type: "ASSET", key: "DEBTORS" },
   { code: "1150", name: "Prepayments", type: "ASSET" },
-  { code: "1160", name: "Employee advances", type: "ASSET" },
+  { code: "1160", name: "Employee advances", type: "ASSET", key: "STAFF_ADVANCES" },
   { code: "1170", name: "Retentions receivable", type: "ASSET" },
   { code: "1200", name: "Bank current account", type: "ASSET", key: "BANK", isBank: true },
   { code: "1210", name: "Second bank account", type: "ASSET", isBank: true },
@@ -99,12 +105,13 @@ export const HQ_CHART_SA: HqChartAccount[] = [
   { code: "2200", name: "Output VAT (on sales)", type: "LIABILITY", key: "VAT_OUTPUT" },
   { code: "2201", name: "Input VAT (on purchases)", type: "LIABILITY", key: "VAT_INPUT" },
   { code: "2202", name: "VAT payable to ZATCA (filed returns)", type: "LIABILITY", key: "VAT_CONTROL" },
-  { code: "2210", name: "GOSI payable", type: "LIABILITY" },
-  { code: "2220", name: "Salaries payable", type: "LIABILITY" },
+  { code: "2210", name: "GOSI payable", type: "LIABILITY", key: "PAYROLL_TAX" },
+  { code: "2220", name: "Salaries payable", type: "LIABILITY", key: "NET_PAY" },
   { code: "2230", name: "Advances from customers", type: "LIABILITY" },
+  { code: "2240", name: "Employee expense claims payable", type: "LIABILITY", key: "EXPENSES_OWED" },
   { code: "2300", name: "Zakat payable", type: "LIABILITY", key: "CT_OWED" },
   { code: "2400", name: "Owner's current account", type: "LIABILITY" },
-  { code: "2500", name: "End-of-service benefits provision", type: "LIABILITY" },
+  { code: "2500", name: "End-of-service benefits provision", type: "LIABILITY", key: "EOSB" },
   { code: "3000", name: "Owner's capital", type: "EQUITY", key: "CAPITAL" },
   { code: "3100", name: "Retained earnings", type: "EQUITY", key: "RETAINED" },
   { code: "3200", name: "Owner's drawings", type: "EQUITY" },
@@ -125,10 +132,10 @@ export const HQ_CHART_SA: HqChartAccount[] = [
   { code: "5310", name: "Freight, customs and clearing", type: "EXPENSE", cos: true },
   { code: "5400", name: "Inventory adjustments and write-offs", type: "EXPENSE", key: "STOCK_ADJ", cos: true },
   { code: "5410", name: "Purchase price differences", type: "EXPENSE", key: "PRICE_VAR", cos: true },
-  { code: "6000", name: "Salaries (basic)", type: "EXPENSE" },
-  { code: "6005", name: "Housing and transport allowances", type: "EXPENSE" },
-  { code: "6010", name: "GOSI (employer)", type: "EXPENSE" },
-  { code: "6020", name: "End-of-service benefits", type: "EXPENSE" },
+  { code: "6000", name: "Salaries (basic)", type: "EXPENSE", key: "WAGES" },
+  { code: "6005", name: "Housing and transport allowances", type: "EXPENSE", key: "ALLOWANCES" },
+  { code: "6010", name: "GOSI (employer)", type: "EXPENSE", key: "EMPLOYER_SS" },
+  { code: "6020", name: "End-of-service benefits", type: "EXPENSE", key: "EOSB_EXP" },
   { code: "6030", name: "Iqama, visas and government fees", type: "EXPENSE" },
   { code: "6040", name: "Medical insurance", type: "EXPENSE" },
   { code: "6100", name: "Rent and office costs", type: "EXPENSE" },

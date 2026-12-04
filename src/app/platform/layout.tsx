@@ -35,6 +35,12 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
     ["/platform/projects", "Projects", "projects", "projects.view"],
     ["/platform/time", "Time", "time", "time.log"],
   ] },
+  { title: "People", icon: "team", items: [
+    ["/platform/people", "Staff", "team", "hr.view"],
+    ["/platform/people/leave", "Leave", "time", "self.service"],
+    ["/platform/people/expenses", "Expense claims", "bills", "self.service"],
+    ["/platform/people/payroll", "Payroll", "invoices", "payroll.edit"],
+  ] },
   { title: "Money", icon: "invoices", items: [
     ["/platform/invoices", "Invoices", "invoices", "invoices.view"],
     ["/platform/recurring", "Repeating invoices", "recurring", "invoices.view"],

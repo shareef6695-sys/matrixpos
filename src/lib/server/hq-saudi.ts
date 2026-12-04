@@ -57,6 +57,12 @@ export async function saudiVatEntries(start: string, end: string): Promise<SaVat
   };
   for (const b of bills) purchase(b, 1);
   for (const b of billVoids) purchase(b, -1);
+  // Staff expense claims, from the day they were approved (and so posted), in SAR already.
+  const claims = await db.hqExpenseClaim.findMany({ where: { status: { in: ["APPROVED", "PAID"] }, postedAt: r }, include: { lines: true } });
+  for (const c of claims) for (const l of c.lines) {
+    const b = purchaseBox("STANDARD", Number(l.taxPct));
+    if (b != null) out.push({ side: "PURCHASE", box: b, net: l.netMinor, vat: l.taxMinor });
+  }
   return out;
 }
 
