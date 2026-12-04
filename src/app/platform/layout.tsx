@@ -30,6 +30,7 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
   ] },
   { title: "Stock", icon: "catalogue", items: [
     ["/platform/stock", "Stock on hand", "catalogue", "stock.view"],
+    ["/platform/catalogue", "Items and services", "catalogue", "catalogue.view"],
     ["/platform/stock/receipts", "Goods received", "catalogue", "stock.view"],
   ] },
   { title: "Work", icon: "projects", items: [
@@ -62,7 +63,6 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
   { title: "Setup", icon: "catalogue", items: [
     ["/platform/company", "Company details", "catalogue", "invoices.view"],
     ["/platform/currencies", "Currencies", "currencies", "invoices.view"],
-    ["/platform/catalogue", "Catalogue", "catalogue", "catalogue.view"],
     ["/platform/team", "HQ staff", "team", "team.manage"],
   ] },
   { title: null, icon: "shops", items: [["/platform", "POS customers", "shops", "shops.manage"]] },

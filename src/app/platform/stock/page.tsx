@@ -82,7 +82,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
                 <td className="text-end tabular-nums">{fmtBase(value)}</td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={8} className="text-center text-slate-500">{f === "low" ? "Nothing to reorder." : <>No stock items yet. Switch on “Keep stock” for an item in the <Link href="/platform/catalogue" className="text-violet-700">catalogue</Link>.</>}</td></tr>}
+            {!rows.length && <tr><td colSpan={8} className="text-center text-slate-500">{f === "low" ? "Nothing to reorder." : <>No stock items yet. Add one under <Link href="/platform/catalogue" className="text-violet-700">Items and services</Link>, or with “Create new item” when you receive goods or raise a purchase order.</>}</td></tr>}
           </tbody>
         </table>
       </div>

@@ -1,5 +1,6 @@
 import type { HqProject } from "@prisma/client";
 import { minorToInput } from "@/lib/hq/money";
+import { Picker } from "./Picker";
 import { BILLING_LABEL, PROJECT_STATUS } from "@/lib/hq/labels";
 import { londonDate } from "@/lib/dates";
 import { baseCurrency } from "@/lib/hq/base";
@@ -14,7 +15,7 @@ export function ProjectFields({ p, clients, people, currencies, defaultClient, m
     <div className="grid gap-2 sm:grid-cols-2">
       {p && <input type="hidden" name="id" value={p.id} />}
       <div className="sm:col-span-2"><label className="label">Project name</label><input name="name" className="input" defaultValue={p?.name} required placeholder="e.g. Booking app" /></div>
-      <div><label className="label">Client</label><select name="clientId" className="input" defaultValue={p?.clientId ?? defaultClient ?? ""}><option value="">Internal (no client)</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+      <div><label className="label">Client</label><Picker name="clientId" create="client" base={baseCurrency()} ariaLabel="Client" defaultValue={p?.clientId ?? defaultClient ?? ""} emptyLabel="Internal (no client)" placeholder="Internal (no client)" options={clients.map((c) => ({ id: c.id, label: c.name }))} /></div>
       <div><label className="label">In charge</label><select name="managerId" className="input" defaultValue={p?.managerId ?? ""}><option value="">Nobody yet</option>{people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
       <div><label className="label">Status</label><select name="status" className="input" defaultValue={p?.status ?? "ACTIVE"}>{Object.entries(PROJECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
       <div><label className="label">Billing</label><select name="billing" className="input" defaultValue={p?.billing ?? "FIXED"}>{Object.entries(BILLING_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>

@@ -24,9 +24,8 @@ export default async function Receive({ searchParams }: { searchParams: Promise<
       <PageHeader title={opening ? "Opening stock" : "Receive goods"} sub={opening
         ? "Stock already on the shelf when you started using these books. It goes into stock at the cost you enter, against retained earnings."
         : "Goods that arrived from a supplier. They go into stock now; when the supplier's bill comes, put its lines on the “Goods received, not yet billed” account."} />
-      {items.length
-        ? <ReceiptForm action={saveReceipt} items={items} suppliers={suppliers} currencies={currenciesFrom(baseCurrency())} base={baseCurrency()} rates={rates} opening={opening} date={londonDate()} />
-        : <p className="card text-sm text-slate-600">No stock items yet. Switch on “Keep stock” for an item in the <Link href="/platform/catalogue" className="text-violet-700">catalogue</Link> first.</p>}
+      {/* New items can be added from the item list on each line. */}
+      <ReceiptForm action={saveReceipt} items={items} suppliers={suppliers} currencies={currenciesFrom(baseCurrency())} base={baseCurrency()} rates={rates} opening={opening} date={londonDate()} />
     </div>
   );
 }

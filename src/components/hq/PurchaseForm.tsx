@@ -2,6 +2,7 @@
 import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
 import { formatMoney, lineTotals, minorToInput, parseMoney } from "@/lib/hq/money";
+import { Picker } from "./Picker";
 
 export interface PurchaseItem { id: string; name: string; sku: string | null; trackStock: boolean; costMinor: number | null; currency: string; description: string | null }
 export interface PurchaseAccount { id: string; code: string; name: string; type: string }
@@ -21,6 +22,8 @@ export function PurchaseForm({ kind, action, suppliers, items, accounts, currenc
   vatTreatments?: { value: string; label: string }[]; limitText: string; defaults: PurchaseDefaults;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
+  const [supplierList, setSupplierList] = useState(suppliers);
+  const [itemList, setItemList] = useState(items);
   const generalId = accounts.find((a) => a.code === "7000")?.id ?? "";
   const blank = (): Row => ({ key: nextKey++, itemId: "", accountId: generalId, description: "", quantity: "1", unit: "", taxPct: chargeVat ? defaultTax : "" });
   const [currency, setCurrency] = useState(defaults.currency ?? base);
@@ -29,8 +32,8 @@ export function PurchaseForm({ kind, action, suppliers, items, accounts, currenc
     ? defaults.lines.map((l) => ({ key: nextKey++, itemId: l.itemId ?? "", accountId: l.accountId ?? generalId, description: l.description, quantity: l.quantity, unit: l.unit, taxPct: l.taxPct }))
     : [blank()]);
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const pick = (key: number, id: string) => {
-    const it = items.find((i) => i.id === id);
+  const pick = (key: number, id: string, made?: PurchaseItem) => {
+    const it = made ?? itemList.find((i) => i.id === id);
     if (!it) return update(key, { itemId: "" });
     update(key, { itemId: it.id, description: it.name, unit: it.costMinor != null && it.currency === currency ? minorToInput(it.costMinor, currency) : "" });
   };
@@ -39,7 +42,7 @@ export function PurchaseForm({ kind, action, suppliers, items, accounts, currenc
     const x = lineTotals({ description: "x", quantity: Number(r.quantity) || 0, unitMinor: parseMoney(r.unit, currency) ?? 0, discountPct: 0, taxPct: taxable ? Number(r.taxPct) || 0 : 0 });
     return { net: t.net + x.amountMinor, tax: t.tax + x.taxMinor };
   }, { net: 0, tax: 0 }), [rows, currency, taxable]);
-  const json = JSON.stringify(rows.map(({ itemId, accountId, description, quantity, unit, taxPct }) => ({ itemId: itemId || null, accountId: itemId && items.find((i) => i.id === itemId)?.trackStock ? null : accountId || null, description, quantity, unit, taxPct: taxable ? taxPct : "0" })));
+  const json = JSON.stringify(rows.map(({ itemId, accountId, description, quantity, unit, taxPct }) => ({ itemId: itemId || null, accountId: itemId && itemList.find((i) => i.id === itemId)?.trackStock ? null : accountId || null, description, quantity, unit, taxPct: taxable ? taxPct : "0" })));
   const needsRate = currency !== base;
   return (
     <form action={run} className="space-y-6">
@@ -50,10 +53,11 @@ export function PurchaseForm({ kind, action, suppliers, items, accounts, currenc
         {kind === "request" && <div className="sm:col-span-2"><label className="label">What's needed</label><input name="title" className="input" defaultValue={defaults.title} maxLength={200} required placeholder="e.g. CCTV kit for the Al Malqa site" /></div>}
         <div className={kind === "request" ? "" : "sm:col-span-2"}>
           <label className="label">{kind === "order" ? "Supplier" : "Supplier (if you know)"}</label>
-          <select name="supplierId" className="input" defaultValue={defaults.supplierId ?? ""} required={kind === "order"} onChange={(e) => { const s = suppliers.find((x) => x.id === e.target.value); if (s && !defaults.id) setCurrency(s.currency); }}>
-            <option value="">{kind === "order" ? "Choose a supplier…" : "Not decided"}</option>
-            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <Picker name="supplierId" create="supplier" base={base} ariaLabel="Supplier" defaultValue={defaults.supplierId ?? ""} required={kind === "order"}
+            placeholder={kind === "order" ? "Choose a supplier…" : "Not decided"} emptyLabel={kind === "order" ? undefined : "Not decided"}
+            options={supplierList.map((s) => ({ id: s.id, label: s.name }))}
+            onChange={(id) => { const s = supplierList.find((x) => x.id === id); if (s && !defaults.id) setCurrency(s.currency); }}
+            onCreated={(s) => { setSupplierList((l) => [...l, s]); if (!defaults.id) setCurrency(s.currency); }} />
         </div>
         {kind === "request"
           ? <div><label className="label">Needed by (optional)</label><input type="date" name="neededBy" className="input" defaultValue={defaults.neededBy} /></div>
@@ -81,15 +85,15 @@ export function PurchaseForm({ kind, action, suppliers, items, accounts, currenc
           <thead><tr><th className="w-[42%]">Item and description</th><th className="w-20 text-end">Qty</th><th className="w-32 text-end">Price ({currency})</th>{taxable && <th className="w-20 text-end">VAT %</th>}<th className="w-28 text-end">Amount</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => {
-              const it = items.find((i) => i.id === r.itemId);
+              const it = itemList.find((i) => i.id === r.itemId);
               const amount = lineTotals({ description: "x", quantity: Number(r.quantity) || 0, unitMinor: parseMoney(r.unit, currency) ?? 0, discountPct: 0, taxPct: 0 }).amountMinor;
               return (
                 <tr key={r.key} className="align-top">
                   <td>
-                    <select className="input mb-1 text-xs" value={r.itemId} onChange={(e) => pick(r.key, e.target.value)} aria-label="Catalogue item">
-                      <option value="">Not from the catalogue</option>
-                      {items.map((i) => <option key={i.id} value={i.id}>{i.name}{i.sku ? ` (${i.sku})` : ""}{i.trackStock ? " · stock" : ""}</option>)}
-                    </select>
+                    <Picker className="mb-1" small create="item" base={base} ariaLabel="Item" emptyLabel="Not a saved item"
+                      options={itemList.map((i) => ({ id: i.id, label: i.name, hint: [i.sku, i.trackStock ? "stock" : ""].filter(Boolean).join(" · ") || undefined }))}
+                      value={r.itemId} onChange={(id) => pick(r.key, id)}
+                      onCreated={(i) => { setItemList((l) => [...l, i]); pick(r.key, i.id, i); }} />
                     <textarea className="input min-h-12" value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} placeholder="Description" aria-label="Description" />
                     {it?.trackStock
                       ? <div className="mt-1 text-xs text-slate-500">Goes into stock when it's received</div>

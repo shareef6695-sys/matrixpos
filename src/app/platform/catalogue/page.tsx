@@ -9,7 +9,7 @@ import { ITEM_KIND_LABEL } from "@/lib/hq/labels";
 import type { HqItem } from "@prisma/client";
 import { baseCurrency } from "@/lib/hq/base";
 
-export const metadata = { title: "Catalogue" };
+export const metadata = { title: "Items and services" };
 
 function Fields({ i, list, income }: { i?: HqItem; list: string[]; income: { id: string; code: string; name: string }[] }) {
   return (
@@ -47,7 +47,7 @@ export default async function Catalogue() {
   const income = edit ? (await accountOptions()).all.filter((a) => a.type === "INCOME") : [];
   return (
     <div>
-      <PageHeader title="Catalogue" sub="Everything you sell: custom builds, services, subscriptions, third-party apps, hardware and MEP materials. Pick these on quotes, orders and invoices." />
+      <PageHeader title="Items and services" sub="Everything you buy and sell: stock items, services, subscriptions and materials. You can also add a new one straight from a quote, order, invoice or purchase order, with “Create new item” in the item list." />
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-2">
           {items.map((i) => (

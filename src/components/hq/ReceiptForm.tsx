@@ -2,6 +2,7 @@
 import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
 import { formatMoney, minorToInput, parseMoney } from "@/lib/hq/money";
+import { Picker } from "./Picker";
 
 interface Item { id: string; name: string; sku: string | null; serialized: boolean; costMinor: number | null; currency: string; avgCostMinor: number }
 interface Row { key: number; itemId: string; quantity: string; unitCost: string; serials: string }
@@ -16,9 +17,11 @@ export function ReceiptForm({ action, items, suppliers, currencies, base, rates,
   const [state, run, pending] = useActionState(action, undefined);
   const [currency, setCurrency] = useState(base);
   const [rows, setRows] = useState<Row[]>([blank()]);
+  const [itemList, setItemList] = useState(items);
+  const [supplierList, setSupplierList] = useState(suppliers);
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const pick = (key: number, id: string) => {
-    const it = items.find((i) => i.id === id);
+  const pick = (key: number, id: string, made?: Item) => {
+    const it = made ?? itemList.find((i) => i.id === id);
     const cost = it ? (it.costMinor != null && it.currency === currency ? it.costMinor : currency === base ? it.avgCostMinor : null) : null;
     update(key, { itemId: id, unitCost: cost ? minorToInput(cost, currency) : "" });
   };
@@ -33,10 +36,10 @@ export function ReceiptForm({ action, items, suppliers, currencies, base, rates,
         {!opening && <>
           <div>
             <label className="label">Supplier</label>
-            <select name="supplierId" className="input" defaultValue="" onChange={(e) => { const s = suppliers.find((x) => x.id === e.target.value); if (s) setCurrency(s.currency); }}>
-              <option value="">Not saved as a supplier</option>
-              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <Picker name="supplierId" create="supplier" base={base} ariaLabel="Supplier" defaultValue="" placeholder="Not saved as a supplier" emptyLabel="Not saved as a supplier"
+              options={supplierList.map((s) => ({ id: s.id, label: s.name }))}
+              onChange={(id) => { const s = supplierList.find((x) => x.id === id); if (s) setCurrency(s.currency); }}
+              onCreated={(s) => { setSupplierList((l) => [...l, s]); setCurrency(s.currency); }} />
           </div>
           <div><label className="label">Their delivery note number</label><input name="reference" className="input" maxLength={80} /></div>
           <div className="grid grid-cols-2 gap-2">
@@ -51,14 +54,14 @@ export function ReceiptForm({ action, items, suppliers, currencies, base, rates,
           <thead><tr><th className="w-[40%]">Item</th><th className="w-24 text-end">Qty</th><th className="w-36 text-end">Cost of one ({currency}, before VAT)</th><th className="w-28 text-end">Amount</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => {
-              const it = items.find((i) => i.id === r.itemId);
+              const it = itemList.find((i) => i.id === r.itemId);
               return (
                 <tr key={r.key} className="align-top">
                   <td>
-                    <select className="input" value={r.itemId} onChange={(e) => pick(r.key, e.target.value)} aria-label="Item">
-                      <option value="">Choose a stock item…</option>
-                      {items.map((i) => <option key={i.id} value={i.id}>{i.name}{i.sku ? ` (${i.sku})` : ""}</option>)}
-                    </select>
+                    <Picker create="item" stockOnly base={base} ariaLabel="Item" placeholder="Choose a stock item…"
+                      options={itemList.map((i) => ({ id: i.id, label: i.name, hint: i.sku ?? undefined }))}
+                      value={r.itemId} onChange={(id) => pick(r.key, id)}
+                      onCreated={(i) => { const made = { ...i, avgCostMinor: 0 }; setItemList((l) => [...l, made]); pick(r.key, i.id, made); }} />
                     {it?.serialized && <textarea className="input mt-1 min-h-20 font-mono text-xs" value={r.serials} onChange={(e) => update(r.key, { serials: e.target.value, quantity: String(e.target.value.split(/[\n,;]+/).filter((s) => s.trim()).length || "") })} placeholder="Serial numbers, one per line (scan them in)" aria-label="Serial numbers" />}
                   </td>
                   <td><input className="input text-end" inputMode="decimal" value={r.quantity} readOnly={it?.serialized} onChange={(e) => update(r.key, { quantity: e.target.value })} aria-label="Quantity" /></td>
