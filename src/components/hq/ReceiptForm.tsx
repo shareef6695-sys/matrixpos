@@ -3,6 +3,7 @@ import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
 import { formatMoney, minorToInput, parseMoney } from "@/lib/hq/money";
 import { Picker } from "./Picker";
+import { PlaceSelect, type PlaceOption } from "./PlaceSelect";
 
 interface Item { id: string; name: string; sku: string | null; serialized: boolean; costMinor: number | null; currency: string; avgCostMinor: number }
 interface Row { key: number; itemId: string; quantity: string; unitCost: string; serials: string }
@@ -10,9 +11,9 @@ let nextKey = 1;
 const blank = (): Row => ({ key: nextKey++, itemId: "", quantity: "1", unitCost: "", serials: "" });
 
 /** Goods received (or opening stock): items, quantities, the cost of one unit, and serial numbers. */
-export function ReceiptForm({ action, items, suppliers, currencies, base, rates, opening, date }: {
+export function ReceiptForm({ action, items, suppliers, currencies, base, rates, opening, date, places, place }: {
   action: (s: FormState, f: FormData) => Promise<FormState>;
-  items: Item[]; suppliers: { id: string; name: string; currency: string }[]; currencies: string[]; base: string; rates: Record<string, number>; opening: boolean; date: string;
+  items: Item[]; suppliers: { id: string; name: string; currency: string }[]; currencies: string[]; base: string; rates: Record<string, number>; opening: boolean; date: string; places: PlaceOption[]; place?: string;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
   const [currency, setCurrency] = useState(base);
@@ -32,6 +33,7 @@ export function ReceiptForm({ action, items, suppliers, currencies, base, rates,
       <input type="hidden" name="kind" value={opening ? "OPENING" : "PURCHASE"} />
       <input type="hidden" name="lines" value={json} />
       <div className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <PlaceSelect places={places} value={place} label={opening ? "Where it is" : "Received into"} />
         <div><label className="label">{opening ? "Date of the count" : "Date received"}</label><input type="date" name="date" className="input" defaultValue={date} required /></div>
         {!opening && <>
           <div>

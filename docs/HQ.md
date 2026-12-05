@@ -214,7 +214,8 @@ first; returns of the SAR 5,000+ kind need a correction filed with ZATCA directl
 
 ## Sales orders, delivery notes and stock (ERP cycle, phase 2)
 
-Both HQs (Matrix HQ in GBP, Horizon HQ in SAR) have one warehouse each. The cycle is quote → sales order →
+Both HQs (Matrix HQ in GBP, Horizon HQ in SAR) keep stock in one or more places (see *Warehouses, branches and vans*
+below). The cycle is quote → sales order →
 delivery note → invoice → payment.
 
 - **Stock items.** In the catalogue, tick *Keep stock* for hardware and MEP materials, and *Each unit has a serial
@@ -247,6 +248,26 @@ delivery note → invoice → payment.
   billed, 5300 Cost of goods sold and 5400 Stock adjustments. 5300 and 5400 count as cost of sales. On the UK VAT
   return, stock counts in box 7 when its bill clears 2150, not when it is sold.
 - **Roles.** Sales can create orders and delivery notes and see stock. Accounts can also receive and adjust stock.
+
+
+## Warehouses, branches and vans
+
+Stock can be kept in several places: the main warehouse (made by the upgrade, holding everything already in stock),
+branches and vans. Stock → *Warehouses and vans* adds and edits them, with a code, the person in charge and which
+place is the default.
+
+- **Where goods come and go.** Goods received, receiving against a purchase order, delivery notes and stock
+  adjustments each ask which place, when there is more than one. A delivery from a van offers only the van's stock and
+  serial numbers. A place can't go below zero.
+- **One average cost.** Each item keeps one average cost across all places, so moving stock changes nothing in the
+  books. The stock page still shows the total; the place buttons above the table show what is at one place.
+- **Transfers** (Stock → Transfers, or *Move stock*). Pick from, to, items and serial numbers. *Send* takes the goods
+  out of the first place and shows them as on their way (a hidden "In transit" place); *Received* puts them into the
+  second. A transfer on its way can be cancelled, which puts the goods back. Numbers come from Setup → Number ranges
+  (TR-2026-00001). Each transfer prints as a picking list with signatures.
+- **Topping up vans and branches.** On a stock item, set *Keep at least* for each place. A place's stock page lists
+  what is short, and *Top up what's short* fills a transfer from the place with the most to spare (the default place
+  first).
 
 ## Purchasing: requests, approvals, purchase orders and 3-way match (ERP cycle, phase 3)
 

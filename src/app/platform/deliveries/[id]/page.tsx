@@ -24,7 +24,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
   const { error, sent } = await searchParams;
   const d = await db.hqDeliveryNote.findUnique({
     where: { id },
-    include: { lines: { orderBy: { position: "asc" } }, salesOrder: { include: { client: { include: { contacts: true } } } } },
+    include: { warehouse: { select: { name: true, kind: true } }, lines: { orderBy: { position: "asc" } }, salesOrder: { include: { client: { include: { contacts: true } } } } },
   });
   if (!d) notFound();
   const edit = h.can("orders.edit");
@@ -93,6 +93,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
             <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Deliver to</div>
             <div className="mt-1 whitespace-pre-line">{d.deliverTo}</div>
             {d.carrier && <div className="mt-1 text-slate-600">By: {d.carrier}</div>}
+            {d.warehouse && <div className="mt-1 text-slate-600 print:hidden">From: {d.warehouse.name}</div>}
           </div>
         </div>
         <table className="mt-6 w-full">

@@ -15,13 +15,13 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   const h = await requireHq("stock.view");
   const { id } = await params;
   const { error } = await searchParams;
-  const r = await db.hqReceipt.findUnique({ where: { id }, include: { supplier: true, purchaseOrder: { select: { id: true, number: true } }, lines: { orderBy: { position: "asc" }, include: { item: { select: { id: true, name: true } } } } } });
+  const r = await db.hqReceipt.findUnique({ where: { id }, include: { supplier: true, warehouse: { select: { name: true } }, purchaseOrder: { select: { id: true, number: true } }, lines: { orderBy: { position: "asc" }, include: { item: { select: { id: true, name: true } } } } } });
   if (!r) notFound();
   return (
     <div>
       <Link href="/platform/stock/receipts" className="text-sm text-slate-500">← Goods received</Link>
       <PageHeader title={`${r.kind === "OPENING" ? "Opening stock" : "Goods received"} ${r.number}`}
-        sub={[fmtDate(r.date), r.supplier?.name, r.reference ? `their ref ${r.reference}` : null, r.status === "CANCELLED" && r.cancelledAt ? `cancelled ${fmtDateTime(r.cancelledAt)}` : null].filter(Boolean).join(" · ")}
+        sub={[fmtDate(r.date), r.supplier?.name, r.warehouse ? `into ${r.warehouse.name}` : null, r.reference ? `their ref ${r.reference}` : null, r.status === "CANCELLED" && r.cancelledAt ? `cancelled ${fmtDateTime(r.cancelledAt)}` : null].filter(Boolean).join(" · ")}
         actions={h.can("stock.edit") && r.status === "RECEIVED" ? (
           <form action={receiptAction}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="op" value="cancel" /><button className="btn-secondary text-red-700">Cancel (entered by mistake)</button></form>
         ) : null} />

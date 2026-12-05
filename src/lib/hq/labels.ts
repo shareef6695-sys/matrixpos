@@ -61,7 +61,7 @@ export const MATCH_STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 export const STOCK_MOVE_LABEL: Record<string, string> = {
-  RECEIPT: "Goods received", OPENING: "Opening stock", DELIVERY: "Delivered", ADJUST: "Adjustment", CANCEL: "Cancelled",
+  RECEIPT: "Goods received", OPENING: "Opening stock", DELIVERY: "Delivered", ADJUST: "Adjustment", CANCEL: "Cancelled", TRANSFER: "Transfer",
 };
 
 export const INVOICE_STATUS: Record<string, { label: string; cls: string }> = {

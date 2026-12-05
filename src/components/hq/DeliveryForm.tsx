@@ -1,12 +1,13 @@
 "use client";
 import { useActionState, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
+import { PlaceSelect, type PlaceOption } from "./PlaceSelect";
 
 export interface DeliveryRow { orderLineId: string; name: string; left: number; onHand: number | null; serialized: boolean; serials: string[] }
 
 /** Picks how much of each order line goes out, and which serial numbers. */
-export function DeliveryForm({ action, orderId, rows, deliverTo, date }: {
-  action: (s: FormState, f: FormData) => Promise<FormState>; orderId: string; rows: DeliveryRow[]; deliverTo: string; date: string;
+export function DeliveryForm({ action, orderId, rows, deliverTo, date, places, place }: {
+  action: (s: FormState, f: FormData) => Promise<FormState>; orderId: string; rows: DeliveryRow[]; deliverTo: string; date: string; places: PlaceOption[]; place: string;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.orderLineId, r.serialized ? "" : String(Math.min(r.left, r.onHand ?? r.left))])));
@@ -23,9 +24,10 @@ export function DeliveryForm({ action, orderId, rows, deliverTo, date }: {
       <input type="hidden" name="orderId" value={orderId} />
       <input type="hidden" name="lines" value={json} />
       <div className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <PlaceSelect places={places} value={place} label="Goes out from" reload />
         <div><label className="label">Delivery date</label><input type="date" name="date" className="input" defaultValue={date} required /></div>
         <div><label className="label">Driver, courier or vehicle (optional)</label><input name="carrier" className="input" maxLength={120} /></div>
-        <div className="sm:col-span-2"><label className="label">Deliver to</label><input name="deliverTo" className="input" defaultValue={deliverTo} maxLength={500} /></div>
+        <div className={places.length > 1 ? "" : "sm:col-span-2"}><label className="label">Deliver to</label><input name="deliverTo" className="input" defaultValue={deliverTo} maxLength={500} /></div>
         <div className="sm:col-span-2 lg:col-span-4"><label className="label">Notes on the delivery note (optional)</label><textarea name="notes" className="input min-h-16" maxLength={2000} /></div>
       </div>
       <div className="card overflow-x-auto p-0">

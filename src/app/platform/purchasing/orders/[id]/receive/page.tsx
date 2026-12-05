@@ -8,6 +8,7 @@ import { receivePo } from "@/lib/server/actions/hq-purchasing";
 import { stateOf, toReceive } from "@/lib/hq/purchasing";
 import { fromMilli } from "@/lib/hq/stock";
 import { londonDate } from "@/lib/dates";
+import { warehouseOptions } from "@/lib/server/hq-stock";
 
 export const metadata = { title: "Receive against a purchase order" };
 
@@ -22,11 +23,12 @@ export default async function ReceivePo({ params }: { params: Promise<{ id: stri
     const it = l.itemId ? items.get(l.itemId) : undefined;
     return { poLineId: l.id, name: l.description.split("\n")[0], left: fromMilli(toReceive(stateOf(l))), stock: !!it?.trackStock, serialized: !!it?.trackStock && it.serialized };
   });
+  const places = await warehouseOptions();
   return (
     <div>
       <Link href={`/platform/purchasing/orders/${o.id}`} className="text-sm text-slate-500">← Order {o.number}</Link>
       <PageHeader title="Receive goods" sub={`${o.supplier.name} · order ${o.number}. Stock goes in at the order's price.`} />
-      <PoReceiveForm action={receivePo} poId={o.id} rows={rows} date={londonDate()} />
+      <PoReceiveForm action={receivePo} poId={o.id} rows={rows} date={londonDate()} places={places} />
     </div>
   );
 }

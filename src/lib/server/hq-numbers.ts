@@ -41,6 +41,7 @@ async function taken(kind: DocKind, number: string, tx: Tx) {
     case "PURCHASE_REQUEST": return !!(await tx.hqPurchaseRequest.findUnique(where));
     case "PURCHASE_ORDER": return !!(await tx.hqPurchaseOrder.findUnique(where));
     case "GOODS_RECEIVED": return !!(await tx.hqReceipt.findUnique(where));
+    case "TRANSFER": return !!(await tx.hqTransfer.findUnique(where));
     case "BILL": return !!(await tx.hqBill.findUnique(where));
     case "EXPENSE_CLAIM": return !!(await tx.hqExpenseClaim.findUnique(where));
     case "PAYSLIP": return !!(await tx.hqPayslip.findUnique(where));
