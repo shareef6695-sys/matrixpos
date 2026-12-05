@@ -119,6 +119,36 @@ A separate double-entry ledger for Matrix Infotech Ltd (`HqAccount`, `HqJournal`
 
 A live bank feed (Open Banking through a provider such as GoCardless Bank Account Data, TrueLayer or Plaid) can be added later; it would use the same reconciliation screen.
 
+## Account mapping
+
+Accounts → Account mapping says where every automatic posting goes: each sales type, trade debtors and creditors,
+purchases, goods received not billed, inventory, cost of goods sold, stock adjustments, VAT, the main bank and card
+balances, exchange differences, every payroll and expense claim account, depreciation, disposals, tax and year end.
+Each starts on the account built into the chart for it, so nothing changes until you pick another.
+
+Records can have their own accounts, which win over the defaults (blank means "Default", and the form says which
+account that is):
+
+| What | Where it's set | Order it's looked up in |
+| --- | --- | --- |
+| Item sales | Items and services (Accounts in the books) | item → item group → company default for its type |
+| Item purchases (non-stock) | same | item → group → supplier's usual account → Purchases |
+| Inventory | same, and Warehouses | item → warehouse → group → Inventory |
+| Cost of goods sold | same | item → group → Cost of goods sold |
+| Receivable | Client page | client → Trade debtors |
+| Payable, usual cost account | Suppliers | supplier → Trade creditors / Purchases |
+| Depreciation charge, disposals | Asset classes (on the mapping page) | class → company default |
+
+Payments and credit notes clear the receivable or payable account the invoice or bill was posted to. A transfer
+between places with different inventory accounts moves the value between them (sent: from the place to in transit;
+received: from in transit to the new place). An inventory account can't change on an item, group or warehouse while
+stock is held in it. Item groups and asset classes are added on the mapping page.
+
+MatrixPOS shops have the same idea under Accounts → Account mapping in the back office: the owner moves each
+automatic posting to another account, sets sales and cost of sales accounts per category, and each supplier's usual
+bill account; each product can have its own on its page. Till sales split their net sales and cost of sales by
+product → category → default.
+
 ## Projects, time and contracts (phase 3)
 
 - **Projects** belong to a client (or are internal) and are billed at a fixed price, by the hour, or not at all. Each has a task board (To do, In progress, Review, Done) with who it's for, priority, due date and an estimate. The project page shows hours against budget, unbilled time, what's been invoiced and, with bills marked for the project, the profit so far. Invoices and bills can be tied to a project.

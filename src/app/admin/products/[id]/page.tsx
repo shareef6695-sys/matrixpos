@@ -7,6 +7,7 @@ import { db } from "@/lib/server/db";
 import { PageHeader } from "@/components/admin";
 
 import { ProductForm } from "../ProductForm";
+import { productAccountOptions } from "@/lib/server/accounting";
 import { getT } from "@/lib/i18n/server";
 
 export const metadata = { title: "Edit product" };
@@ -27,7 +28,7 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
     <div>
       <PageHeader title={p.name} actions={<Link href={`/admin/labels?product=${p.id}`} className="btn-secondary">{t("Print labels")}</Link>} />
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
-        <ProductForm product={{ ...p, barcodes: p.barcodes.map((b) => b.code) }} categories={categories} suppliers={suppliers} region={await orgRegion(s.orgId)} />
+        <ProductForm product={{ ...p, barcodes: p.barcodes.map((b) => b.code) }} categories={categories} suppliers={suppliers} region={await orgRegion(s.orgId)} books={await productAccountOptions(s.orgId)} />
         <div className="space-y-6">
           <div className="card">
             <h2 className="mb-2 font-semibold">{t("Stock by store")}</h2>

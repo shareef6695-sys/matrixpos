@@ -1,4 +1,5 @@
 "use server";
+import { readAccountField } from "@/lib/server/hq-mapping";
 import { randomUUID } from "node:crypto";
 import { chargesVatOn } from "@/lib/server/hq-vat";
 import { revalidatePath } from "next/cache";
@@ -71,6 +72,8 @@ export async function saveAccount(_: FormState, f: FormData): Promise<FormState>
       return { error: "This account already has entries, so its type, bank setting and currency can't change. Make a new account instead." };
     if (a.systemKey && (a.type !== type.data || a.isBank !== isBank || data.archived))
       return { error: "This account is used by automatic postings. You can rename it, but not change its type or archive it." };
+    if (await db.hqAccountMap.findFirst({ where: { accountId: id } }) && (a.type !== type.data || a.isBank !== isBank || data.archived))
+      return { error: "This account is a company default under Account mapping. Choose another account there first." };
     await db.hqAccount.update({ where: { id }, data: { ...data, type: type.data, isBank, currency } });
   } else {
     await db.hqAccount.create({ data: { ...data, type: type.data, isBank, currency } });
@@ -164,7 +167,12 @@ export async function saveSupplier(_: FormState, f: FormData): Promise<FormState
   const id = opt(f, "id", 40);
   const r = supplierData(f);
   if ("error" in r) return { error: r.error };
-  const data = r.data;
+  // Account mapping: where what you owe them is kept, and where their bills usually go.
+  const pay = await readAccountField(f, "payableAccountId", "payable", "the payable account");
+  if ("error" in pay) return { error: pay.error };
+  const cost = await readAccountField(f, "expenseAccountId", "purchase", "their usual cost account");
+  if ("error" in cost) return { error: cost.error };
+  const data = { ...r.data, ...(pay.id !== undefined ? { payableAccountId: pay.id } : {}), ...(cost.id !== undefined ? { expenseAccountId: cost.id } : {}) };
   if (id) await db.hqSupplier.update({ where: { id }, data });
   else await db.hqSupplier.create({ data });
   await hqAudit(h, id ? "supplier.update" : "supplier.create", { name: data.name });

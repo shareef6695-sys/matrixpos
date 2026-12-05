@@ -19,7 +19,7 @@ export default async function EditAsset({ params }: { params: Promise<{ id: stri
     <div className="max-w-3xl">
       <Link href={`/platform/accounts/assets/${a.id}`} className="text-sm text-slate-500">← {a.number}</Link>
       <h1 className="mb-4 text-2xl font-bold tracking-tight">Change {a.name}</h1>
-      <ActionForm action={saveAsset} submit="Save"><AssetFields a={a} cost={cost} dep={dep} locked={a._count.depreciation > 0 || a.status !== "ACTIVE"} /></ActionForm>
+      <ActionForm action={saveAsset} submit="Save"><AssetFields classes={await db.hqAssetClass.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })} a={a} cost={cost} dep={dep} locked={a._count.depreciation > 0 || a.status !== "ACTIVE"} /></ActionForm>
     </div>
   );
 }

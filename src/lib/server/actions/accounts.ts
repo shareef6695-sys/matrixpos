@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/server/auth";
 import { audit } from "@/lib/server/till";
 import { ensureChart, post, postBill, postBillPayment, catchUpSales } from "@/lib/server/accounting";
 import { splitVat } from "@/lib/accounting/ledger";
+import { SHOP_MAPPING_ROWS, shopFitsKey } from "@/lib/accounting/mapping";
 import type { VatCode } from "@/lib/pos/vat";
 import { orgFormat } from "@/lib/server/region";
 import type { FormState } from "./auth";
@@ -142,4 +143,83 @@ export async function postMissingSales() {
   const s = await requireAdmin();
   await catchUpSales(s.orgId);
   revalidatePath("/admin/accounts");
+}
+
+// ---------------- Account mapping ----------------
+
+/**
+ * The business's default account for each automatic posting (sales, VAT, stock, till cash...). Moves the key to
+ * the chosen account. Only the owner can change it; postings from now on use it.
+ */
+export async function saveShopMapping(_: FormState, f: FormData): Promise<FormState> {
+  const s = await requireAdmin("OWNER");
+  await ensureChart(s.orgId);
+  const accounts = await db.ledgerAccount.findMany({ where: { organizationId: s.orgId } });
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const holder = new Map(accounts.filter((a) => a.systemKey).map((a) => [a.systemKey!, a]));
+  const moves: { key: string; from?: string; to: string }[] = [];
+  for (const row of SHOP_MAPPING_ROWS) {
+    const id = str(f, `map_${row.key}`);
+    if (!id || id === holder.get(row.key)?.id) continue;
+    const a = byId.get(id);
+    if (!a || a.archived || !shopFitsKey(row.key, a)) return { error: `${row.label}: choose a suitable account from the list` };
+    moves.push({ key: row.key, from: holder.get(row.key)?.id, to: id });
+  }
+  // An account carries one key: the one it's getting must be free, or moving away in this same save.
+  const leaving = new Set(moves.map((m) => m.from));
+  const taken = new Set<string>();
+  for (const m of moves) {
+    const t = byId.get(m.to)!;
+    if ((t.systemKey && !leaving.has(t.id)) || taken.has(m.to)) return { error: `${t.code} ${t.name} is already used for another posting. Pick a different account, or add one under Chart of accounts.` };
+    taken.add(m.to);
+  }
+  if (!moves.length) return { ok: "Nothing changed" };
+  await db.$transaction(async (tx) => {
+    for (const m of moves) if (m.from) await tx.ledgerAccount.update({ where: { id: m.from }, data: { systemKey: null } });
+    for (const m of moves) await tx.ledgerAccount.update({ where: { id: m.to }, data: { systemKey: m.key, archived: false } });
+  });
+  await audit(s.orgId, s.userId, "accounts.mapping", { moved: moves.map((m) => m.key).join(",") });
+  revalidatePath("/admin/accounts", "layout");
+  return { ok: "Account mapping saved. New postings use it from now on." };
+}
+
+/** Sales and cost of sales accounts per category, all saved at once. */
+export async function saveCategoryAccounts(_: FormState, f: FormData): Promise<FormState> {
+  const s = await requireAdmin();
+  const [cats, accounts] = await Promise.all([
+    db.category.findMany({ where: { organizationId: s.orgId }, select: { id: true } }),
+    db.ledgerAccount.findMany({ where: { organizationId: s.orgId, archived: false }, select: { id: true, type: true } }),
+  ]);
+  const type = new Map(accounts.map((a) => [a.id, a.type]));
+  const pick = (k: string, want: string) => { const id = str(f, k); return !id ? null : type.get(id) === want ? id : undefined; };
+  const updates: { id: string; salesAccountId: string | null; costAccountId: string | null }[] = [];
+  for (const c of cats) {
+    if (!f.has(`sales_${c.id}`)) continue;
+    const sales = pick(`sales_${c.id}`, "INCOME"), cost = pick(`cost_${c.id}`, "EXPENSE");
+    if (sales === undefined || cost === undefined) return { error: "Choose an income account for sales and an expense account for cost of sales" };
+    updates.push({ id: c.id, salesAccountId: sales, costAccountId: cost });
+  }
+  await db.$transaction(updates.map((u) => db.category.update({ where: { id: u.id }, data: { salesAccountId: u.salesAccountId, costAccountId: u.costAccountId } })));
+  revalidatePath("/admin/accounts/mapping");
+  return { ok: "Category accounts saved" };
+}
+
+/** The account each supplier's bills usually go to. */
+export async function saveSupplierAccounts(_: FormState, f: FormData): Promise<FormState> {
+  const s = await requireAdmin();
+  const [sups, accounts] = await Promise.all([
+    db.supplier.findMany({ where: { organizationId: s.orgId }, select: { id: true } }),
+    db.ledgerAccount.findMany({ where: { organizationId: s.orgId, archived: false, isBank: false }, select: { id: true, type: true } }),
+  ]);
+  const ok = new Set(accounts.filter((a) => a.type === "EXPENSE" || a.type === "ASSET").map((a) => a.id));
+  const updates: { id: string; billAccountId: string | null }[] = [];
+  for (const x of sups) {
+    if (!f.has(`bill_${x.id}`)) continue;
+    const id = str(f, `bill_${x.id}`);
+    if (id && !ok.has(id)) return { error: "Choose an expense or stock account for each supplier" };
+    updates.push({ id: x.id, billAccountId: id || null });
+  }
+  await db.$transaction(updates.map((u) => db.supplier.update({ where: { id: u.id }, data: { billAccountId: u.billAccountId } })));
+  revalidatePath("/admin/accounts/mapping");
+  return { ok: "Supplier accounts saved" };
 }

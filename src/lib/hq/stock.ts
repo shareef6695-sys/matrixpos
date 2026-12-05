@@ -78,17 +78,61 @@ const line = (account: HqLineDraft["account"], amount: number, description?: str
   amount >= 0 ? { account, debit: amount, credit: 0, description } : { account, debit: 0, credit: -amount, description };
 const nz = (ls: HqLineDraft[]) => ls.filter((l) => l.debit || l.credit);
 
+type Acct = HqLineDraft["account"];
+/** Stock value moved, item by item, with the accounts each item posts to (blank: the company defaults). */
+export interface StockPart { value: number; stock?: Acct; cogs?: Acct }
+const partsOf = (v: number | StockPart[]): StockPart[] => (typeof v === "number" ? [{ value: v }] : v);
+const acctKey = (a: Acct) => ("id" in a ? `id:${a.id}` : `key:${a.key}`);
+/** Adds up amounts per account, keeping the order each account first appeared in. */
+function byAccount(xs: { account: Acct; amount: number }[]) {
+  const m = new Map<string, { account: Acct; amount: number }>();
+  for (const x of xs) {
+    const k = acctKey(x.account);
+    const was = m.get(k);
+    if (was) was.amount += x.amount; else m.set(k, { ...x });
+  }
+  return [...m.values()];
+}
+const STOCK: Acct = { key: "STOCK" }, COGS: Acct = { key: "COGS" };
+
 /**
  * Goods received. Bought: Dr stock / Cr goods received not billed, which the supplier's bill clears (a bill line on
- * that account). Opening stock: Dr stock / Cr retained earnings.
+ * that account). Opening stock: Dr stock / Cr retained earnings. Each item's stock goes to its own inventory account.
  */
-export const receiptJournal = (value: number, kind: "PURCHASE" | "OPENING"): HqLineDraft[] =>
-  nz([line({ key: "STOCK" }, value, "Goods received"), line({ key: kind === "OPENING" ? "RETAINED" : "GRNI" }, -value, kind === "OPENING" ? "Opening stock" : "Received, not yet billed")]);
+export function receiptJournal(v: number | StockPart[], kind: "PURCHASE" | "OPENING"): HqLineDraft[] {
+  const parts = partsOf(v), total = parts.reduce((n, p) => n + p.value, 0);
+  return nz([
+    ...byAccount(parts.map((p) => ({ account: p.stock ?? STOCK, amount: p.value }))).map((x) => line(x.account, x.amount, "Goods received")),
+    line({ key: kind === "OPENING" ? "RETAINED" : "GRNI" }, -total, kind === "OPENING" ? "Opening stock" : "Received, not yet billed"),
+  ]);
+}
 
-/** Goods delivered to a client: Dr cost of goods sold / Cr stock, at average cost. */
-export const deliveryJournal = (value: number): HqLineDraft[] =>
-  nz([line({ key: "COGS" }, value, "Cost of goods delivered"), line({ key: "STOCK" }, -value, "Goods delivered")]);
+/** Goods delivered to a client: Dr cost of goods sold / Cr stock, at average cost, each item to its own accounts. */
+export function deliveryJournal(v: number | StockPart[]): HqLineDraft[] {
+  const parts = partsOf(v);
+  return nz([
+    ...byAccount(parts.map((p) => ({ account: p.cogs ?? COGS, amount: p.value }))).map((x) => line(x.account, x.amount, "Cost of goods delivered")),
+    ...byAccount(parts.map((p) => ({ account: p.stock ?? STOCK, amount: p.value }))).map((x) => line(x.account, -x.amount, "Goods delivered")),
+  ]);
+}
 
 /** A stock count or write-off: up debits stock, down credits it, against stock adjustments. */
-export const adjustmentJournal = (value: number): HqLineDraft[] =>
-  nz([line({ key: "STOCK" }, value, "Stock adjustment"), line({ key: "STOCK_ADJ" }, -value, "Stock adjustment")]);
+export function adjustmentJournal(v: number | StockPart[]): HqLineDraft[] {
+  const parts = partsOf(v), total = parts.reduce((n, p) => n + p.value, 0);
+  return nz([
+    ...byAccount(parts.map((p) => ({ account: p.stock ?? STOCK, amount: p.value }))).map((x) => line(x.account, x.amount, "Stock adjustment")),
+    line({ key: "STOCK_ADJ" }, -total, "Stock adjustment"),
+  ]);
+}
+
+/**
+ * Stock moving between places held in different inventory accounts (a warehouse or branch with its own): Dr the
+ * new place's account / Cr the old one's, at average cost. Places sharing an account need nothing.
+ */
+export function relocationJournal(parts: { value: number; from: Acct; to: Acct }[]): HqLineDraft[] {
+  const moving = parts.filter((p) => acctKey(p.from) !== acctKey(p.to));
+  return nz([
+    ...byAccount(moving.map((p) => ({ account: p.to, amount: p.value }))).map((x) => line(x.account, x.amount, "Stock moved in")),
+    ...byAccount(moving.map((p) => ({ account: p.from, amount: p.value }))).map((x) => line(x.account, -x.amount, "Stock moved out")),
+  ]);
+}

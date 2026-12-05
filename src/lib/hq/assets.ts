@@ -52,13 +52,19 @@ const signed = (account: HqLineDraft["account"], amount: number, description?: s
   amount >= 0 ? { account, debit: amount, credit: 0, description } : { account, debit: 0, credit: -amount, description };
 const nonZero = (lines: HqLineDraft[]) => lines.filter((l) => l.debit !== 0 || l.credit !== 0);
 
-/** A month's depreciation: Dr 6900 Depreciation / Cr each category's accumulated depreciation account. */
-export function depreciationJournal(lines: { depAccountId: string; amountMinor: number }[], period: string): HqLineDraft[] {
-  const by = new Map<string, number>();
-  for (const l of lines) by.set(l.depAccountId, (by.get(l.depAccountId) ?? 0) + l.amountMinor);
-  const total = [...by.values()].reduce((n, v) => n + v, 0);
+/**
+ * A month's depreciation: Dr the depreciation charge (the asset class's account, or 6900 Depreciation) / Cr each
+ * category's accumulated depreciation account.
+ */
+export function depreciationJournal(lines: { depAccountId: string; amountMinor: number; expenseAccountId?: string | null }[], period: string): HqLineDraft[] {
+  const by = new Map<string, number>(), charge = new Map<string, number>();
+  for (const l of lines) {
+    by.set(l.depAccountId, (by.get(l.depAccountId) ?? 0) + l.amountMinor);
+    const e = l.expenseAccountId ?? "";
+    charge.set(e, (charge.get(e) ?? 0) + l.amountMinor);
+  }
   return nonZero([
-    signed({ key: "DEPRECIATION" }, total, `Depreciation for ${period}`),
+    ...[...charge].map(([id, amount]) => signed(id ? { id } : { key: "DEPRECIATION" }, amount, `Depreciation for ${period}`)),
     ...[...by].map(([id, amount]) => signed({ id }, -amount, "Accumulated depreciation")),
   ]);
 }
@@ -67,13 +73,13 @@ export function depreciationJournal(lines: { depAccountId: string; amountMinor: 
  * Selling or scrapping an asset: the proceeds come in (if any), its cost and the depreciation charged on it come
  * out, and the difference is the profit or loss (4920).
  */
-export function disposalJournal(o: { costAccountId: string; depAccountId: string; costMinor: number; chargedMinor: number; proceedsMinor: number; bankId?: string | null }): HqLineDraft[] {
+export function disposalJournal(o: { costAccountId: string; depAccountId: string; costMinor: number; chargedMinor: number; proceedsMinor: number; bankId?: string | null; disposalAccountId?: string | null }): HqLineDraft[] {
   const gain = o.proceedsMinor - (o.costMinor - o.chargedMinor);
   return nonZero([
     ...(o.proceedsMinor && o.bankId ? [signed({ id: o.bankId }, o.proceedsMinor, "Sale proceeds")] : []),
     signed({ id: o.depAccountId }, o.chargedMinor, "Depreciation on the asset"),
     signed({ id: o.costAccountId }, -o.costMinor, "Asset cost"),
-    signed({ key: "ASSET_DISPOSAL" }, -gain, gain >= 0 ? "Profit on disposal" : "Loss on disposal"),
+    signed(o.disposalAccountId ? { id: o.disposalAccountId } : { key: "ASSET_DISPOSAL" }, -gain, gain >= 0 ? "Profit on disposal" : "Loss on disposal"),
   ]);
 }
 

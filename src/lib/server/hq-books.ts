@@ -2,14 +2,15 @@ import "server-only";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { db } from "./db";
 import {
-  balanceOf, chartFor, billJournal, creditNoteJournal, incomeKeyFor, invoiceJournal, isBalanced, receiptJournal, reverse, reverseChargeJournal, supplierPaymentJournal,
-  type Balance, type HqKey, type HqLineDraft,
+  balanceOf, chartFor, billJournal, creditNoteJournal, invoiceJournal, isBalanced, receiptJournal, reverse, reverseChargeJournal, supplierPaymentJournal,
+  type Balance, type HqLineDraft,
 } from "@/lib/hq/books";
 import { fmtDate } from "@/lib/dates";
 import { toBaseMinor } from "@/lib/hq/money";
 import { reverseChargeVat } from "@/lib/hq/saudi-vat";
 import { rateFor } from "./hq";
 import { baseCurrency, hqBase, hqTz } from "@/lib/hq/base";
+import { clientReceivable, controlOf, hqEffectiveKeys, hqKeyAccounts, itemAccounts, supplierPayable } from "./hq-mapping";
 
 type Tx = Prisma.TransactionClient | PrismaClient;
 
@@ -64,8 +65,8 @@ export async function postHq(tx: Tx, j: { date: Date; source: string; sourceId: 
   if (await tx.hqJournal.findUnique({ where: { source_sourceId: { source: j.source, sourceId: j.sourceId } } })) return null;
   if (!j.yearEnd) await assertOpen(j.date, tx);
   await ensureHqChart(tx);
-  const keys = [...new Set(j.lines.flatMap((l) => ("key" in l.account ? [l.account.key] : [])))];
-  const byKey = new Map((await tx.hqAccount.findMany({ where: { systemKey: { in: keys } } })).map((a) => [a.systemKey, a.id]));
+  // Keys go to the company defaults under Accounts → Account mapping.
+  const byKey = j.lines.some((l) => "key" in l.account) ? await hqKeyAccounts(tx) : new Map<string, string>();
   const lines = j.lines.map((l) => {
     const accountId = "id" in l.account ? l.account.id : byKey.get(l.account.key);
     if (!accountId) throw new Error(`HQ account missing for ${"key" in l.account ? l.account.key : "?"}`);
@@ -86,7 +87,8 @@ export async function unpostHq(tx: Tx, source: string, sourceId: string, opts: {
 /** The bank account money goes in or out of: the one chosen, or the main business account. */
 export async function bankAccount(tx: Tx, id: string | null | undefined) {
   await ensureHqChart(tx);
-  const a = id ? await tx.hqAccount.findFirst({ where: { id, isBank: true } }) : await tx.hqAccount.findFirst({ where: { systemKey: "BANK" } });
+  const main = id ? null : (await hqKeyAccounts(tx)).get("BANK");
+  const a = id ? await tx.hqAccount.findFirst({ where: { id, isBank: true } }) : main ? await tx.hqAccount.findFirst({ where: { id: main, isBank: true } }) : null;
   return a ?? (await tx.hqAccount.findFirst({ where: { isBank: true, archived: false }, orderBy: { code: "asc" } }));
 }
 
@@ -97,14 +99,10 @@ export function bankAmount(bankCurrency: string, docCurrency: string, amountMino
   return null;
 }
 
+/** Each sales line's income account: the item's, its group's, or the company default for its type. */
 async function lineAccounts(tx: Tx, lines: { itemId: string | null; amountMinor: number }[]) {
-  const items = await tx.hqItem.findMany({ where: { id: { in: lines.map((l) => l.itemId).filter((x): x is string => !!x) } }, select: { id: true, kind: true, sku: true, incomeAccountId: true } });
-  const m = new Map(items.map((i) => [i.id, i]));
-  return lines.map((l) => {
-    const it = l.itemId ? m.get(l.itemId) : undefined;
-    const account: HqLineDraft["account"] = it?.incomeAccountId ? { id: it.incomeAccountId } : { key: incomeKeyFor(it?.kind, it?.sku) as HqKey };
-    return { account, amountMinor: l.amountMinor };
-  });
+  const of = await itemAccounts(tx, lines.map((l) => l.itemId));
+  return lines.map((l) => ({ account: of(l.itemId).income, amountMinor: l.amountMinor }));
 }
 
 export async function postInvoice(tx: Tx, id: string, userId?: string | null) {
@@ -112,7 +110,7 @@ export async function postInvoice(tx: Tx, id: string, userId?: string | null) {
   if (inv.status === "DRAFT") return;
   await postHq(tx, {
     date: inv.issueDate, source: "INVOICE", sourceId: inv.id, reference: inv.number, memo: `Invoice to ${inv.client.name}`, userId,
-    lines: invoiceJournal({ base: baseCurrency(), currency: inv.currency, perGbp: Number(inv.perGbp), totalMinor: inv.totalMinor, taxMinor: inv.taxMinor, lines: await lineAccounts(tx, inv.lines) }),
+    lines: invoiceJournal({ base: baseCurrency(), currency: inv.currency, perGbp: Number(inv.perGbp), totalMinor: inv.totalMinor, taxMinor: inv.taxMinor, lines: await lineAccounts(tx, inv.lines), control: await clientReceivable(tx, inv.clientId) }),
   });
   if (inv.status === "VOID") await postInvoiceVoid(tx, id, userId);
 }
@@ -136,15 +134,21 @@ export async function postPayment(tx: Tx, id: string, userId?: string | null) {
   const foreign = bankAmount(bank.currency, p.invoice.currency, p.amountMinor, p.gbpPence) ?? p.gbpPence;
   await postHq(tx, {
     date: p.date, source: "PAYMENT", sourceId: p.id, reference: p.invoice.number, memo: `Payment for ${p.invoice.number}${p.reference ? ` (${p.reference})` : ""}`, userId,
-    lines: receiptJournal({ base: baseCurrency(), amountMinor: p.amountMinor, currency: p.invoice.currency, invoicePerGbp: Number(p.invoice.perGbp), gbpPence: p.gbpPence, bank: { id: bank.id }, bankForeignMinor: foreign }),
+    lines: receiptJournal({
+      base: baseCurrency(), amountMinor: p.amountMinor, currency: p.invoice.currency, invoicePerGbp: Number(p.invoice.perGbp), gbpPence: p.gbpPence, bank: { id: bank.id }, bankForeignMinor: foreign,
+      debtors: (await controlOf(tx, "INVOICE", p.invoiceId)) ?? (await clientReceivable(tx, p.invoice.clientId)),
+    }),
   });
 }
 
 export async function postCreditNote(tx: Tx, id: string, userId?: string | null) {
-  const c = await tx.hqCreditNote.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" } }, invoice: { select: { number: true } } } });
+  const c = await tx.hqCreditNote.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" } }, invoice: { select: { id: true, number: true, clientId: true } } } });
   await postHq(tx, {
     date: c.date, source: "CREDIT_NOTE", sourceId: c.id, reference: c.number, memo: `Credit note against ${c.invoice.number}`, userId,
-    lines: creditNoteJournal({ base: baseCurrency(), currency: c.currency, perGbp: Number(c.perGbp), totalMinor: c.totalMinor, taxMinor: c.taxMinor, lines: await lineAccounts(tx, c.lines) }),
+    lines: creditNoteJournal({
+      base: baseCurrency(), currency: c.currency, perGbp: Number(c.perGbp), totalMinor: c.totalMinor, taxMinor: c.taxMinor, lines: await lineAccounts(tx, c.lines),
+      control: (await controlOf(tx, "INVOICE", c.invoice.id)) ?? (await clientReceivable(tx, c.invoice.clientId)),
+    }),
   });
 }
 
@@ -153,7 +157,7 @@ export async function postBill(tx: Tx, id: string, userId?: string | null) {
   await postHq(tx, {
     date: b.date, source: "BILL", sourceId: b.id, reference: b.reference, memo: `${b.isExpense ? "Expense" : "Bill"}: ${b.payee}`, userId,
     lines: [
-      ...billJournal({ base: baseCurrency(), currency: b.currency, perGbp: Number(b.perGbp), totalMinor: b.totalMinor, taxMinor: b.taxMinor, lines: b.lines.map((l) => ({ account: { id: l.accountId }, amountMinor: l.netMinor })) }),
+      ...billJournal({ base: baseCurrency(), currency: b.currency, perGbp: Number(b.perGbp), totalMinor: b.totalMinor, taxMinor: b.taxMinor, lines: b.lines.map((l) => ({ account: { id: l.accountId }, amountMinor: l.netMinor })), control: await supplierPayable(tx, b.supplierId) }),
       ...(b.vatTreatment === "REVERSE_CHARGE" ? reverseChargeJournal(reverseChargeVat(toBaseMinor(b.netMinor, b.currency, Number(b.perGbp), baseCurrency()))) : []),
     ],
   });
@@ -173,7 +177,10 @@ export async function postBillPayment(tx: Tx, id: string, userId?: string | null
   const foreign = bankAmount(bank.currency, p.bill.currency, p.amountMinor, p.gbpPence) ?? p.gbpPence;
   await postHq(tx, {
     date: p.date, source: "BILL_PAYMENT", sourceId: p.id, reference: p.bill.reference, memo: `Paid ${p.bill.payee}`, userId,
-    lines: supplierPaymentJournal({ base: baseCurrency(), amountMinor: p.amountMinor, currency: p.bill.currency, billPerGbp: Number(p.bill.perGbp), gbpPence: p.gbpPence, bank: { id: bank.id }, bankForeignMinor: foreign }),
+    lines: supplierPaymentJournal({
+      base: baseCurrency(), amountMinor: p.amountMinor, currency: p.bill.currency, billPerGbp: Number(p.bill.perGbp), gbpPence: p.gbpPence, bank: { id: bank.id }, bankForeignMinor: foreign,
+      creditors: (await controlOf(tx, "BILL", p.billId)) ?? (await supplierPayable(tx, p.bill.supplierId)),
+    }),
   });
 }
 
@@ -200,7 +207,8 @@ export async function postPosInvoice(tx: Tx, id: string) {
     lines: invoiceJournal({ base, currency: i.currency, perGbp, totalMinor: i.totalPence, taxMinor: i.vatPence, lines: [{ account: { key: "SALES_POS" }, amountMinor: i.netPence }] }),
   });
   if (i.status === "PAID") {
-    const bank = await tx.hqAccount.findFirst({ where: { systemKey: i.method === "CARD" ? "PAYMENTS" : "BANK" } }) ?? (await bankAccount(tx, null));
+    const mapped = (await hqKeyAccounts(tx)).get(i.method === "CARD" ? "PAYMENTS" : "BANK");
+    const bank = (mapped ? await tx.hqAccount.findFirst({ where: { id: mapped, isBank: true } }) : null) ?? (await bankAccount(tx, null));
     if (bank) await postHq(tx, {
       date: i.paidAt ?? i.issuedAt, source: "POS_PAYMENT", sourceId: i.id, reference: i.number, memo: `MatrixPOS payment: ${i.billToName}`,
       lines: receiptJournal({ base, amountMinor: i.totalPence, currency: i.currency, invoicePerGbp: perGbp, gbpPence: gbp, bank: { id: bank.id }, bankForeignMinor: gbp }),
@@ -246,13 +254,15 @@ export async function catchUpBooks() {
 /** Debit and credit totals per account for journals dated in [gte, lt). */
 export async function hqBalances(range: { gte?: Date; lt?: Date } = {}, opts: { exclude?: string[] } = {}): Promise<Balance[]> {
   await ensureHqChart();
-  const [accounts, sums] = await Promise.all([
+  const [accounts, sums, keys] = await Promise.all([
     db.hqAccount.findMany({ orderBy: { code: "asc" } }),
     db.hqJournalLine.groupBy({ by: ["accountId"], where: { journal: { date: range, ...(opts.exclude?.length ? { source: { notIn: opts.exclude } } : {}) } }, _sum: { debitPence: true, creditPence: true, foreignMinor: true } }),
+    hqEffectiveKeys(),
   ]);
   const m = new Map(sums.map((s) => [s.accountId, s._sum]));
   return accounts.map((a) => {
     const debit = m.get(a.id)?.debitPence ?? 0, credit = m.get(a.id)?.creditPence ?? 0;
-    return { id: a.id, code: a.code, name: a.name, type: a.type, key: a.systemKey, isBank: a.isBank, currency: a.currency, debit, credit, balance: balanceOf(a.type, debit, credit), foreign: m.get(a.id)?.foreignMinor ?? 0 };
+    // The key it stands for under Account mapping (so the VAT return reads the mapped VAT accounts).
+    return { id: a.id, code: a.code, name: a.name, type: a.type, key: keys.get(a.id) ?? null, isBank: a.isBank, currency: a.currency, debit, credit, balance: balanceOf(a.type, debit, credit), foreign: m.get(a.id)?.foreignMinor ?? 0 };
   });
 }

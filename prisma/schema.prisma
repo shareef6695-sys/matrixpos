@@ -254,6 +254,9 @@ model Category {
   name           String
   color          String       @default("#64748b")
   sortOrder      Int          @default(0)
+  // Account mapping: where its products' sales and cost of sales go (blank = Shop sales, Cost of goods sold)
+  salesAccountId String?
+  costAccountId  String?
   products       Product[]
 
   @@unique([organizationId, name])
@@ -282,6 +285,9 @@ model Product {
   reorderQty   Int?
   quickKey     Boolean     @default(false) // show as a button on the till
   active       Boolean     @default(true)
+  // Account mapping: where its sales and cost of sales go (blank = its category's, then the business's defaults)
+  salesAccountId String?
+  costAccountId  String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -492,6 +498,7 @@ model Supplier {
   email          String?
   phone          String?
   accountNo      String?
+  billAccountId  String? // the account their bills usually go to (Account mapping)
   products       Product[]
   purchaseOrders PurchaseOrder[]
   bills          Bill[]
@@ -830,7 +837,13 @@ model HqItem {
   vendor          String? // who supplies a third-party item
   url             String? // the page on your website
   incomeAccount   HqAccount? @relation(fields: [incomeAccountId], references: [id], onDelete: SetNull)
-  incomeAccountId String? // where sales of it go in the books (blank = by type)
+  incomeAccountId String? // where sales of it go in the books (blank = its group's, then by type)
+  // Account mapping: blank uses the item's group, then the company default under Accounts → Account mapping.
+  purchaseAccountId String? // what buying it is charged to when it isn't a stock item (bills, purchase orders)
+  stockAccountId    String? // the inventory account its stock is held in
+  cogsAccountId     String? // cost of goods sold when it's delivered
+  group             HqItemGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  groupId           String?
   active          Boolean    @default(true)
   // Stock: hardware and MEP materials. onHand is the total over all places (see HqItemStock).
   trackStock      Boolean    @default(false)
@@ -874,6 +887,7 @@ model HqClient {
   ownerId          String? // the HQ user looking after this client
   creditLimitMinor Int? // most they may owe, in the books' currency: unpaid invoices plus orders not yet invoiced
   onStop           Boolean  @default(false) // no new orders or invoices until a manager lets one through
+  receivableAccountId String? // what they owe is kept here (blank = the company's trade debtors account)
   archived         Boolean  @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -1297,6 +1311,8 @@ model HqSupplier {
   notes     String?
   archived  Boolean  @default(false)
   createdAt DateTime @default(now())
+  payableAccountId String? // what you owe them is kept here (blank = the company's trade creditors account)
+  expenseAccountId String? // the account a new bill line from them starts on
 
   bills    HqBill[]
   receipts HqReceipt[]
@@ -2435,6 +2451,8 @@ model HqAsset {
   location        String?
   supplierName    String?
   billId          String?
+  class           HqAssetClass?        @relation(fields: [classId], references: [id], onDelete: SetNull)
+  classId         String?
   status          HqAssetStatus        @default(ACTIVE)
   disposedOn      DateTime?
   proceedsMinor   Int?
@@ -2545,6 +2563,7 @@ model HqWarehouse {
   keeperId  String? // the person in charge: a branch manager, a van's driver
   isDefault Boolean         @default(false)
   active    Boolean         @default(true)
+  stockAccountId String? // stock kept here is held in this inventory account (blank = the item's own)
   createdAt DateTime        @default(now())
 
   stock        HqItemStock[]
@@ -2574,7 +2593,8 @@ model HqItemStock {
 
 /**
  * Stock moving from one place to another. Sending takes it out of the first place into "in transit"; receiving puts
- * it into the second. Nothing goes in the books: it's the same stock at the same average cost.
+ * it into the second. It is the same stock at the same average cost, so nothing goes in the books unless the two
+ * places hold stock in different inventory accounts (Account mapping); then its value moves between them.
  */
 model HqTransfer {
   id           String      @id @default(cuid())
@@ -2642,4 +2662,49 @@ model HqPortalSession {
   createdAt  DateTime  @default(now())
 
   @@index([contactId])
+}
+
+// ---------------- HQ: account mapping ----------------
+
+/**
+ * Company-level account mapping: which ledger account each automatic posting (sales, debtors, stock, VAT, payroll...)
+ * goes to. A key with no row uses the account built into the chart for it (HqAccount.systemKey).
+ */
+model HqAccountMap {
+  key       String   @id
+  accountId String
+  updatedAt DateTime @updatedAt
+}
+
+/**
+ * An item group (category): the accounts its items post to when the item has none of its own.
+ */
+model HqItemGroup {
+  id                String   @id @default(cuid())
+  name              String   @unique
+  nameAr            String?
+  incomeAccountId   String?
+  purchaseAccountId String?
+  stockAccountId    String?
+  cogsAccountId     String?
+  createdAt         DateTime @default(now())
+
+  items HqItem[]
+}
+
+/**
+ * A fixed asset class: the accounts and useful life a new asset of this kind starts with, and where its
+ * depreciation charge and profit or loss on disposal go.
+ */
+model HqAssetClass {
+  id                String   @id @default(cuid())
+  name              String   @unique
+  costAccountId     String
+  depAccountId      String
+  expenseAccountId  String? // depreciation charge (blank = the company's depreciation account)
+  disposalAccountId String? // profit or loss on disposal (blank = the company default)
+  lifeMonths        Int?
+  createdAt         DateTime @default(now())
+
+  assets HqAsset[]
 }
