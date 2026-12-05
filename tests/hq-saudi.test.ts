@@ -4,7 +4,7 @@ import { hqBaseFrom } from "@/lib/hq/base";
 import { toBaseMinor, currenciesFrom } from "@/lib/hq/money";
 import { HQ_CHART, HQ_CHART_SA, chartFor, invoiceJournal, isBalanced, receiptJournal, reverseChargeJournal } from "@/lib/hq/books";
 import {
-  isSaudi, purchaseBox, reverseChargeVat, salesBox, saudiVatPeriods, saudiVatReturn, zakatDeadline, zakatEstimate, type SaVatEntry,
+  isSaudi, linesCarryVat, purchaseBox, reverseChargeVat, salesBox, saudiVatPeriods, saudiVatReturn, zakatDeadline, zakatEstimate, type SaVatEntry,
 } from "@/lib/hq/saudi-vat";
 import { buyerProblems, countryCode, hqZatcaInput, lineCategory } from "@/lib/hq/zatca-doc";
 import { buildInvoice, FIRST_PIH, zatcaTotals } from "@/lib/zatca/invoice";
@@ -18,6 +18,17 @@ describe("HQ base currency", () => {
     expect(hqBaseFrom({ MATRIXPOS_REGION: "GCC" }).currency).toBe("SAR");
     expect(hqBaseFrom({}).currency).toBe("GBP");
     expect(hqBaseFrom({ MATRIXPOS_REGION: "GCC", SELLER_COUNTRY: "GB" }).currency).toBe("GBP");
+  });
+  it("starts VAT on new lines at the country's standard rate", () => {
+    expect(hqBaseFrom({ SELLER_COUNTRY: "SA" })).toMatchObject({ vatRate: 15, vatRates: [15, 0] });
+    expect(hqBaseFrom({ MATRIXPOS_REGION: "GCC" }).vatRate).toBe(15);
+    expect(hqBaseFrom({})).toMatchObject({ vatRate: 20, vatRates: [20, 5, 0] });
+  });
+  it("keeps VAT off the lines of zero-rated, exempt, out of scope and reverse charge bills", () => {
+    expect(linesCarryVat("STANDARD")).toBe(true);
+    expect(linesCarryVat("IMPORT")).toBe(true);
+    expect(linesCarryVat(undefined)).toBe(true);
+    for (const t of ["ZERO", "EXEMPT", "OUT_OF_SCOPE", "REVERSE_CHARGE"]) expect(linesCarryVat(t)).toBe(false);
   });
   it("converts to the base currency's minor units", () => {
     expect(toBaseMinor(10_000, "USD", 0.2667, "SAR")).toBe(37_495); // $100 at 1 SAR = 0.2667 USD

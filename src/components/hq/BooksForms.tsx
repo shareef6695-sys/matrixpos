@@ -3,6 +3,8 @@ import { useActionState, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
 import { formatMoney, parseMoney } from "@/lib/hq/money";
 import { Picker } from "./Picker";
+import { VatSelect } from "./VatSelect";
+import { linesCarryVat } from "@/lib/hq/saudi-vat";
 
 export interface AccountOption { id: string; code: string; name: string; type: string; isBank: boolean; currency: string }
 
@@ -31,8 +33,10 @@ export interface BillDefaults {
   lines?: { description: string; accountId: string; amount: string; taxPct: string }[];
 }
 
-export function BillForm({ action, defaults, suppliers, accounts, banks, currencies, chargeVat, projects = [], base = "GBP", vatTreatments }: {
+export function BillForm({ action, defaults, suppliers, accounts, banks, currencies, chargeVat, defaultTax, vatRates, projects = [], base = "GBP", vatTreatments }: {
   base?: string;
+  /** The rate new lines start with (15 for Horizon HQ, 20 for Matrix HQ), and the rates to choose from. */
+  defaultTax: string; vatRates: number[];
   /** Horizon HQ: which box of the Saudi VAT return the bill goes in. */
   vatTreatments?: { value: string; label: string }[];
   projects?: { id: string; name: string }[];
@@ -44,16 +48,20 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
   const [state, run, pending] = useActionState(action, undefined);
   const [currency, setCurrency] = useState(defaults.currency ?? base);
   const [supplierList, setSupplierList] = useState(suppliers);
-  const [rows, setRows] = useState<BillRow[]>(() => (defaults.lines?.length ? defaults.lines : [{ description: "", accountId: "", amount: "", taxPct: "" }]).map((l) => ({ ...l, key: k++ })));
+  const [treatment, setTreatment] = useState(defaults.vatTreatment ?? "STANDARD");
+  // Zero-rated, exempt, reverse charge and out of scope bills have no VAT on their lines.
+  const taxable = chargeVat && (!vatTreatments || linesCarryVat(treatment));
+  const newTax = chargeVat ? defaultTax : "0";
+  const [rows, setRows] = useState<BillRow[]>(() => (defaults.lines?.length ? defaults.lines : [{ description: "", accountId: "", amount: "", taxPct: newTax }]).map((l) => ({ ...l, key: k++ })));
   const set = (key: number, p: Partial<BillRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const net = rows.reduce((n, r) => n + (parseMoney(r.amount, currency) ?? 0), 0);
-  const tax = chargeVat ? rows.reduce((n, r) => n + Math.round(((parseMoney(r.amount, currency) ?? 0) * (Number(r.taxPct) || 0)) / 100), 0) : 0;
+  const tax = taxable ? rows.reduce((n, r) => n + Math.round(((parseMoney(r.amount, currency) ?? 0) * (Number(r.taxPct) || 0)) / 100), 0) : 0;
   const e = defaults.isExpense;
   return (
     <form action={run} className="space-y-6">
       {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
       <input type="hidden" name="isExpense" value={String(e)} />
-      <input type="hidden" name="lines" value={JSON.stringify(rows.map(({ description, accountId, amount, taxPct }) => ({ description, accountId, amount, taxPct: chargeVat ? taxPct : "0" })))} />
+      <input type="hidden" name="lines" value={JSON.stringify(rows.map(({ description, accountId, amount, taxPct }) => ({ description, accountId, amount, taxPct: taxable ? taxPct : "0" })))} />
       <div className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2">
           <label className="label">Supplier</label>
@@ -72,7 +80,7 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
         {vatTreatments && chargeVat && (
           <div className="sm:col-span-2">
             <label className="label">VAT</label>
-            <select name="vatTreatment" className="input" defaultValue={defaults.vatTreatment ?? "STANDARD"}>{vatTreatments.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
+            <select name="vatTreatment" className="input" value={treatment} onChange={(ev) => setTreatment(ev.target.value)}>{vatTreatments.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
           </div>
         )}
         {projects.length > 0 && (
@@ -90,21 +98,21 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
       </div>
       <div className="card overflow-x-auto p-0">
         <table className="table min-w-[640px]">
-          <thead><tr><th>Description</th><th className="w-72">What it was for</th><th className="w-32 text-end">Amount{chargeVat ? " (before VAT)" : ""}</th>{chargeVat && <th className="w-20 text-end">VAT %</th>}<th /></tr></thead>
+          <thead><tr><th>Description</th><th className="w-72">What it was for</th><th className="w-32 text-end">Amount{taxable ? " (before VAT)" : ""}</th>{taxable && <th className="w-24 text-end">VAT %</th>}<th /></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.key}>
                 <td><input className="input" value={r.description} onChange={(ev) => set(r.key, { description: ev.target.value })} placeholder="e.g. Team plan, November" aria-label="Description" /></td>
                 <td><AccountSelect base={base} accounts={accounts} value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} /></td>
                 <td><input className="input text-end" inputMode="decimal" value={r.amount} onChange={(ev) => set(r.key, { amount: ev.target.value })} placeholder="0.00" aria-label="Amount" /></td>
-                {chargeVat && <td><input className="input text-end" inputMode="decimal" value={r.taxPct} onChange={(ev) => set(r.key, { taxPct: ev.target.value })} placeholder="20" aria-label="VAT percent" /></td>}
+                {taxable && <td><VatSelect value={r.taxPct} rates={vatRates} onChange={(v) => set(r.key, { taxPct: v })} /></td>}
                 <td><button type="button" className="text-xs text-red-600" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : rs))}>Remove</button></td>
               </tr>
             ))}
           </tbody>
         </table>
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 p-4">
-          <button type="button" className="btn-secondary" onClick={() => setRows((rs) => [...rs, { key: k++, description: "", accountId: rs.at(-1)?.accountId ?? "", amount: "", taxPct: "" }])}>Add line</button>
+          <button type="button" className="btn-secondary" onClick={() => setRows((rs) => [...rs, { key: k++, description: "", accountId: rs.at(-1)?.accountId ?? "", amount: "", taxPct: newTax }])}>Add line</button>
           <div className="text-end text-sm tabular-nums">
             {tax > 0 && <div className="text-slate-500">VAT {formatMoney(tax, currency)}</div>}
             <div className="text-base font-bold">Total {formatMoney(net + tax, currency)}</div>

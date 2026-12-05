@@ -24,7 +24,7 @@ import { londonDate, londonDayStart } from "@/lib/dates";
 import { releaseBillFromPo } from "@/lib/server/hq-purchasing";
 import type { FormState } from "./auth";
 import { toBase, baseCurrency, fmtBase, isSaudiHq } from "@/lib/hq/base";
-import { isBillVatTreatment } from "@/lib/hq/saudi-vat";
+import { isBillVatTreatment, linesCarryVat } from "@/lib/hq/saudi-vat";
 import { einvoice, hqZatcaOn, zatcaLocked } from "@/lib/server/hq-zatca";
 
 const str = (f: FormData, k: string, max = 500) => String(f.get(k) ?? "").trim().slice(0, max);
@@ -221,6 +221,7 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
   const vatTreatment = isSaudiHq() && isBillVatTreatment(str(f, "vatTreatment", 20)) ? str(f, "vatTreatment", 20) : "STANDARD";
   // The supplier abroad charges no VAT: it is self-assessed under the reverse charge, not added to what's paid.
   if (vatTreatment === "REVERSE_CHARGE" && parsed.taxMinor) return { error: "A service bought from abroad has no VAT on the bill. Set VAT on each line to 0: the 15% reverse charge is worked out for you." };
+  if (!linesCarryVat(vatTreatment) && parsed.taxMinor) return { error: "A zero-rated, exempt or out of scope bill has no VAT. Set VAT on each line to 0%." };
   const okAccounts = new Set((await db.hqAccount.findMany({ where: { id: { in: parsed.lines.map((l) => l.accountId) }, isBank: false, archived: false }, select: { id: true } })).map((a) => a.id));
   if (parsed.lines.some((l) => !okAccounts.has(l.accountId))) return { error: "Choose what each line was for from the list" };
   let bankId: string | null = null;

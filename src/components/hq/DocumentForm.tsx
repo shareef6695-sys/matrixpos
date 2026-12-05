@@ -3,6 +3,7 @@ import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
 import { documentTotals, formatMoney, minorToInput, parseMoney } from "@/lib/hq/money";
 import { Picker } from "./Picker";
+import { VatSelect } from "./VatSelect";
 
 export interface FormItem { id: string; name: string; description: string | null; currency: string; priceMinor: number; unit: string; trackStock?: boolean; onHand?: unknown }
 export interface FormClient { id: string; name: string; currency: string; paymentDays: number }
@@ -15,11 +16,12 @@ export interface DocumentDefaults {
 }
 
 let nextKey = 1;
-const blank = (): Row => ({ key: nextKey++, itemId: null, description: "", quantity: "1", unit: "", discountPct: "", taxPct: "" });
 
 /** The quote / invoice editor. Totals here are a preview only: the server works every amount out again. */
-export function DocumentForm({ kind, action, clients, items, currencies, rates, chargeVat, defaults, extra, projects, base = "GBP" }: {
+export function DocumentForm({ kind, action, clients, items, currencies, rates, chargeVat, defaultTax, vatRates, defaults, extra, projects, base = "GBP" }: {
   base?: string;
+  /** The rate new lines start with (15 for Horizon HQ, 20 for Matrix HQ), and the rates to choose from. */
+  defaultTax: string; vatRates: number[];
   /** Open projects, so an invoice can be tied to one. */
   projects?: { id: string; name: string; clientId: string | null }[];
   kind: "quote" | "invoice" | "recurring" | "order";
@@ -30,6 +32,7 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
   defaults: DocumentDefaults;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
+  const blank = (): Row => ({ key: nextKey++, itemId: null, description: "", quantity: "1", unit: "", discountPct: "", taxPct: chargeVat ? defaultTax : "0" });
   // Customers and items made from the pop-up join the lists straight away.
   const [clientList, setClientList] = useState(clients);
   const [itemList, setItemList] = useState(items);
@@ -108,7 +111,7 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
 
       <div className="card overflow-x-auto p-0">
         <table className="table min-w-[720px]">
-          <thead><tr><th className="w-[45%]">Item and description</th><th className="w-20 text-end">Qty</th><th className="w-32 text-end">Price ({currency})</th><th className="w-20 text-end">Disc %</th>{chargeVat && <th className="w-20 text-end">VAT %</th>}<th className="w-28 text-end">Amount</th><th /></tr></thead>
+          <thead><tr><th className="w-[45%]">Item and description</th><th className="w-20 text-end">Qty</th><th className="w-32 text-end">Price ({currency})</th><th className="w-20 text-end">Disc %</th>{chargeVat && <th className="w-24 text-end">VAT %</th>}<th className="w-28 text-end">Amount</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => {
               const amount = documentTotals([{ description: "x", quantity: Number(r.quantity) || 0, unitMinor: parseMoney(r.unit, currency) ?? 0, discountPct: Number(r.discountPct) || 0, taxPct: 0 }]).totalMinor;
@@ -124,7 +127,7 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
                   <td><input className="input text-end" inputMode="decimal" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} aria-label="Quantity" /></td>
                   <td><input className="input text-end" inputMode="decimal" value={r.unit} onChange={(e) => update(r.key, { unit: e.target.value })} placeholder="0.00" aria-label="Price" /></td>
                   <td><input className="input text-end" inputMode="decimal" value={r.discountPct} onChange={(e) => update(r.key, { discountPct: e.target.value })} placeholder="0" aria-label="Discount percent" /></td>
-                  {chargeVat && <td><input className="input text-end" inputMode="decimal" value={r.taxPct} onChange={(e) => update(r.key, { taxPct: e.target.value })} placeholder="20" aria-label="VAT percent" /></td>}
+                  {chargeVat && <td><VatSelect value={r.taxPct} rates={vatRates} onChange={(v) => update(r.key, { taxPct: v })} /></td>}
                   <td className="pt-4 text-end tabular-nums">{formatMoney(amount, currency)}</td>
                   <td className="pt-3"><button type="button" className="text-xs text-red-600" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : [blank()]))}>Remove</button></td>
                 </tr>

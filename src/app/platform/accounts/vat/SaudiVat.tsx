@@ -7,6 +7,7 @@ import { saudiReturnFor } from "@/lib/server/hq-saudi";
 import { fileSaudiVatReturn, prepareSaudiVatReturn, saveSaudiVatSettings } from "@/lib/server/actions/hq-saudi";
 import { PageHeader } from "@/components/admin";
 import { BooksNav } from "@/components/hq/BooksNav";
+import { VatRatesCard } from "@/components/hq/VatRatesCard";
 import { ActionForm } from "@/components/FormMessage";
 import { PrintButton } from "@/components/PrintButton";
 import { SA_VAT_THRESHOLD, saudiVatPeriods, type SaudiVatReturn } from "@/lib/hq/saudi-vat";
@@ -54,6 +55,7 @@ export async function SaudiVatPage({ h, error }: { h: HqSession; error?: string 
           <p className="mt-3 text-xs text-slate-500">Each return is due, with the VAT, by the last day of the month after the period.</p>
         </div>
       </div>
+      <VatRatesCard registeredFrom={from} />
       <div className="card overflow-x-auto p-0">
         <h2 className="p-4 pb-0 font-semibold">Returns</h2>
         <table className="table">

@@ -28,6 +28,9 @@ export const BILL_VAT_TREATMENTS: { value: BillVatTreatment; label: string }[] =
   { value: "EXEMPT", label: "Exempt purchase" },
   { value: "OUT_OF_SCOPE", label: "Not on the VAT return (wages, government fees, rent of homes)" },
 ];
+/** Treatments where the supplier's bill has no VAT on its lines (the reverse charge is worked out separately). */
+export const NO_LINE_VAT: readonly string[] = ["REVERSE_CHARGE", "ZERO", "EXEMPT", "OUT_OF_SCOPE"];
+export const linesCarryVat = (treatment: string | null | undefined) => !NO_LINE_VAT.includes(treatment ?? "STANDARD");
 export const isBillVatTreatment = (v: string): v is BillVatTreatment => BILL_VAT_TREATMENTS.some((t) => t.value === v);
 
 /** The standard Saudi VAT rate, in percent. */

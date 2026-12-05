@@ -13,6 +13,7 @@ import { seller } from "@/lib/legal";
 import { fmtDate, londonDate } from "@/lib/dates";
 import { fmtBase, isSaudiHq } from "@/lib/hq/base";
 import { SaudiVatPage } from "./SaudiVat";
+import { VatRatesCard } from "@/components/hq/VatRatesCard";
 
 export const metadata = { title: "VAT" };
 
@@ -81,6 +82,8 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ hm
           </div>
         </div>
       </div>
+
+      <VatRatesCard registeredFrom={from} />
 
       <div className="card mb-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

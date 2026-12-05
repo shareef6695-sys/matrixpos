@@ -28,7 +28,7 @@ export default async function RecurringPage({ params, searchParams }: { params: 
   const edit = h.can("invoices.edit");
   const data = edit ? await documentFormData() : null;
   const lines = (Array.isArray(r.lines) ? (r.lines as Typed[]) : []).map((l) => ({
-    itemId: l.itemId ?? null, description: String(l.description ?? ""), quantity: String(l.quantity ?? "1"), unit: String(l.unit ?? ""), discountPct: String(l.discountPct ?? ""), taxPct: String(l.taxPct ?? ""),
+    itemId: l.itemId ?? null, description: String(l.description ?? ""), quantity: String(l.quantity ?? "1"), unit: String(l.unit ?? ""), discountPct: String(l.discountPct ?? ""), taxPct: String(Number(l.taxPct ?? 0) || 0),
   }));
   return (
     <div>

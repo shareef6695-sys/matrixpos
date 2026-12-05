@@ -3,6 +3,8 @@ import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
 import { formatMoney, lineTotals, minorToInput, parseMoney } from "@/lib/hq/money";
 import { Picker } from "./Picker";
+import { VatSelect } from "./VatSelect";
+import { linesCarryVat } from "@/lib/hq/saudi-vat";
 
 export interface PurchaseItem { id: string; name: string; sku: string | null; trackStock: boolean; costMinor: number | null; currency: string; description: string | null }
 export interface PurchaseAccount { id: string; code: string; name: string; type: string }
@@ -15,17 +17,17 @@ interface Row { key: number; itemId: string; accountId: string; description: str
 let nextKey = 1;
 
 /** The purchase request and purchase order editor. Totals here are a preview: the server works them out again. */
-export function PurchaseForm({ kind, action, suppliers, items, accounts, currencies, rates, base, chargeVat, defaultTax, vatTreatments, limitText, defaults }: {
+export function PurchaseForm({ kind, action, suppliers, items, accounts, currencies, rates, base, chargeVat, defaultTax, vatRates, vatTreatments, limitText, defaults }: {
   kind: "request" | "order"; action: (s: FormState, f: FormData) => Promise<FormState>;
   suppliers: { id: string; name: string; currency: string }[]; items: PurchaseItem[]; accounts: PurchaseAccount[];
-  currencies: string[]; rates: Record<string, number>; base: string; chargeVat: boolean; defaultTax: string;
+  currencies: string[]; rates: Record<string, number>; base: string; chargeVat: boolean; defaultTax: string; vatRates: number[];
   vatTreatments?: { value: string; label: string }[]; limitText: string; defaults: PurchaseDefaults;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
   const [supplierList, setSupplierList] = useState(suppliers);
   const [itemList, setItemList] = useState(items);
   const generalId = accounts.find((a) => a.code === "7000")?.id ?? "";
-  const blank = (): Row => ({ key: nextKey++, itemId: "", accountId: generalId, description: "", quantity: "1", unit: "", taxPct: chargeVat ? defaultTax : "" });
+  const blank = (): Row => ({ key: nextKey++, itemId: "", accountId: generalId, description: "", quantity: "1", unit: "", taxPct: chargeVat ? defaultTax : "0" });
   const [currency, setCurrency] = useState(defaults.currency ?? base);
   const [vat, setVat] = useState(defaults.vatTreatment ?? "STANDARD");
   const [rows, setRows] = useState<Row[]>(() => defaults.lines?.length
@@ -37,7 +39,7 @@ export function PurchaseForm({ kind, action, suppliers, items, accounts, currenc
     if (!it) return update(key, { itemId: "" });
     update(key, { itemId: it.id, description: it.name, unit: it.costMinor != null && it.currency === currency ? minorToInput(it.costMinor, currency) : "" });
   };
-  const taxable = chargeVat && vat !== "REVERSE_CHARGE";
+  const taxable = chargeVat && linesCarryVat(vat);
   const totals = useMemo(() => rows.filter((r) => r.description.trim()).reduce((t, r) => {
     const x = lineTotals({ description: "x", quantity: Number(r.quantity) || 0, unitMinor: parseMoney(r.unit, currency) ?? 0, discountPct: 0, taxPct: taxable ? Number(r.taxPct) || 0 : 0 });
     return { net: t.net + x.amountMinor, tax: t.tax + x.taxMinor };
@@ -82,7 +84,7 @@ export function PurchaseForm({ kind, action, suppliers, items, accounts, currenc
 
       <div className="card overflow-x-auto p-0">
         <table className="table min-w-[860px]">
-          <thead><tr><th className="w-[42%]">Item and description</th><th className="w-20 text-end">Qty</th><th className="w-32 text-end">Price ({currency})</th>{taxable && <th className="w-20 text-end">VAT %</th>}<th className="w-28 text-end">Amount</th><th /></tr></thead>
+          <thead><tr><th className="w-[42%]">Item and description</th><th className="w-20 text-end">Qty</th><th className="w-32 text-end">Price ({currency})</th>{taxable && <th className="w-24 text-end">VAT %</th>}<th className="w-28 text-end">Amount</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => {
               const it = itemList.find((i) => i.id === r.itemId);
@@ -104,7 +106,7 @@ export function PurchaseForm({ kind, action, suppliers, items, accounts, currenc
                   </td>
                   <td><input className="input text-end" inputMode="decimal" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} aria-label="Quantity" /></td>
                   <td><input className="input text-end" inputMode="decimal" value={r.unit} onChange={(e) => update(r.key, { unit: e.target.value })} placeholder="0.00" aria-label="Price" /></td>
-                  {taxable && <td><input className="input text-end" inputMode="decimal" value={r.taxPct} onChange={(e) => update(r.key, { taxPct: e.target.value })} aria-label="VAT percent" /></td>}
+                  {taxable && <td><VatSelect value={r.taxPct} rates={vatRates} onChange={(v) => update(r.key, { taxPct: v })} /></td>}
                   <td className="pt-4 text-end tabular-nums">{formatMoney(amount, currency)}</td>
                   <td className="pt-3"><button type="button" className="text-xs text-red-600" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : [blank()]))}>Remove</button></td>
                 </tr>
