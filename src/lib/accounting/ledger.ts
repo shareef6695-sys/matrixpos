@@ -67,7 +67,18 @@ export interface SaleForLedger {
   payments: { method: string; amountPence: number }[]; // signed
   /** Cost of the goods on the sale (ex VAT), signed like the sale. */
   costPence: number;
+  /**
+   * Account mapping: the net sales and the cost split by the account each product posts to (blank account = Shop
+   * sales or Cost of goods sold). Each must add up to the sale's net and cost; without them everything goes to the
+   * defaults.
+   */
+  salesParts?: { accountId?: string; amount: number }[];
+  costParts?: { accountId?: string; amount: number }[];
 }
+
+/** A signed amount on an account chosen by id, or by key when there is none. */
+const on = (key: SystemKey, accountId: string | undefined, amount: number, description: string): JLine =>
+  accountId ? (amount >= 0 ? { accountId, debit: amount, credit: 0, description } : { accountId, debit: 0, credit: -amount, description }) : dr(key, amount, description);
 
 /**
  * Sale (or refund, where all amounts are negative):
@@ -88,9 +99,9 @@ export function saleJournal(s: SaleForLedger): JLine[] {
     dr("CASH_TILL", cash, "Cash taken"),
     dr("CARD_CLEARING", card, "Card payments"),
     dr("VOUCHER_CLEARING", voucher, "Vouchers"),
-    cr("SALES", s.totalPence - s.vatPence, "Sales net of VAT"),
+    ...(s.salesParts ?? [{ amount: s.totalPence - s.vatPence }]).map((p) => on("SALES", p.accountId, -p.amount, "Sales net of VAT")),
     cr("VAT_OUTPUT", s.vatPence, "VAT on sales"),
-    dr("COST_OF_SALES", s.costPence, "Cost of goods sold"),
+    ...(s.costParts ?? [{ amount: s.costPence }]).map((p) => on("COST_OF_SALES", p.accountId, p.amount, "Cost of goods sold")),
     cr("STOCK", s.costPence, "Stock sold"),
   ]);
 }

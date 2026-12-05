@@ -24,6 +24,8 @@ const productSchema = z.object({
   unit: z.enum(["EACH", "PER_KG"]),
   categoryId: optStr,
   supplierId: optStr,
+  salesAccountId: optStr,
+  costAccountId: optStr,
   minAge: optInt,
   reorderLevel: optInt,
   reorderQty: optInt,
@@ -46,6 +48,10 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
   // Category and supplier ids come from the form, so they must belong to this business.
   if (d.categoryId && !(await db.category.findFirst({ where: { id: d.categoryId, organizationId: s.orgId }, select: { id: true } }))) return { error: "Choose a category" };
   if (d.supplierId && !(await db.supplier.findFirst({ where: { id: d.supplierId, organizationId: s.orgId }, select: { id: true } }))) return { error: "Choose a supplier" };
+  // Account mapping: its own sales and cost of sales accounts, only when the form shows them (blank = its category's).
+  const books = form.has("salesAccountId");
+  if (d.salesAccountId && !(await db.ledgerAccount.findFirst({ where: { id: d.salesAccountId, organizationId: s.orgId, type: "INCOME" }, select: { id: true } }))) return { error: "Choose an income account for its sales" };
+  if (d.costAccountId && !(await db.ledgerAccount.findFirst({ where: { id: d.costAccountId, organizationId: s.orgId, type: "EXPENSE" }, select: { id: true } }))) return { error: "Choose an expense account for its cost of sales" };
 
   const clash = d.barcodes.length
     ? await db.barcode.findFirst({ where: { organizationId: s.orgId, code: { in: d.barcodes }, ...(d.id ? { productId: { not: d.id } } : {}) }, include: { product: true } })
@@ -56,6 +62,7 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
     name: d.name, nameAr: d.nameAr, sku: d.sku, plu: d.plu, pricePence: d.price, costPence: d.cost, vatCode: d.vatCode, unit: d.unit,
     categoryId: d.categoryId, supplierId: d.supplierId, minAge: d.minAge, reorderLevel: d.reorderLevel, reorderQty: d.reorderQty,
     trackStock: d.trackStock, quickKey: d.quickKey, active: d.id ? d.active : true,
+    ...(books ? { salesAccountId: d.salesAccountId, costAccountId: d.costAccountId } : {}),
   };
   try {
     if (d.id) {

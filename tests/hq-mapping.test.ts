@@ -100,3 +100,39 @@ describe("account mapping: journals", () => {
     expect(rows(sold).at(-1)).toEqual(["gain", 0, 100]);
   });
 });
+
+import { SHOP_MAPPING_ROWS, shopFitsKey, SHOP_CHART_KEYS, productAccounts, splitSales } from "@/lib/accounting/mapping";
+import { saleJournal, isBalanced as shopBalanced } from "@/lib/accounting/ledger";
+import { AR_ACCOUNTS } from "@/lib/i18n/ar-accounts";
+import { translator } from "@/lib/i18n";
+
+describe("shop account mapping", () => {
+  it("covers every automatic account in the shop chart", () => {
+    for (const k of SHOP_CHART_KEYS) expect(SHOP_MAPPING_ROWS.some((r) => r.key === k), k).toBe(true);
+    expect(shopFitsKey("CASH_TILL", { type: "ASSET", isBank: true })).toBe(true);
+    expect(shopFitsKey("CASH_TILL", { type: "ASSET", isBank: false })).toBe(false);
+    expect(shopFitsKey("SALES", { type: "INCOME", isBank: false })).toBe(true);
+  });
+  it("product first, then its category, then the default", () => {
+    expect(productAccounts({ salesAccountId: "p", category: { salesAccountId: "c", costAccountId: "cc" } })).toEqual({ sales: "p", cost: "cc" });
+    expect(productAccounts(null)).toEqual({ sales: undefined, cost: undefined });
+  });
+  it("splits a sale's net sales over the products' accounts, adding up exactly, refunds too", () => {
+    const lines = [{ netPence: 120, vatRate: 2000, accountId: "drinks" }, { netPence: 105, vatRate: 500 }, { netPence: 300, vatRate: 0, accountId: "drinks" }];
+    const parts = splitSales(500, lines);
+    expect(parts.reduce((n, p) => n + p.amount, 0)).toBe(500);
+    expect(parts.map((p) => p.accountId)).toEqual(["drinks", undefined]);
+    const back = splitSales(-500, lines.map((l) => ({ ...l, netPence: -l.netPence })));
+    expect(back.reduce((n, p) => n + p.amount, 0)).toBe(-500);
+    const j = saleJournal({ totalPence: 600, vatPence: 100, changePence: 0, payments: [{ method: "CASH", amountPence: 600 }], costPence: 300, salesParts: parts, costParts: [{ accountId: "drinks-cogs", amount: 200 }, { amount: 100 }] });
+    expect(shopBalanced(j)).toBe(true);
+    expect(j.find((l) => l.accountId === "drinks")?.credit).toBe(parts[0].amount);
+    expect(j.find((l) => l.accountId === "drinks-cogs")?.debit).toBe(200);
+  });
+  it("has Arabic for every mapping row, with placeholders kept", () => {
+    const t = translator("ar");
+    for (const r of SHOP_MAPPING_ROWS) expect(t(r.label), r.label).not.toBe(r.label);
+    const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+    expect(Object.entries(AR_ACCOUNTS).filter(([en, ar]) => names(en) !== names(ar))).toEqual([]);
+  });
+});

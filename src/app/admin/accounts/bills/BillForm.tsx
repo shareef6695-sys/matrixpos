@@ -7,7 +7,7 @@ import { useT } from "@/components/I18n";
 type Opt = { id: string; label: string };
 
 export function BillForm({ today, accounts, payFrom, suppliers, prefill, region }: {
-  region: Region; today: string; accounts: (Opt & { stock: boolean })[]; payFrom: Opt[]; suppliers: { id: string; name: string }[];
+  region: Region; today: string; accounts: (Opt & { stock: boolean })[]; payFrom: Opt[]; suppliers: { id: string; name: string; billAccountId?: string | null }[];
   prefill?: { supplierId: string; reference: string; amount: string; purchaseOrderId: string };
 }) {
   const t = useT();
@@ -21,16 +21,19 @@ export function BillForm({ today, accounts, payFrom, suppliers, prefill, region 
   const net = incl === "net" ? a : Math.round(a / (1 + rate));
   const total = incl === "net" ? Math.round(a * (1 + rate)) : a;
   const stockId = accounts.find((x) => x.stock)?.id;
+  // A supplier's usual account (Account mapping) is where their bill starts.
+  const usual = (id?: string) => suppliers.find((x) => x.id === id)?.billAccountId ?? undefined;
+  const [accountId, setAccountId] = useState(prefill ? stockId ?? "" : "");
 
   return (
     <form action={action} key={state?.ok} className="card h-fit space-y-3">
       <h2 className="font-semibold">{t("Add a bill or expense")}</h2>
       {prefill && <input type="hidden" name="purchaseOrderId" value={prefill.purchaseOrderId} />}
       <div className="grid grid-cols-2 gap-2">
-        <div><label className="label">{t("Supplier")}</label><select name="supplierId" className="input" defaultValue={prefill?.supplierId ?? ""}><option value="">{t("Other")}</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+        <div><label className="label">{t("Supplier")}</label><select name="supplierId" className="input" defaultValue={prefill?.supplierId ?? ""} onChange={(e) => { const u = usual(e.target.value); if (u && !prefill) setAccountId(u); }}><option value="">{t("Other")}</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         <div><label className="label">{t("Or payee")}</label><input name="payee" className="input" placeholder={region.country === "GB" ? "e.g. British Gas" : "e.g. Electricity company"} /></div>
       </div>
-      <div><label className="label">{t("What for")}</label><select name="accountId" className="input" defaultValue={prefill ? stockId : ""} required><option value="" disabled>{t("Choose…")}</option>{accounts.map((x) => <option key={x.id} value={x.id}>{x.stock ? "Stock bought for resale" : x.label}</option>)}</select></div>
+      <div><label className="label">{t("What for")}</label><select name="accountId" className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)} required><option value="" disabled>{t("Choose…")}</option>{accounts.map((x) => <option key={x.id} value={x.id}>{x.stock ? "Stock bought for resale" : x.label}</option>)}</select></div>
       <div className="grid grid-cols-2 gap-2">
         <div><label className="label">{t("Date")}</label><input type="date" name="date" defaultValue={today} className="input" /></div>
         <div><label className="label">{t("Invoice no.")}</label><input name="reference" className="input" defaultValue={prefill?.reference} /></div>

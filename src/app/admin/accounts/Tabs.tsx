@@ -7,6 +7,7 @@ const tabs = [
   ["/admin/accounts/reports", "Reports"],
   ["/admin/accounts/journals", "Ledger"],
   ["/admin/accounts/chart", "Chart of accounts"],
+  ["/admin/accounts/mapping", "Account mapping"],
 ];
 
 export function AccountsTabs({ current }: { current: string }) {

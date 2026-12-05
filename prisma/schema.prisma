@@ -254,6 +254,9 @@ model Category {
   name           String
   color          String       @default("#64748b")
   sortOrder      Int          @default(0)
+  // Account mapping: where its products' sales and cost of sales go (blank = Shop sales, Cost of goods sold)
+  salesAccountId String?
+  costAccountId  String?
   products       Product[]
 
   @@unique([organizationId, name])
@@ -282,6 +285,9 @@ model Product {
   reorderQty   Int?
   quickKey     Boolean     @default(false) // show as a button on the till
   active       Boolean     @default(true)
+  // Account mapping: where its sales and cost of sales go (blank = its category's, then the business's defaults)
+  salesAccountId String?
+  costAccountId  String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -492,6 +498,7 @@ model Supplier {
   email          String?
   phone          String?
   accountNo      String?
+  billAccountId  String? // the account their bills usually go to (Account mapping)
   products       Product[]
   purchaseOrders PurchaseOrder[]
   bills          Bill[]
