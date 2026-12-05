@@ -57,6 +57,10 @@ describe("reading a query", () => {
     expect(parseQuery("mpi-2026").docNumber).toBe("MPI-2026");
     expect(parseQuery("k7q3m").docNumber).toBe("K7Q3M");
     expect(parseQuery("hello world").docNumber).toBeNull();
+    expect(parseQuery("inv-2026-00042").docNumber).toBe("INV-2026-00042");
+    expect(parseQuery("PO/2612/0042").docNumber).toBe("PO/2612/0042");
+    expect(parseQuery("e0042").docNumber).toBe("E0042");
+    expect(parseQuery("invoice").docNumber).toBeNull();
   });
   it("reads a scope before a colon", () => {
     expect(parseQuery("inv: acme")).toMatchObject({ scope: ["invoice"], text: "acme" });

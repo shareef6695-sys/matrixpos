@@ -35,7 +35,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           <Link href="/platform/bills" className="text-sm text-slate-500">← Bills and expenses</Link>
           <h1 className="text-2xl font-bold tracking-tight">{b.isExpense ? "Expense" : "Bill"}: {b.payee} <Pill s={b.status} map={BILL_STATUS} /></h1>
           <p className="text-sm text-slate-500">
-            {fmtDate(b.date)}{!b.isExpense && ` · due ${fmtDate(b.dueDate)}`}{b.reference && ` · ${b.reference}`}
+            {b.number && `${b.number} · `}{fmtDate(b.date)}{!b.isExpense && ` · due ${fmtDate(b.dueDate)}`}{b.reference && ` · ${b.reference}`}
             {b.supplier && <> · <Link href={`/platform/suppliers#${b.supplier.id}`} className="text-violet-700">{b.supplier.name}</Link></>}
             {b.purchaseOrder && <> · for order <Link href={`/platform/purchasing/orders/${b.purchaseOrder.id}`} className="font-mono text-violet-700">{b.purchaseOrder.number}</Link></>}
           </p>

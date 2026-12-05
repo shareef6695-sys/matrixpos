@@ -1,5 +1,6 @@
 "use server";
 // Purchasing: requests, the owner's approval, purchase orders, receiving against them and the 3-way match on the bill.
+import { nextDocNumber } from "@/lib/server/hq-numbers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -157,7 +158,7 @@ export async function savePo(_: FormState, f: FormData): Promise<FormState> {
     ]);
   } else {
     poId = await db.$transaction(async (tx) => {
-      const po = await tx.hqPurchaseOrder.create({ data: { ...data, requestId, number: await nextPurchaseNumber("MPPO", orderDate), createdById: h.userId, lines: { create: lines } } });
+      const po = await tx.hqPurchaseOrder.create({ data: { ...data, requestId, number: await nextPurchaseNumber("MPPO", orderDate, tx), createdById: h.userId, lines: { create: lines } } });
       if (requestId) await tx.hqPurchaseRequest.update({ where: { id: requestId }, data: { status: "ORDERED" } });
       return po.id;
     });
@@ -331,7 +332,7 @@ export async function billPo(_: FormState, f: FormData): Promise<FormState> {
   const res = await guarded(() => db.$transaction(async (tx) => {
     const bill = await tx.hqBill.create({
       data: {
-        supplierId: po.supplierId, payee: po.supplier.name, reference, isExpense: false, vatTreatment: po.vatTreatment, date, dueDate, currency: po.currency, perGbp: rate,
+        number: await nextDocNumber("BILL", date, tx), supplierId: po.supplierId, payee: po.supplier.name, reference, isExpense: false, vatTreatment: po.vatTreatment, date, dueDate, currency: po.currency, perGbp: rate,
         netMinor, taxMinor, totalMinor: netMinor + taxMinor, notes: opt(f, "notes", 2000), createdById: h.userId,
         purchaseOrderId: po.id, matchStatus: held ? "HELD" : "MATCHED", matchNotes: held ? problems.join("\n").slice(0, 2000) : null,
         lines: { create: lines },

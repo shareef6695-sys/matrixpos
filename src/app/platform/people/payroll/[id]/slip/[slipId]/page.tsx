@@ -38,7 +38,7 @@ export default async function Payslip({ params, searchParams }: { params: Promis
       <div className="card">
         <div className="flex justify-between gap-4">
           <div><CompanyLogo url={company.logoUrl} name={company.name} className="mb-2 max-h-12 max-w-[200px]" /><div className="text-lg font-bold">{company.name}</div><div className="whitespace-pre-line text-xs text-slate-500">{company.address.join("\n")}</div></div>
-          <div className="text-end"><div className="text-xl font-bold">Payslip</div><div className="text-sm text-slate-600">{s.run.period} · paid {fmtDate(s.run.payDate)}</div></div>
+          <div className="text-end"><div className="text-xl font-bold">Payslip</div><div className="text-sm text-slate-600">{s.number && `${s.number} · `}{s.run.period} · paid {fmtDate(s.run.payDate)}</div></div>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
           <div><span className="text-slate-500">Name</span><div className="font-semibold">{s.name}</div>{s.employee?.nameAr && <div dir="rtl">{s.employee.nameAr}</div>}</div>

@@ -1,9 +1,9 @@
 import "server-only";
 import { einvoiceSubscription } from "./hq-zatca";
 import { subscriptionVatBps } from "@/lib/legal";
-import { randomBytes } from "node:crypto";
 import type Stripe from "stripe";
 import { db } from "./db";
+import { nextDocNumber } from "./hq-numbers";
 import { appUrl, sendEmail } from "./email";
 import { planById, planPrice } from "@/lib/plans";
 import { seller } from "@/lib/legal";
@@ -21,20 +21,6 @@ const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: 
 export const vatOn = (netPence: number, country = "GB") => Math.round((netPence * subscriptionVatBps(country)) / 10_000);
 
 const money = (minor: number, currency: string) => formatMoney(minor, currency as CurrencyCode);
-
-// Letters and digits that can't be mixed up when read out or typed (no 0/O, 1/I/L).
-const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-
-/** Invoice numbers look like MPI-2026-K7Q3M: the year plus a random code, checked to be unique. */
-export async function nextNumber(now = new Date()) {
-  const year = now.toLocaleDateString("en-GB", { year: "numeric", timeZone: "Europe/London" });
-  for (;;) {
-    const bytes = randomBytes(5);
-    const code = Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join("");
-    const number = `MPI-${year}-${code}`;
-    if (!(await db.subscriptionInvoice.findUnique({ where: { number } }))) return number;
-  }
-}
 
 /** Who the invoice is addressed to: the business, its owner's email and its first shop's address. */
 async function billTo(orgId: string) {
@@ -69,16 +55,17 @@ export async function createBankInvoice(orgId: string, opts: { paid?: boolean } 
   const start = new Date(Math.max(Date.now(), b.org.paidUntil?.getTime() ?? 0));
   const end = addCycle(start, cycle);
   const now = new Date();
-  const inv = await db.subscriptionInvoice.create({
+  // Takes the next number in HQ's invoice range, inside the same transaction, so a failed create leaves no gap.
+  const inv = await db.$transaction(async (tx) => tx.subscriptionInvoice.create({
     data: {
-      organizationId: orgId, number: await nextNumber(), method: "BANK",
+      organizationId: orgId, number: await nextDocNumber("INVOICE", now, tx), method: "BANK",
       description: `MatrixPOS ${plan.name} plan, ${cycle === "YEARLY" ? "yearly" : "monthly"}`,
       periodStart: start, periodEnd: end, currency, netPence: net, vatPence: vat, totalPence: net + vat,
       dueAt: new Date(now.getTime() + seller().paymentDays * DAY),
       ...(opts.paid ? { status: "PAID" as const, paidAt: now } : {}),
       billToName: b.billToName, billToEmail: b.billToEmail, billToAddress: b.billToAddress, billToVatNumber: b.billToVatNumber,
     },
-  });
+  }));
   if (opts.paid) await applyPayment(orgId, end);
   await einvoiceSubscription(inv.id);
   await emailInvoice(inv.id);
