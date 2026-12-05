@@ -5,6 +5,7 @@ import {
   DEFAULT_CHART, balanceOf, isBalanced, saleJournal, reverse, stockAdjustmentJournal, cashMovementJournal,
   cashOverShortJournal, billJournal, billPaymentJournal, type JLine, type SystemKey, type AccountType,
 } from "@/lib/accounting/ledger";
+import { group, productAccounts, splitSales } from "@/lib/accounting/mapping";
 
 type Tx = Prisma.TransactionClient | PrismaClient;
 
@@ -48,18 +49,33 @@ export async function post(tx: Tx, orgId: string, j: {
   return true;
 }
 
-/** Posts a completed sale or refund, including cost of goods sold at current cost prices. */
+/**
+ * Posts a completed sale or refund, including cost of goods sold at current cost prices. Each product's sales and
+ * cost of sales go to its own accounts, else its category's, else Shop sales and Cost of goods sold.
+ */
 export async function postSale(tx: Tx, orgId: string, saleId: string) {
-  const sale = await tx.sale.findUnique({ where: { id: saleId }, include: { payments: true, lines: { include: { product: { select: { costPence: true, unit: true } } } } } });
+  const sale = await tx.sale.findUnique({
+    where: { id: saleId },
+    include: { payments: true, lines: { include: { product: { select: { costPence: true, unit: true, salesAccountId: true, costAccountId: true, category: { select: { salesAccountId: true, costAccountId: true } } } } } } },
+  });
   if (!sale) return;
-  const costPence = sale.lines.reduce((a, l) => {
+  // Only accounts that are still this business's own count; anything else goes to the default.
+  const named = sale.lines.flatMap((l) => Object.values(productAccounts(l.product))).filter((x): x is string => !!x);
+  const mine = new Set(named.length ? (await tx.ledgerAccount.findMany({ where: { organizationId: orgId, id: { in: named } }, select: { id: true } })).map((a) => a.id) : []);
+  const ok = (id?: string) => (id && mine.has(id) ? id : undefined);
+  const costs = sale.lines.map((l) => {
     const c = l.product?.costPence;
-    if (c == null) return a;
-    return a + Math.round(l.product!.unit === "PER_KG" ? (c * l.quantity) / 1000 : c * l.quantity);
-  }, 0);
+    return { accountId: ok(productAccounts(l.product).cost), amount: c == null ? 0 : Math.round(l.product!.unit === "PER_KG" ? (c * l.quantity) / 1000 : c * l.quantity) };
+  });
+  const costPence = costs.reduce((a, c) => a + c.amount, 0);
+  const net = sale.totalPence - sale.vatPence;
   await post(tx, orgId, {
     date: sale.createdAt, source: "SALE", sourceId: sale.id, reference: sale.receiptNo, memo: sale.kind === "REFUND" ? "Refund" : "Sale",
-    lines: saleJournal({ totalPence: sale.totalPence, vatPence: sale.vatPence, changePence: sale.changePence, payments: sale.payments, costPence }),
+    lines: saleJournal({
+      totalPence: sale.totalPence, vatPence: sale.vatPence, changePence: sale.changePence, payments: sale.payments, costPence,
+      salesParts: sale.lines.length ? splitSales(net, sale.lines.map((l) => ({ netPence: l.netPence, vatRate: l.vatRate, accountId: ok(productAccounts(l.product).sales) }))) : undefined,
+      costParts: group(costs.filter((c) => c.amount)),
+    }),
   });
 }
 
@@ -160,3 +176,14 @@ export async function vatReturn(orgId: string, range: { gte: Date; lt: Date }) {
   const pounds = (p: number) => Math.trunc(p / 100); // boxes 6-9 are whole pounds
   return { box1, box2: 0, box3: box1, box4, box5: box1 - box4, box6: pounds(box6), box7: pounds(box7), box8: 0, box9: 0, salesNet: box6, purchasesNet: box7 };
 }
+
+/** The account pickers on the product form (null when Accounts is switched off for the business). */
+export async function productAccountOptions(orgId: string) {
+  if (!(await accountingOn(orgId, db))) return null;
+  await ensureChart(orgId);
+  const all = await db.ledgerAccount.findMany({ where: { organizationId: orgId, archived: false, isBank: false }, orderBy: { code: "asc" }, select: { id: true, code: true, name: true, type: true, systemKey: true } });
+  const opt = (a: { id: string; code: string; name: string }) => ({ id: a.id, label: `${a.code} ${a.name}` });
+  const label = (k: string) => { const a = all.find((x) => x.systemKey === k); return a ? `${a.code} ${a.name}` : ""; };
+  return { income: all.filter((a) => a.type === "INCOME").map(opt), expense: all.filter((a) => a.type === "EXPENSE").map(opt), salesDefault: label("SALES"), costDefault: label("COST_OF_SALES") };
+}
+export type ProductAccountOptions = NonNullable<Awaited<ReturnType<typeof productAccountOptions>>>;

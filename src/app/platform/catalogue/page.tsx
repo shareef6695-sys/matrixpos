@@ -3,15 +3,21 @@ import { requireHq } from "@/lib/server/hq";
 import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
 import { saveItem, loadStarterCatalogue } from "@/lib/server/actions/hq-crm";
-import { accountOptions } from "@/lib/server/hq-forms";
+import { mappingPickerData } from "@/lib/server/hq-mapping";
+import { AccountPick, type PickAccount } from "@/components/hq/AccountPick";
+import { incomeKeyFor } from "@/lib/hq/books";
 import { currenciesFrom, formatMoney, minorToInput } from "@/lib/hq/money";
 import { ITEM_KIND_LABEL } from "@/lib/hq/labels";
-import type { HqItem } from "@prisma/client";
+import type { HqItem, HqItemGroup } from "@prisma/client";
 import { baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Items and services" };
 
-function Fields({ i, list, income }: { i?: HqItem; list: string[]; income: { id: string; code: string; name: string }[] }) {
+/** What the accounts on an item form need: the accounts, the item groups and the default each blank stands for. */
+interface Books { accounts: PickAccount[]; groups: HqItemGroup[]; defaults: (i?: HqItem) => { income: string; purchase: string; stock: string; cogs: string } }
+
+function Fields({ i, list, books }: { i?: HqItem; list: string[]; books: Books | null }) {
+  const d = books?.defaults(i);
   return (
     <>
       {i && <input type="hidden" name="id" value={i.id} />}
@@ -26,7 +32,23 @@ function Fields({ i, list, income }: { i?: HqItem; list: string[]; income: { id:
         <div><label className="label">Your cost (optional)</label><input name="cost" className="input" inputMode="decimal" defaultValue={i?.costMinor != null ? minorToInput(i.costMinor, i.currency) : ""} /></div>
         <div><label className="label">Vendor (third-party)</label><input name="vendor" className="input" defaultValue={i?.vendor ?? ""} /></div>
         <div><label className="label">Web page</label><input name="url" className="input" defaultValue={i?.url ?? ""} placeholder="https://" /></div>
-        <div className="sm:col-span-2"><label className="label">Sales go to (in the books)</label><select name="incomeAccountId" className="input" defaultValue={i?.incomeAccountId ?? ""}><option value="">By type (automatic)</option>{income.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</select></div>
+        {books && d && (
+          <fieldset className="grid gap-2 rounded-lg bg-violet-50/60 p-3 sm:col-span-2">
+            <legend className="px-1 text-sm font-semibold">Accounts in the books</legend>
+            <label className="block sm:col-span-2">
+              <span className="label">Item group</span>
+              <select name="groupId" className="input" defaultValue={i?.groupId ?? ""}>
+                <option value="">No group</option>
+                {books.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </label>
+            <AccountPick name="incomeAccountId" label="Sales go to" kind="income" accounts={books.accounts} value={i?.incomeAccountId} defaultLabel={d.income} />
+            <AccountPick name="purchaseAccountId" label="Purchases go to (not stock)" kind="purchase" accounts={books.accounts} value={i?.purchaseAccountId} defaultLabel={d.purchase} />
+            <AccountPick name="stockAccountId" label="Inventory account (stock items)" kind="stock" accounts={books.accounts} value={i?.stockAccountId} defaultLabel={d.stock} />
+            <AccountPick name="cogsAccountId" label="Cost of goods sold" kind="cogs" accounts={books.accounts} value={i?.cogsAccountId} defaultLabel={d.cogs} />
+            <p className="text-xs text-slate-500">Leave an account on Default to use the item group&apos;s, then the company default under <a className="underline" href="/platform/accounts/mapping">Account mapping</a>.</p>
+          </fieldset>
+        )}
         <fieldset className="rounded-lg bg-slate-50 p-3 sm:col-span-2">
           <legend className="sr-only">Stock</legend>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="trackStock" defaultChecked={i?.trackStock} /> Keep stock (hardware, MEP materials: goes out on delivery notes)</label>
@@ -46,7 +68,22 @@ export default async function Catalogue() {
   const edit = h.can("catalogue.edit");
   const items = await db.hqItem.findMany({ orderBy: [{ active: "desc" }, { kind: "asc" }, { name: "asc" }] });
   const list = currenciesFrom(baseCurrency());
-  const income = edit ? (await accountOptions()).all.filter((a) => a.type === "INCOME") : [];
+  // Accounts are chosen by people who can edit the books; others see the item without them.
+  let books: Books | null = null;
+  if (edit && h.can("accounts.edit")) {
+    const [pick, groups] = await Promise.all([mappingPickerData(), db.hqItemGroup.findMany({ orderBy: { name: "asc" } })]);
+    books = {
+      accounts: pick.all, groups,
+      defaults: (i) => {
+        const g = groups.find((x) => x.id === i?.groupId);
+        const or = (id: string | null | undefined, key: string) => (id ? pick.label(id) : pick.defaultOf(key));
+        return {
+          income: g?.incomeAccountId ? pick.label(g.incomeAccountId) : i ? pick.defaultOf(incomeKeyFor(i.kind, i.sku)) : "item group, or by type",
+          purchase: or(g?.purchaseAccountId, "PURCHASES"), stock: or(g?.stockAccountId, "STOCK"), cogs: or(g?.cogsAccountId, "COGS"),
+        };
+      },
+    };
+  }
   return (
     <div>
       <PageHeader title="Items and services" sub="Everything you buy and sell: stock items, services, subscriptions and materials. You can also add a new one straight from a quote, order, invoice or purchase order, with “Create new item” in the item list." />
@@ -59,7 +96,7 @@ export default async function Catalogue() {
                 <span className="tabular-nums">{i.priceMinor ? `${formatMoney(i.priceMinor, i.currency)} / ${i.unit}` : "Quoted"}</span>
               </summary>
               {i.description && <p className="mt-2 text-sm text-slate-600">{i.description}</p>}
-              {edit && <ActionForm action={saveItem} className="mt-4 space-y-3" submit="Save"><Fields i={i} list={list} income={income} /></ActionForm>}
+              {edit && <ActionForm action={saveItem} className="mt-4 space-y-3" submit="Save"><Fields i={i} list={list} books={books} /></ActionForm>}
             </details>
           ))}
           {!items.length && (
@@ -78,7 +115,7 @@ export default async function Catalogue() {
             </div>
             <div className="card h-fit">
               <h2 className="mb-3 font-semibold">Add an item</h2>
-              <ActionForm action={saveItem} className="space-y-3" submit="Add" reset><Fields list={list} income={income} /></ActionForm>
+              <ActionForm action={saveItem} className="space-y-3" submit="Add" reset><Fields list={list} books={books} /></ActionForm>
             </div>
             {items.length > 0 && (
               <form action={loadStarterCatalogue} className="card text-sm">

@@ -42,15 +42,19 @@ export async function purchaseFormData() {
   const { BILL_VAT_TREATMENTS } = await import("@/lib/hq/saudi-vat");
   await ensureHqChart();
   const [suppliers, items, accounts, rates, rules] = await Promise.all([
-    db.hqSupplier.findMany({ where: { archived: false }, orderBy: { name: "asc" }, select: { id: true, name: true, currency: true } }),
+    db.hqSupplier.findMany({ where: { archived: false }, orderBy: { name: "asc" }, select: { id: true, name: true, currency: true, expenseAccountId: true } }),
     db.hqItem.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, sku: true, trackStock: true, costMinor: true, currency: true, description: true } }),
     // Costs, and fixed assets bought (codes under 1000).
     db.hqAccount.findMany({ where: { archived: false, isBank: false, OR: [{ type: "EXPENSE" }, { type: "ASSET", code: { lt: "1000" } }] }, orderBy: { code: "asc" }, select: { id: true, code: true, name: true, type: true } }),
     latestRates(),
     purchasingRules(),
   ]);
+  // Account mapping: each item's purchase account (item, then its group), and the company default for the rest.
+  const { hqKeyAccounts, itemAccounts } = await import("./hq-mapping");
+  const [keys, of] = await Promise.all([hqKeyAccounts(), itemAccounts(db, items.map((i) => i.id))]);
+  const idOf = (a: { id: string } | { key: string }) => ("id" in a ? a.id : keys.get(a.key) ?? null);
   return {
-    suppliers, items, accounts: accounts.filter((a) => !/depreciation/i.test(a.name)), rates, base: baseCurrency(), currencies: currenciesFrom(baseCurrency()),
+    suppliers, items: items.map((i) => ({ ...i, purchaseAccountId: idOf(of(i.id).purchase) })), defaultAccountId: keys.get("PURCHASES") ?? "", accounts: accounts.filter((a) => !/depreciation/i.test(a.name)), rates, base: baseCurrency(), currencies: currenciesFrom(baseCurrency()),
     chargeVat: await chargesVatOn(new Date()), ...hqVatChoices(), vatTreatments: isSaudiHq() ? BILL_VAT_TREATMENTS : undefined,
     limitText: `Over ${fmtBase(rules.limit)} (with VAT) needs the owner's approval.`,
   };

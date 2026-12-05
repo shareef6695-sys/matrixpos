@@ -1,3 +1,5 @@
+import { partyBooks } from "@/lib/server/hq-mapping";
+import { AccountPick } from "@/components/hq/AccountPick";
 import Link from "next/link";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
@@ -10,7 +12,9 @@ import { baseCurrency } from "@/lib/hq/base";
 
 export const metadata = { title: "Suppliers" };
 
-function Fields({ s, list }: { s?: HqSupplier; list: string[] }) {
+type Books = Awaited<ReturnType<typeof partyBooks>>;
+
+function Fields({ s, list, books }: { s?: HqSupplier; list: string[]; books: Books }) {
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       {s && <input type="hidden" name="id" value={s.id} />}
@@ -20,6 +24,10 @@ function Fields({ s, list }: { s?: HqSupplier; list: string[] }) {
       <div><label className="label">Currency</label><select name="currency" className="input" defaultValue={s?.currency ?? baseCurrency()}>{list.map((c) => <option key={c}>{c}</option>)}</select></div>
       <div><label className="label">VAT number</label><input name="vatNumber" className="input" defaultValue={s?.vatNumber ?? ""} /></div>
       <div className="sm:col-span-2"><label className="label">Address</label><textarea name="address" className="input min-h-12" defaultValue={s?.address ?? ""} /></div>
+      {books && <>
+        <AccountPick name="payableAccountId" label="Payable account (what you owe them)" kind="payable" accounts={books.accounts} value={s?.payableAccountId} defaultLabel={books.creditors} />
+        <AccountPick name="expenseAccountId" label="Their bills usually go to" kind="purchase" accounts={books.accounts} value={s?.expenseAccountId} defaultLabel={books.purchases} />
+      </>}
       <div className="sm:col-span-2"><label className="label">Notes</label><textarea name="notes" className="input min-h-12" defaultValue={s?.notes ?? ""} /></div>
       {s && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="archived" defaultChecked={s.archived} /> Archived</label>}
     </div>
@@ -31,6 +39,7 @@ export default async function Suppliers() {
   const edit = h.can("accounts.edit");
   const suppliers = await db.hqSupplier.findMany({ orderBy: [{ archived: "asc" }, { name: "asc" }], include: { bills: { where: { status: { in: ["OPEN", "PARTIAL"] } }, select: { totalMinor: true, paidMinor: true, currency: true } } } });
   const list = currenciesFrom(baseCurrency());
+  const books = await partyBooks(edit);
   return (
     <div>
       <PageHeader title="Suppliers" sub="Who you buy from: software vendors, freelancers, hosting, your accountant." actions={<Link href="/platform/bills" className="btn-secondary">Bills and expenses</Link>} />
@@ -47,13 +56,13 @@ export default async function Suppliers() {
                     {edit && <Link href={`/platform/bills/new?supplier=${s.id}`} className="text-violet-700">Add bill</Link>}
                   </span>
                 </summary>
-                {edit && <ActionForm action={saveSupplier} className="mt-3 space-y-3" submit="Save"><Fields s={s} list={list} /></ActionForm>}
+                {edit && <ActionForm action={saveSupplier} className="mt-3 space-y-3" submit="Save"><Fields s={s} list={list} books={books} /></ActionForm>}
               </details>
             );
           })}
           {!suppliers.length && <p className="text-sm text-slate-500">No suppliers yet.</p>}
         </div>
-        {edit && <div id="new" className="card h-fit scroll-mt-20"><h2 className="mb-3 font-semibold">Add a supplier</h2><ActionForm action={saveSupplier} className="space-y-3" submit="Add supplier" reset><Fields list={list} /></ActionForm></div>}
+        {edit && <div id="new" className="card h-fit scroll-mt-20"><h2 className="mb-3 font-semibold">Add a supplier</h2><ActionForm action={saveSupplier} className="space-y-3" submit="Add supplier" reset><Fields list={list} books={books} /></ActionForm></div>}
       </div>
     </div>
   );

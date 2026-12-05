@@ -1,3 +1,4 @@
+import { partyBooks } from "@/lib/server/hq-mapping";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
@@ -193,7 +194,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <div className="card">
             <h2 className="mb-3 font-semibold">Details</h2>
             {edit
-              ? <ActionForm action={saveClient} className="space-y-3" submit="Save"><ClientFields c={c} list={currenciesFrom(baseCurrency())} staff={people} /></ActionForm>
+              ? <ActionForm action={saveClient} className="space-y-3" submit="Save"><ClientFields c={c} list={currenciesFrom(baseCurrency())} staff={people} books={await partyBooks(h.can("accounts.edit"))} /></ActionForm>
               : <dl className="space-y-1 text-sm"><div>{[c.addressLine1, c.addressLine2, c.town, c.postcode, c.country].filter(Boolean).join(", ")}</div><div>Currency: {c.currency} · Terms: {c.paymentDays} days</div>{c.vatNumber && <div>VAT: {c.vatNumber}</div>}{c.notes && <div className="whitespace-pre-line text-slate-600">{c.notes}</div>}</dl>}
           </div>
         </div>

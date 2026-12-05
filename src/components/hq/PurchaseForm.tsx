@@ -6,7 +6,7 @@ import { Picker } from "./Picker";
 import { VatSelect } from "./VatSelect";
 import { linesCarryVat } from "@/lib/hq/saudi-vat";
 
-export interface PurchaseItem { id: string; name: string; sku: string | null; trackStock: boolean; costMinor: number | null; currency: string; description: string | null }
+export interface PurchaseItem { id: string; name: string; sku: string | null; trackStock: boolean; costMinor: number | null; currency: string; description: string | null; purchaseAccountId?: string | null }
 export interface PurchaseAccount { id: string; code: string; name: string; type: string }
 export interface PurchaseDefaults {
   id?: string; requestId?: string; title?: string; reason?: string; supplierId?: string; date?: string; neededBy?: string; expectedDate?: string;
@@ -17,16 +17,18 @@ interface Row { key: number; itemId: string; accountId: string; description: str
 let nextKey = 1;
 
 /** The purchase request and purchase order editor. Totals here are a preview: the server works them out again. */
-export function PurchaseForm({ kind, action, suppliers, items, accounts, currencies, rates, base, chargeVat, defaultTax, vatRates, vatTreatments, limitText, defaults }: {
+export function PurchaseForm({ kind, action, suppliers, items, accounts, defaultAccountId, currencies, rates, base, chargeVat, defaultTax, vatRates, vatTreatments, limitText, defaults }: {
   kind: "request" | "order"; action: (s: FormState, f: FormData) => Promise<FormState>;
-  suppliers: { id: string; name: string; currency: string }[]; items: PurchaseItem[]; accounts: PurchaseAccount[];
+  suppliers: { id: string; name: string; currency: string; expenseAccountId?: string | null }[]; items: PurchaseItem[]; accounts: PurchaseAccount[]; defaultAccountId?: string;
   currencies: string[]; rates: Record<string, number>; base: string; chargeVat: boolean; defaultTax: string; vatRates: number[];
   vatTreatments?: { value: string; label: string }[]; limitText: string; defaults: PurchaseDefaults;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
   const [supplierList, setSupplierList] = useState(suppliers);
   const [itemList, setItemList] = useState(items);
-  const generalId = accounts.find((a) => a.code === "7000")?.id ?? "";
+  // Account mapping: a new line starts on the supplier's usual cost account, else the company's purchases account.
+  const costFor = (supplierId?: string) => supplierList.find((s) => s.id === supplierId)?.expenseAccountId || defaultAccountId || accounts.find((a) => a.code === "7000")?.id || "";
+  const [generalId, setGeneralId] = useState(() => costFor(defaults.supplierId));
   const blank = (): Row => ({ key: nextKey++, itemId: "", accountId: generalId, description: "", quantity: "1", unit: "", taxPct: chargeVat ? defaultTax : "0" });
   const [currency, setCurrency] = useState(defaults.currency ?? base);
   const [vat, setVat] = useState(defaults.vatTreatment ?? "STANDARD");
@@ -37,7 +39,7 @@ export function PurchaseForm({ kind, action, suppliers, items, accounts, currenc
   const pick = (key: number, id: string, made?: PurchaseItem) => {
     const it = made ?? itemList.find((i) => i.id === id);
     if (!it) return update(key, { itemId: "" });
-    update(key, { itemId: it.id, description: it.name, unit: it.costMinor != null && it.currency === currency ? minorToInput(it.costMinor, currency) : "" });
+    update(key, { itemId: it.id, description: it.name, unit: it.costMinor != null && it.currency === currency ? minorToInput(it.costMinor, currency) : "", ...(it.purchaseAccountId ? { accountId: it.purchaseAccountId } : {}) });
   };
   const taxable = chargeVat && linesCarryVat(vat);
   const totals = useMemo(() => rows.filter((r) => r.description.trim()).reduce((t, r) => {
@@ -58,7 +60,14 @@ export function PurchaseForm({ kind, action, suppliers, items, accounts, currenc
           <Picker name="supplierId" create="supplier" base={base} ariaLabel="Supplier" defaultValue={defaults.supplierId ?? ""} required={kind === "order"}
             placeholder={kind === "order" ? "Choose a supplier…" : "Not decided"} emptyLabel={kind === "order" ? undefined : "Not decided"}
             options={supplierList.map((s) => ({ id: s.id, label: s.name }))}
-            onChange={(id) => { const s = supplierList.find((x) => x.id === id); if (s && !defaults.id) setCurrency(s.currency); }}
+            onChange={(id) => {
+              const s = supplierList.find((x) => x.id === id);
+              if (s && !defaults.id) setCurrency(s.currency);
+              // Lines still on the old default move to this supplier's usual cost account.
+              const next = costFor(id);
+              setRows((rs) => rs.map((r) => (!r.itemId && r.accountId === generalId ? { ...r, accountId: next } : r)));
+              setGeneralId(next);
+            }}
             onCreated={(s) => { setSupplierList((l) => [...l, s]); if (!defaults.id) setCurrency(s.currency); }} />
         </div>
         {kind === "request"

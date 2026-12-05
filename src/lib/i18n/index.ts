@@ -1,4 +1,5 @@
 import { AR } from "./ar";
+import { AR_ACCOUNTS } from "./ar-accounts";
 
 /**
  * English and Arabic. Screens are written in English, and each English string is also its key: t("Products")
@@ -16,7 +17,7 @@ export type T = (en: string, vars?: Record<string, string | number>) => string;
 
 export function translator(lang: Lang): T {
   return (en, vars) => {
-    let s = lang === "ar" ? AR[en] ?? en : en;
+    let s = lang === "ar" ? AR[en] ?? AR_ACCOUNTS[en] ?? en : en;
     if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
     return s;
   };

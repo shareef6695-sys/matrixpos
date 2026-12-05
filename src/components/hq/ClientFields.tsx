@@ -1,8 +1,9 @@
+import { AccountPick, type PickAccount } from "./AccountPick";
 import type { HqClient } from "@prisma/client";
 import { baseCurrency, isSaudiHq } from "@/lib/hq/base";
 
 /** The client form fields, shared by "add client" and the client's own page. */
-export function ClientFields({ c, list, staff }: { c?: HqClient; list: string[]; staff: { id: string; name: string }[] }) {
+export function ClientFields({ c, list, staff, books }: { c?: HqClient; list: string[]; staff: { id: string; name: string }[]; books?: { accounts: PickAccount[]; debtors: string } | null }) {
   const sa = isSaudiHq();
   return (
     <div className="grid gap-2 sm:grid-cols-2">
@@ -25,6 +26,7 @@ export function ClientFields({ c, list, staff }: { c?: HqClient; list: string[];
       <div><label className="label">Payment terms (days)</label><input name="paymentDays" className="input" inputMode="numeric" defaultValue={c?.paymentDays ?? 14} /></div>
       <div><label className="label">VAT / tax number</label><input name="vatNumber" className="input" defaultValue={c?.vatNumber ?? ""} /></div>
       <div><label className="label">{sa ? "CR number" : "Company number"}</label><input name="companyNo" className="input" defaultValue={c?.companyNo ?? ""} /></div>
+      {books && <AccountPick className="sm:col-span-2" name="receivableAccountId" label="Receivable account (what they owe is kept here)" kind="receivable" accounts={books.accounts} value={c?.receivableAccountId} defaultLabel={books.debtors} />}
       <div className="sm:col-span-2"><label className="label">Notes (only HQ sees these)</label><textarea name="notes" className="input min-h-16" defaultValue={c?.notes ?? ""} /></div>
       {c && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="archived" defaultChecked={c.archived} /> Archived</label>}
     </div>

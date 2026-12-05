@@ -1,0 +1,50 @@
+/**
+ * Arabic for the shop's Account mapping screens (kept apart from ar.ts so the two can change independently).
+ * Looked up after AR; keep {placeholders} exactly as in the English key.
+ */
+export const AR_ACCOUNTS: Record<string, string> = {
+  "Account mapping": "ربط الحسابات",
+  "Where each sale, refund, stock movement, bill and till cash movement goes in your books. Products and categories can have their own sales and cost of sales accounts.":
+    "أين يُسجَّل كل بيع واسترجاع وحركة مخزون وفاتورة مورد وحركة نقد في الصندوق في دفاترك. يمكن أن يكون للمنتجات والفئات حسابات مبيعات وتكلفة مبيعات خاصة بها.",
+  "Default accounts": "الحسابات الافتراضية",
+  "Each account can hold one of these. Add an account under Chart of accounts to use a new one.": "يمكن لكل حساب أن يحمل واحداً فقط من هذه. أضف حساباً من دليل الحسابات لاستخدام حساب جديد.",
+  "Save account mapping": "حفظ ربط الحسابات",
+  "Not set": "غير محدد",
+  "Changes apply to new postings. What's already in the books stays where it was posted; if you move an account that holds a balance, post a journal to move the balance too.":
+    "تسري التغييرات على القيود الجديدة. ما سُجّل سابقاً يبقى حيث هو؛ وإذا نقلت حساباً عليه رصيد فسجّل قيد يومية لنقل الرصيد أيضاً.",
+  "Products in a category post here unless the product has its own accounts (on the product's page).": "تُسجَّل منتجات الفئة هنا ما لم يكن للمنتج حساباته الخاصة (في صفحة المنتج).",
+  "Save category accounts": "حفظ حسابات الفئات",
+  "Sales go to": "تُسجَّل المبيعات في",
+  "Cost of sales goes to": "تُسجَّل تكلفة المبيعات في",
+  "Default: {account}": "الافتراضي: {account}",
+  "Category's, or {account}": "حساب الفئة، أو {account}",
+  "No categories yet. Add them on the Products page.": "لا توجد فئات بعد. أضفها من صفحة المنتجات.",
+  "A new bill from a supplier starts on this account.": "تبدأ فاتورة المورد الجديدة على هذا الحساب.",
+  "Save supplier accounts": "حفظ حسابات الموردين",
+  "Choose on each bill": "اختر في كل فاتورة",
+  "Stock bought for resale": "بضاعة مشتراة لإعادة البيع",
+  "No suppliers yet.": "لا يوجد موردون بعد.",
+  // Account mapping rows
+  "Stock and purchases": "المخزون والمشتريات",
+  "Tills, bank and cash": "الصناديق والبنك والنقد",
+  "Owner's equity": "حقوق المالك",
+  "Shop sales": "مبيعات المتجر",
+  "Products with no sales account of their own or their category's": "المنتجات التي ليس لها حساب مبيعات خاص بها أو بفئتها",
+  "Other income": "إيرادات أخرى",
+  "VAT on sales": "ضريبة القيمة المضافة على المبيعات",
+  "Cost of goods sold": "تكلفة البضاعة المباعة",
+  "Products with no cost of sales account of their own or their category's": "المنتجات التي ليس لها حساب تكلفة مبيعات خاص بها أو بفئتها",
+  "Stock losses and waste": "خسائر المخزون والتالف",
+  "Trade creditors (suppliers)": "الدائنون التجاريون (الموردون)",
+  "VAT on purchases": "ضريبة القيمة المضافة على المشتريات",
+  "General expenses": "مصروفات عامة",
+  "Cash in tills": "النقد في الصناديق",
+  "Cash in safe / to bank": "النقد في الخزنة / للإيداع",
+  "Bank current account": "الحساب البنكي الجاري",
+  "Card payments awaiting settlement": "مدفوعات البطاقات بانتظار التسوية",
+  "Vouchers awaiting redemption": "القسائم بانتظار الاستبدال",
+  "Till cash over / short": "زيادة / عجز نقد الصندوق",
+  "Owner's capital": "رأس مال المالك",
+  "Retained profit": "الأرباح المحتجزة",
+  "Owner's drawings": "مسحوبات المالك",
+};

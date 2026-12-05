@@ -1,5 +1,6 @@
 "use server";
 // Purchasing: requests, the owner's approval, purchase orders, receiving against them and the 3-way match on the bill.
+import { accountForKey, itemAccounts } from "@/lib/server/hq-mapping";
 import { nextDocNumber } from "@/lib/server/hq-numbers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -42,11 +43,18 @@ async function readPurchase(f: FormData, currency: string, date: Date, vatTreatm
   if ("error" in parsed) return { error: parsed.error };
   const items = new Map((await db.hqItem.findMany({ where: { id: { in: parsed.lines.map((l) => l.itemId).filter((x): x is string => !!x) } } })).map((i) => [i.id, i]));
   const accounts = new Set((await db.hqAccount.findMany({ where: { id: { in: parsed.lines.map((l) => l.accountId).filter((x): x is string => !!x) }, isBank: false, archived: false }, select: { id: true } })).map((a) => a.id));
+  // A line left without a cost account takes the item's purchase account (Account mapping).
+  const costOf = await itemAccounts(db, parsed.lines.map((l) => l.itemId), { supplierId: opt(f, "supplierId", 40) });
   for (const l of parsed.lines) {
     if (l.itemId && !items.has(l.itemId)) return { error: "Choose each item from the catalogue list" };
     const stock = l.itemId && items.get(l.itemId)!.trackStock;
-    if (stock) l.accountId = null; // goes into stock, then the bill clears goods received not billed
-    else if (!l.accountId || !accounts.has(l.accountId)) return { error: `${l.description.split("\n")[0].slice(0, 60)}: choose what the cost is for` };
+    if (stock) { l.accountId = null; continue; } // goes into stock, then the bill clears goods received not billed
+    if (!l.accountId) {
+      const a = costOf(l.itemId).purchase;
+      l.accountId = "id" in a ? a.id : (await accountForKey(db, a.key))?.id ?? null;
+      if (l.accountId) continue;
+    }
+    if (!l.accountId || !accounts.has(l.accountId)) return { error: `${l.description.split("\n")[0].slice(0, 60)}: choose what the cost is for` };
   }
   return { rate, ...parsed, baseMinor: toBase(parsed.totalMinor, currency, rate) };
 }
@@ -295,8 +303,14 @@ export async function billPo(_: FormState, f: FormData): Promise<FormState> {
   const p = billLines.safeParse(raw);
   if (!p.success) return { error: "The lines couldn't be read. Please try again." };
   await ensureHqChart();
-  const grni = await db.hqAccount.findFirst({ where: { systemKey: "GRNI" } });
-  const general = await db.hqAccount.findFirst({ where: { systemKey: "GENERAL_EXPENSES" } });
+  // Stock lines clear goods received not billed; other lines go to the order line's account, else the item's
+  // purchase account (item, group, supplier, company default under Account mapping).
+  const grni = await accountForKey(db, "GRNI");
+  const costOf = await itemAccounts(db, po.lines.map((l) => l.itemId), { supplierId: po.supplierId });
+  const costId = async (itemId: string | null) => {
+    const a = costOf(itemId).purchase;
+    return "id" in a ? a.id : (await accountForKey(db, a.key))?.id;
+  };
   const items = new Map((await db.hqItem.findMany({ where: { id: { in: po.lines.map((l) => l.itemId).filter((x): x is string => !!x) } } })).map((i) => [i.id, i]));
   const { tolerancePct } = await purchasingRules();
   const vatOn = await chargesVatOn(date);
@@ -322,11 +336,14 @@ export async function billPo(_: FormState, f: FormData): Promise<FormState> {
   // Each line's share of the bill in the books' currency, the way the bill's journal splits it.
   const netBase = allocate(toBase(netMinor, po.currency, rate), rows.map((r) => r.net));
   let variance = 0;
+  const costIds = new Map<string, string | undefined>();
+  for (const r of rows) if (!r.stock && !r.pl.accountId) costIds.set(r.pl.id, await costId(r.pl.itemId));
+  if ([...costIds.values()].some((x) => !x)) return { error: "The books are missing the purchases account. Check Accounts → Account mapping." };
   const lines = rows.map((r, i) => {
     const cleared = r.stock ? grniToClear({ received: milli(r.pl.receivedQty), billed: milli(r.pl.billedQty), receivedBase: r.pl.receivedBase, billedBase: r.pl.billedBase }, milli(r.qty)) : 0;
     if (r.stock) variance += netBase[i] - cleared;
     return {
-      position: i, description: r.pl.description, accountId: r.stock ? grni!.id : r.pl.accountId ?? general!.id, netMinor: r.net, taxPct: vatOn && linesCarryVat(po.vatTreatment) ? Number(r.pl.taxPct) : 0, taxMinor: r.tax,
+      position: i, description: r.pl.description, accountId: r.stock ? grni!.id : r.pl.accountId ?? costIds.get(r.pl.id)!, netMinor: r.net, taxPct: vatOn && linesCarryVat(po.vatTreatment) ? Number(r.pl.taxPct) : 0, taxMinor: r.tax,
       poLineId: r.pl.id, quantity: r.qty, unitMinor: r.unit, grniBase: r.stock ? cleared : null,
     };
   });

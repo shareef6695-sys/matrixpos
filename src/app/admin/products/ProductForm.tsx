@@ -8,10 +8,11 @@ import { useLang, useT } from "@/components/I18n";
 type P = {
   id?: string; name?: string; nameAr?: string | null; sku?: string | null; plu?: string | null; pricePence?: number; costPence?: number | null; vatCode?: string; unit?: string;
   categoryId?: string | null; supplierId?: string | null; minAge?: number | null; reorderLevel?: number | null; reorderQty?: number | null;
-  trackStock?: boolean; quickKey?: boolean; active?: boolean; barcodes?: string[];
+  trackStock?: boolean; quickKey?: boolean; active?: boolean; barcodes?: string[]; salesAccountId?: string | null; costAccountId?: string | null;
 };
+type Books = { income: { id: string; label: string }[]; expense: { id: string; label: string }[]; salesDefault: string; costDefault: string };
 
-export function ProductForm({ product = {}, categories, suppliers, region }: { product?: P; categories: { id: string; name: string }[]; suppliers: { id: string; name: string }[]; region: Region }) {
+export function ProductForm({ product = {}, categories, suppliers, region, books }: { product?: P; categories: { id: string; name: string }[]; suppliers: { id: string; name: string }[]; region: Region; books?: Books | null }) {
   const t = useT();
   const lang = useLang();
   const [state, action, pending] = useActionState(saveProduct, undefined);
@@ -58,6 +59,17 @@ export function ProductForm({ product = {}, categories, suppliers, region }: { p
         <div><label className="label">{t("Category")}</label><select name="categoryId" className="input" defaultValue={product.categoryId ?? ""}><option value="">{t("None")}</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
         <div><label className="label">{t("Supplier")}</label><select name="supplierId" className="input" defaultValue={product.supplierId ?? ""}><option value="">{t("None")}</option>{suppliers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
       </div>
+      {books && (
+        <fieldset className="grid gap-4 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
+          <legend className="px-1 text-sm font-semibold">{t("Accounts")}</legend>
+          <div><label className="label">{t("Sales go to")}</label>
+            <select name="salesAccountId" className="input" defaultValue={product.salesAccountId ?? ""}><option value="">{t("Category's, or {account}", { account: books.salesDefault })}</option>{books.income.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>
+          </div>
+          <div><label className="label">{t("Cost of sales goes to")}</label>
+            <select name="costAccountId" className="input" defaultValue={product.costAccountId ?? ""}><option value="">{t("Category's, or {account}", { account: books.costDefault })}</option>{books.expense.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>
+          </div>
+        </fieldset>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <div><label className="label">{t("Reorder when stock falls to")}</label><input name="reorderLevel" type="number" className="input" defaultValue={product.reorderLevel ?? ""} /></div>
         <div><label className="label">{t("Reorder quantity")}</label><input name="reorderQty" type="number" className="input" defaultValue={product.reorderQty ?? ""} /></div>

@@ -1,3 +1,5 @@
+import { mappingPickerData } from "@/lib/server/hq-mapping";
+import { AccountPick, type PickAccount } from "@/components/hq/AccountPick";
 import Link from "next/link";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
@@ -10,9 +12,10 @@ import { fmtBase } from "@/lib/hq/base";
 
 export const metadata = { title: "Warehouses, branches and vans" };
 
-type Place = { id: string; code: string; name: string; kind: string; address: string | null; keeperId: string | null; isDefault: boolean; active: boolean };
+type Place = { id: string; code: string; name: string; kind: string; address: string | null; keeperId: string | null; isDefault: boolean; active: boolean; stockAccountId: string | null };
+type Books = { accounts: PickAccount[] } | null;
 
-function Fields({ w, people }: { w?: Place; people: { id: string; name: string }[] }) {
+function Fields({ w, people, books }: { w?: Place; people: { id: string; name: string }[]; books: Books }) {
   return (
     <>
       {w && <input type="hidden" name="id" value={w.id} />}
@@ -25,6 +28,7 @@ function Fields({ w, people }: { w?: Place; people: { id: string; name: string }
         <div><label className="label">Address or plate number (optional)</label><input name="address" className="input" defaultValue={w?.address ?? ""} maxLength={300} /></div>
         <div><label className="label">In charge (optional)</label><select name="keeperId" className="input" defaultValue={w?.keeperId ?? ""}><option value="">Nobody set</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
       </div>
+      {books && <AccountPick name="stockAccountId" label="Inventory account for stock kept here" kind="stock" accounts={books.accounts} value={w?.stockAccountId} defaultLabel="each item's own" />}
       <div className="flex flex-wrap gap-4 text-sm">
         <label className="flex items-center gap-1"><input type="checkbox" name="isDefault" defaultChecked={w?.isDefault} /> Default place for goods in and out</label>
         {w && <label className="flex items-center gap-1"><input type="checkbox" name="active" defaultChecked={w.active} /> In use</label>}
@@ -40,6 +44,7 @@ export default async function Warehouses() {
     db.hqItemStock.findMany({ where: { onHand: { not: 0 } }, include: { item: { select: { avgCostMinor: true } } } }),
     db.hqMember.findMany({ include: { user: { select: { id: true, name: true, active: true } } } }),
   ]);
+  const books: Books = h.can("accounts.edit") ? { accounts: (await mappingPickerData()).all } : null;
   const people = members.filter((m) => m.user.active).map((m) => ({ id: m.user.id, name: m.user.name ?? "" })).sort((a, b) => a.name.localeCompare(b.name));
   const names = new Map(members.map((m) => [m.user.id, m.user.name]));
   const totals = new Map<string, { items: number; value: number }>();
@@ -74,7 +79,7 @@ export default async function Warehouses() {
                 {edit && (
                   <details className="mt-2">
                     <summary className="cursor-pointer text-sm text-violet-700">Edit</summary>
-                    <ActionForm action={saveWarehouse} className="mt-3 space-y-3" submit="Save"><Fields w={w} people={people} /></ActionForm>
+                    <ActionForm action={saveWarehouse} className="mt-3 space-y-3" submit="Save"><Fields w={w} people={people} books={books} /></ActionForm>
                   </details>
                 )}
               </div>
@@ -85,7 +90,7 @@ export default async function Warehouses() {
         {edit && (
           <div className="card h-fit">
             <h2 className="mb-3 font-semibold">Add a place</h2>
-            <ActionForm action={saveWarehouse} className="space-y-3" submit="Add" reset><Fields people={people} /></ActionForm>
+            <ActionForm action={saveWarehouse} className="space-y-3" submit="Add" reset><Fields people={people} books={books} /></ActionForm>
           </div>
         )}
       </div>

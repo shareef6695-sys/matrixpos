@@ -1,3 +1,4 @@
+import { controlAccountIds } from "@/lib/server/hq-mapping";
 import Link from "next/link";
 import { LEGAL } from "@/lib/legal";
 import { db } from "@/lib/server/db";
@@ -22,7 +23,7 @@ export default async function Books() {
   const today = londonDate();
   const fy = await companyYear(today);
   const yearStart = londonDayStart(fy.start);
-  const [all, year, lock, unmatched, billsDue, deadlines, settings] = await Promise.all([
+  const [all, year, lock, unmatched, billsDue, deadlines, settings, control] = await Promise.all([
     hqBalances(),
     tradingBalances({ gte: yearStart }),
     lockDate(),
@@ -30,18 +31,20 @@ export default async function Books() {
     db.hqBill.count({ where: { status: { in: ["OPEN", "PARTIAL"] } } }),
     taxDeadlines(today),
     hqSettings(),
+    controlAccountIds(),
   ]);
   const yearLabel = fy.end.slice(5) === "12-31" ? fy.end.slice(0, 4) : `to ${fmtDate(fy.end)}`;
   const pl = profitAndLoss(year);
-  const by = (k: string) => all.find((a) => a.key === k)?.balance ?? 0;
+  // Clients and suppliers with their own receivable or payable account count too (Account mapping).
+  const sumOf = (ids: Set<string>) => all.filter((a) => ids.has(a.id)).reduce((n, a) => n + a.balance, 0);
   const banks = all.filter((a) => a.isBank && (a.debit || a.credit));
   return (
     <div>
       <PageHeader title="Books" sub={`${LEGAL.company}'s own accounts, in ${baseCurrency()}. Invoices, payments, bills and bank lines post here automatically.`} />
       <BooksNav current="/platform/accounts" />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Clients owe you" value={fmtBase(by("DEBTORS"))} />
-        <Stat label="You owe suppliers" value={fmtBase(by("CREDITORS"))} sub={billsDue ? `${billsDue} unpaid bill${billsDue === 1 ? "" : "s"}` : undefined} />
+        <Stat label="Clients owe you" value={fmtBase(sumOf(control.receivable))} />
+        <Stat label="You owe suppliers" value={fmtBase(sumOf(control.payable))} sub={billsDue ? `${billsDue} unpaid bill${billsDue === 1 ? "" : "s"}` : undefined} />
         <Stat label={`Income ${yearLabel}`} value={fmtBase(pl.totalIncome)} />
         <Stat label={`Profit ${yearLabel} (before ${isSaudiHq() ? "Zakat" : "tax"})`} value={fmtBase(pl.netProfit + (year.find((a) => a.key === "CT_EXPENSE")?.balance ?? 0))} />
       </div>

@@ -60,6 +60,7 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
     ["/platform/accounts", "Overview", "books", "accounts.view"],
     ["/platform/accounts/reports", "Reports", "reports", "accounts.view"],
     ["/platform/accounts/chart", "Chart of accounts", "books", "accounts.view"],
+    ["/platform/accounts/mapping", "Account mapping", "books", "accounts.view"],
     ["/platform/accounts/journals", "Journals", "books", "accounts.view"],
     ["/platform/accounts/assets", "Fixed assets", "catalogue", "accounts.view"],
     ["/platform/accounts/budgets", "Budgets", "reports", "accounts.view"],

@@ -1,4 +1,5 @@
 "use server";
+import { readAccountField } from "@/lib/server/hq-mapping";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -43,10 +44,15 @@ export async function saveWarehouse(_: FormState, f: FormData): Promise<FormStat
   if (other && other.id !== id) return { error: "Another place already uses that code" };
   const active = id ? f.get("active") === "on" : true;
   const isDefault = f.get("isDefault") === "on";
-  const data = { name, code, kind: kind.data, address: opt(f, "address", 300), keeperId: opt(f, "keeperId", 40), active, isDefault: isDefault && active };
+  // Account mapping: an inventory account of its own (people with Accounts access only).
+  const acct = h.can("accounts.edit") ? await readAccountField(f, "stockAccountId", "stock", "the inventory account") : { id: undefined };
+  if ("error" in acct) return { error: acct.error };
+  const data = { name, code, kind: kind.data, address: opt(f, "address", 300), keeperId: opt(f, "keeperId", 40), active, isDefault: isDefault && active, ...(acct.id !== undefined ? { stockAccountId: acct.id } : {}) };
   if (id) {
     const w = await db.hqWarehouse.findUnique({ where: { id } });
     if (!w || w.kind === "TRANSIT") return { error: "Place not found" };
+    if (acct.id !== undefined && acct.id !== w.stockAccountId && (await db.hqItemStock.count({ where: { warehouseId: id, onHand: { not: 0 } } })))
+      return { error: "There's stock here, held in its inventory account. Move it out with a transfer (or post a journal) before changing the account." };
     if (!active) {
       const held = await db.hqItemStock.count({ where: { warehouseId: id, onHand: { not: 0 } } });
       if (held) return { error: "There's still stock there. Move it out with a transfer before switching the place off." };
