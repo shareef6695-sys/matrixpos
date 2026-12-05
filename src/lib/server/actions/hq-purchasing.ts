@@ -15,7 +15,7 @@ import { grniToClear, matchLine, needsApproval, parsePurchaseLines, stateOf, toB
 import { fromMilli, milli, parseSerials, serialProblem } from "@/lib/hq/stock";
 import { lineTotals, parseMoney } from "@/lib/hq/money";
 import { baseCurrency, isSaudiHq, toBase } from "@/lib/hq/base";
-import { isBillVatTreatment } from "@/lib/hq/saudi-vat";
+import { isBillVatTreatment, linesCarryVat } from "@/lib/hq/saudi-vat";
 import { allocate } from "@/lib/pos/money";
 import { londonDate, londonDayStart, addDays } from "@/lib/dates";
 import type { FormState } from "./auth";
@@ -37,7 +37,7 @@ const isOwner = (h: HqSession) => h.role === "OWNER";
 async function readPurchase(f: FormData, currency: string, date: Date, vatTreatment = "STANDARD") {
   const rate = await documentRate(currency, str(f, "perGbp", 30), date);
   if (typeof rate === "string") return { error: rate };
-  const parsed = parsePurchaseLines(String(f.get("lines") ?? "[]"), currency, (await chargesVatOn(date)) && vatTreatment !== "REVERSE_CHARGE");
+  const parsed = parsePurchaseLines(String(f.get("lines") ?? "[]"), currency, (await chargesVatOn(date)) && linesCarryVat(vatTreatment));
   if ("error" in parsed) return { error: parsed.error };
   const items = new Map((await db.hqItem.findMany({ where: { id: { in: parsed.lines.map((l) => l.itemId).filter((x): x is string => !!x) } } })).map((i) => [i.id, i]));
   const accounts = new Set((await db.hqAccount.findMany({ where: { id: { in: parsed.lines.map((l) => l.accountId).filter((x): x is string => !!x) }, isBank: false, archived: false }, select: { id: true } })).map((a) => a.id));
@@ -308,7 +308,7 @@ export async function billPo(_: FormState, f: FormData): Promise<FormState> {
     if (!Number.isFinite(qty) || qty < 0 || qty > 1_000_000 || Math.abs(qty * 1000 - Math.round(qty * 1000)) > 1e-6) return { error: `${name}: enter the quantity billed` };
     const unit = parseMoney(String(r.unit), po.currency);
     if (unit === null || unit < 0 || unit > 1e11) return { error: `${name}: enter the price billed` };
-    const taxPct = vatOn && po.vatTreatment !== "REVERSE_CHARGE" ? Number(pl.taxPct) : 0;
+    const taxPct = vatOn && linesCarryVat(po.vatTreatment) ? Number(pl.taxPct) : 0;
     const t = lineTotals({ description: name, quantity: qty, unitMinor: unit, discountPct: 0, taxPct });
     problems.push(...matchLine({ name, line: stateOf(pl), billQty: milli(qty), poUnit: pl.unitMinor, billUnit: unit, tolerancePct }));
     rows.push({ pl, qty, unit, net: t.amountMinor, tax: t.taxMinor, stock: !!(pl.itemId && items.get(pl.itemId)?.trackStock) });
@@ -323,7 +323,7 @@ export async function billPo(_: FormState, f: FormData): Promise<FormState> {
     const cleared = r.stock ? grniToClear({ received: milli(r.pl.receivedQty), billed: milli(r.pl.billedQty), receivedBase: r.pl.receivedBase, billedBase: r.pl.billedBase }, milli(r.qty)) : 0;
     if (r.stock) variance += netBase[i] - cleared;
     return {
-      position: i, description: r.pl.description, accountId: r.stock ? grni!.id : r.pl.accountId ?? general!.id, netMinor: r.net, taxPct: vatOn && po.vatTreatment !== "REVERSE_CHARGE" ? Number(r.pl.taxPct) : 0, taxMinor: r.tax,
+      position: i, description: r.pl.description, accountId: r.stock ? grni!.id : r.pl.accountId ?? general!.id, netMinor: r.net, taxPct: vatOn && linesCarryVat(po.vatTreatment) ? Number(r.pl.taxPct) : 0, taxMinor: r.tax,
       poLineId: r.pl.id, quantity: r.qty, unitMinor: r.unit, grniBase: r.stock ? cleared : null,
     };
   });

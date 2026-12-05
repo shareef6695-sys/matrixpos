@@ -24,12 +24,14 @@ export interface HqBase {
   timeZone: string;
   /** Who VAT returns go to. */
   taxAuthority: "HMRC" | "ZATCA";
-  /** Standard VAT rate, in percent. */
+  /** Standard VAT rate, in percent: what new sales and purchase lines start with. */
   vatRate: number;
+  /** The rates a line can carry, in percent, standard first: Saudi 15% or 0%; UK 20%, 5% or 0%. */
+  vatRates: number[];
 }
 
-const UK: HqBase = { country: "GB", currency: "GBP", timeZone: "Europe/London", taxAuthority: "HMRC", vatRate: 20 };
-const SA: HqBase = { country: "SA", currency: "SAR", timeZone: "Asia/Riyadh", taxAuthority: "ZATCA", vatRate: 15 };
+const UK: HqBase = { country: "GB", currency: "GBP", timeZone: "Europe/London", taxAuthority: "HMRC", vatRate: 20, vatRates: [20, 5, 0] };
+const SA: HqBase = { country: "SA", currency: "SAR", timeZone: "Asia/Riyadh", taxAuthority: "ZATCA", vatRate: 15, vatRates: [15, 0] };
 
 export function hqBaseFrom(env: Env): HqBase {
   const c = env.SELLER_COUNTRY?.trim().toUpperCase();
@@ -43,6 +45,9 @@ export const hqBase = () => hqBaseFrom(process.env);
 export const baseCurrency = () => hqBase().currency;
 export const isSaudiHq = () => hqBase().country === "SA";
 export const hqTz = () => hqBase().timeZone;
+
+/** What the line editors need to fill in VAT for this HQ: the rate new lines start with and the rates to choose from. */
+export const hqVatChoices = () => ({ defaultTax: String(hqBase().vatRate), vatRates: hqBase().vatRates });
 
 /** An amount in the base currency, e.g. "£1,250.00" or "SAR 1,250.00". */
 export const fmtBase = (minor: number) => formatMoney(minor, baseCurrency());

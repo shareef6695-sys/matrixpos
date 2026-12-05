@@ -23,7 +23,7 @@ export default async function EditBill({ params }: { params: Promise<{ id: strin
       <BillForm action={saveBill} {...data} defaults={{
         id: b.id, projectId: b.projectId ?? undefined, isExpense: b.isExpense, supplierId: b.supplierId ?? undefined, payee: b.payee, reference: b.reference ?? undefined, date: ymd(b.date)!, dueDate: ymd(b.dueDate),
         currency: b.currency, perGbp: b.currency === baseCurrency() ? undefined : String(Number(b.perGbp)), notes: b.notes ?? undefined, bankAccountId: b.payments[0]?.bankAccountId, vatTreatment: b.vatTreatment,
-        lines: b.lines.map((l) => ({ description: l.description, accountId: l.accountId, amount: minorToInput(l.netMinor, b.currency), taxPct: Number(l.taxPct) ? String(Number(l.taxPct)) : "" })),
+        lines: b.lines.map((l) => ({ description: l.description, accountId: l.accountId, amount: minorToInput(l.netMinor, b.currency), taxPct: String(Number(l.taxPct)) })),
       }} />
     </div>
   );

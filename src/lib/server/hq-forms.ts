@@ -4,7 +4,7 @@ import type { HqLine } from "@prisma/client";
 import { db } from "./db";
 import { latestRates } from "./hq";
 import { currenciesFrom, minorToInput } from "@/lib/hq/money";
-import { baseCurrency } from "@/lib/hq/base";
+import { baseCurrency, hqVatChoices } from "@/lib/hq/base";
 import { londonDate } from "@/lib/dates";
 
 /** What the quote and invoice editor needs: clients, catalogue, currencies and the latest rates. */
@@ -15,13 +15,13 @@ export async function documentFormData(alsoProject?: string | null) {
     latestRates(),
     db.hqProject.findMany({ where: { OR: [{ status: { in: ["PLANNED", "ACTIVE", "ON_HOLD"] } }, ...(alsoProject ? [{ id: alsoProject }] : [])] }, select: { id: true, name: true, clientId: true }, orderBy: { name: "asc" } }),
   ]);
-  return { clients, items: items.map((i) => ({ ...i, onHand: Number(i.onHand) })), rates, projects, currencies: currenciesFrom(baseCurrency()), base: baseCurrency(), chargeVat: await chargesVatOn(new Date()) };
+  return { clients, items: items.map((i) => ({ ...i, onHand: Number(i.onHand) })), rates, projects, currencies: currenciesFrom(baseCurrency()), base: baseCurrency(), chargeVat: await chargesVatOn(new Date()), ...hqVatChoices() };
 }
 
 export const linesForForm = (lines: HqLine[], currency: string) =>
   lines.map((l) => ({
     itemId: l.itemId, description: l.description, quantity: String(Number(l.quantity)), unit: minorToInput(l.unitMinor, currency),
-    discountPct: Number(l.discountPct) ? String(Number(l.discountPct)) : "", taxPct: Number(l.taxPct) ? String(Number(l.taxPct)) : "",
+    discountPct: Number(l.discountPct) ? String(Number(l.discountPct)) : "", taxPct: String(Number(l.taxPct)),
   }));
 
 export const ymd = (d: Date | null | undefined) => (d ? londonDate(d) : undefined);
@@ -38,7 +38,7 @@ export async function accountOptions() {
 export async function purchaseFormData() {
   const { ensureHqChart } = await import("./hq-books");
   const { purchasingRules } = await import("./hq-purchasing");
-  const { isSaudiHq, fmtBase, hqBase } = await import("@/lib/hq/base");
+  const { isSaudiHq, fmtBase } = await import("@/lib/hq/base");
   const { BILL_VAT_TREATMENTS } = await import("@/lib/hq/saudi-vat");
   await ensureHqChart();
   const [suppliers, items, accounts, rates, rules] = await Promise.all([
@@ -51,7 +51,7 @@ export async function purchaseFormData() {
   ]);
   return {
     suppliers, items, accounts: accounts.filter((a) => !/depreciation/i.test(a.name)), rates, base: baseCurrency(), currencies: currenciesFrom(baseCurrency()),
-    chargeVat: await chargesVatOn(new Date()), defaultTax: String(hqBase().vatRate), vatTreatments: isSaudiHq() ? BILL_VAT_TREATMENTS : undefined,
+    chargeVat: await chargesVatOn(new Date()), ...hqVatChoices(), vatTreatments: isSaudiHq() ? BILL_VAT_TREATMENTS : undefined,
     limitText: `Over ${fmtBase(rules.limit)} (with VAT) needs the owner's approval.`,
   };
 }
