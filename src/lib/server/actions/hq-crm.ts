@@ -310,13 +310,16 @@ export async function saveItem(_: FormState, f: FormData): Promise<FormState> {
   const reorderText = str(f, "reorderLevel", 20);
   const reorderLevel = reorderText ? Number(reorderText.replace(/,/g, "")) : null;
   if (reorderLevel !== null && (!Number.isFinite(reorderLevel) || reorderLevel < 0 || reorderLevel > 1_000_000)) return { error: "Enter the reorder level as a number" };
+  const warrantyText = str(f, "warrantyMonths", 4);
+  const warrantyMonths = warrantyText ? Number(warrantyText) : null;
+  if (warrantyMonths !== null && (!Number.isInteger(warrantyMonths) || warrantyMonths < 0 || warrantyMonths > 240)) return { error: "Enter the warranty as a whole number of months" };
   if (id) {
     const was = await db.hqItem.findUnique({ where: { id }, select: { trackStock: true, serialized: true, onHand: true } });
     if (was && Number(was.onHand) !== 0 && (was.trackStock !== trackStock || was.serialized !== serialized))
       return { error: `There are ${Number(was.onHand)} on hand. Bring the stock to 0 (Stock → adjust) before changing how it's kept.` };
   }
   const data = {
-    trackStock, serialized, reorderLevel: trackStock ? reorderLevel : null,
+    trackStock, serialized, reorderLevel: trackStock ? reorderLevel : null, warrantyMonths: serialized ? warrantyMonths : null,
     incomeAccountId: income?.id ?? null,
     name, nameAr: opt(f, "nameAr", 160), sku, kind: kind.data, description: opt(f, "description", 2000), unit: str(f, "unit", 20) || "each", currency, priceMinor: price, costMinor: cost,
     vendor: opt(f, "vendor", 120), url, active: id ? f.get("active") === "on" : true,

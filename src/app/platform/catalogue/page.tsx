@@ -32,6 +32,7 @@ function Fields({ i, list, income }: { i?: HqItem; list: string[]; income: { id:
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="trackStock" defaultChecked={i?.trackStock} /> Keep stock (hardware, MEP materials: goes out on delivery notes)</label>
           <label className="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" name="serialized" defaultChecked={i?.serialized} /> Each unit has a serial number</label>
           <div className="mt-2 max-w-48"><label className="label">Reorder when free stock falls to</label><input name="reorderLevel" className="input" inputMode="decimal" defaultValue={i?.reorderLevel != null ? String(Number(i.reorderLevel)) : ""} placeholder="Optional" /></div>
+          <div className="mt-2 max-w-48"><label className="label">Warranty in months (serial-numbered items)</label><input name="warrantyMonths" className="input" inputMode="numeric" defaultValue={i?.warrantyMonths ?? ""} placeholder="e.g. 12" /></div>
         </fieldset>
         <div className="sm:col-span-2"><label className="label">Description (goes on quotes and invoices)</label><textarea name="description" className="input min-h-16" defaultValue={i?.description ?? ""} /></div>
         {i && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={i.active} /> For sale</label>}
