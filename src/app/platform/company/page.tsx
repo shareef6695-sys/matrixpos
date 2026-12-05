@@ -1,6 +1,7 @@
 import { requireHq } from "@/lib/server/hq";
 import { db } from "@/lib/server/db";
 import { seller } from "@/lib/legal";
+import { isSaudiHq } from "@/lib/hq/base";
 import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
 import { saveCompanyDetails } from "@/lib/server/actions/hq-company";
@@ -12,6 +13,7 @@ export default async function CompanyDetails() {
   const c = await db.hqSettings.findUnique({ where: { id: "hq" } });
   const env = seller();
   const edit = h.can("accounts.edit");
+  const saudi = isSaudiHq();
   const field = (name: string, label: string, value: string | null | undefined, placeholder: string, type = "text") => (
     <div>
       <label className="label" htmlFor={name}>{label}</label>
@@ -36,14 +38,14 @@ export default async function CompanyDetails() {
             {field("companyEmail", "Contact email", c?.companyEmail, env.email || "info@yourcompany.co.uk", "email")}
             {field("companyPhone", "Phone", c?.companyPhone, "020 1234 5678", "tel")}
             {field("companyWebsite", "Website", c?.companyWebsite, "www.yourcompany.co.uk")}
-            {field("companyNumber", "Company number", c?.companyNumber, env.companyNumber)}
+            {field("companyNumber", saudi ? "CR number" : "Company number", c?.companyNumber, env.companyNumber)}
           </div>
           <div>
-            <label className="label" htmlFor="bankDetails">Bank details for invoices</label>
-            <textarea id="bankDetails" name="bankDetails" rows={4} className="input" defaultValue={c?.bankDetails ?? ""} placeholder={env.bank.length ? env.bank.join("\n") : "Account name\nSort code 00-00-00\nAccount 12345678"} disabled={!edit} />
-            <p className="mt-1 text-xs text-slate-500">One line per row. Shown on unpaid invoices and in their emails.</p>
+            <label className="label" htmlFor="bankDetails">Bank details for quotes and invoices</label>
+            <textarea id="bankDetails" name="bankDetails" rows={4} className="input" defaultValue={c?.bankDetails ?? ""} placeholder={env.bank.length ? env.bank.join("\n") : (saudi ? "Bank name\nAccount name\nIBAN SA00 0000 0000 0000 0000 0000" : "Account name\nSort code 00-00-00\nAccount 12345678")} disabled={!edit} />
+            <p className="mt-1 text-xs text-slate-500">One line per row. Shown on quotes, on unpaid invoices and in invoice emails.</p>
           </div>
-          <p className="text-xs text-slate-500">A field left blank keeps the current value shown in grey. The contact email here is only what customers see: it doesn&apos;t change anyone&apos;s login. The VAT number is set with your VAT settings.</p>
+          <p className="text-xs text-slate-500">A field left blank keeps the current value shown in grey. The contact email here is only what customers see: it doesn&apos;t change anyone&apos;s login. The VAT number is set with your VAT settings.{saudi && " The CR number is not printed on documents: it is only sent to ZATCA with e-invoices."}</p>
           {!edit && <p className="text-sm text-slate-500">Ask someone with Accounts access to change these.</p>}
         </Form>
       </div>

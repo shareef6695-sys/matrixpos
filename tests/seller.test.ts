@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hqName, LEGAL, registrationLine, seller, sellerCountry, subscriptionVatBps } from "../src/lib/legal";
+import { hqName, LEGAL, printedRegistration, registrationLine, seller, sellerCountry, subscriptionVatBps } from "../src/lib/legal";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -29,6 +29,9 @@ describe("who sells MatrixPOS on each site", () => {
     // No UK company number leaks onto the Saudi site.
     expect(LEGAL.companyNumber).toBe("");
     expect(registrationLine("1010123456", "SA")).toBe("Commercial registration (CR) no. 1010123456");
+    // The CR number is left off printed documents; a UK company number stays on them.
+    expect(printedRegistration("1010123456", "SA")).toBe("");
+    expect(printedRegistration("15056659", "GB")).toBe("Registered in England and Wales, company no. 15056659");
     expect(subscriptionVatBps("SA")).toBe(1500);
     expect(subscriptionVatBps("AE")).toBe(0);
     expect(subscriptionVatBps("GB")).toBe(0);

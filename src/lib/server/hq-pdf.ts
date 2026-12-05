@@ -1,5 +1,5 @@
 import "server-only";
-import { LEGAL, hqName, registrationLine } from "@/lib/legal";
+import { LEGAL, hqName, printedRegistration } from "@/lib/legal";
 import { PDFDocument, rgb, type Color, type PDFPage } from "pdf-lib";
 import { clean, textKit, type TextKit } from "./pdf-text";
 import { hasArabic } from "@/lib/hq/bidi";
@@ -9,7 +9,7 @@ import { billTo } from "./hq-docs";
 import { companyDetails } from "@/lib/server/company";
 import { formatMoney } from "@/lib/hq/money";
 import { fmtDate } from "@/lib/dates";
-import { taxDoc, type DocData } from "@/components/hq/HqDocument";
+import { showBank, taxDoc, type DocData } from "@/components/hq/HqDocument";
 import { docZatca } from "./hq-zatca";
 import { qrPath } from "@/lib/qr";
 
@@ -114,7 +114,7 @@ class Sheet {
     const top = this.y;
     this.text(s.name, M, 16, true, BRAND); this.y -= 18;
     if (isSaudiHq() && LEGAL.companyAr) { this.text(LEGAL.companyAr, M, 13, true, BRAND); this.y -= 17; }
-    for (const l of [...s.address, s.email, s.phone, s.website, registrationLine(s.companyNumber, s.country), vat && s.vatNumber ? `VAT no. ${s.vatNumber}` : ""].filter(Boolean)) { this.text(l, M, 9, false, MUTED); this.y -= 12; }
+    for (const l of [...s.address, s.email, s.phone, s.website, printedRegistration(s.companyNumber, s.country), vat && s.vatNumber ? `VAT no. ${s.vatNumber}` : ""].filter(Boolean)) { this.text(l, M, 9, false, MUTED); this.y -= 12; }
     const leftEnd = this.y;
     this.y = top;
     this.right(heading, A4.w - M, 18, true); this.y -= 18;
@@ -252,8 +252,8 @@ export async function docPdf(d: DocData): Promise<Uint8Array> {
 
   if (!d.taxMinor && !s.chargeVat) sheet.para(`${s.name} is not registered for VAT, so no VAT is charged.`, 8.5, false, MUTED);
   if (d.notes) sheet.para(d.notes);
-  if (d.kind === "invoice" && due > 0 && d.status !== "VOID" && s.bank.length) {
-    sheet.para("How to pay", 10, true);
+  if (showBank(d, due) && s.bank.length) {
+    sheet.para(d.kind === "quote" ? "Bank details" : "How to pay", 10, true);
     sheet.para(`By bank transfer, using ${d.number} as the reference.`);
     for (const l of s.bank) sheet.para(l);
   }
