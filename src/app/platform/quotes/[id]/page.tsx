@@ -31,7 +31,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const h = await requireHq("quotes.view");
   const { id } = await params;
   const { error } = await searchParams;
-  const q = await db.hqQuote.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" } }, invoice: { select: { id: true, number: true } }, salesOrder: { select: { id: true, number: true } } } });
+  const q = await db.hqQuote.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" } }, invoice: { select: { id: true, number: true } }, salesOrder: { select: { id: true, number: true } }, lead: { select: { id: true, title: true } } } });
   if (!q) notFound();
   const edit = h.can("quotes.edit");
   const link = `${await appUrl()}/q/${q.publicToken}`;
@@ -44,6 +44,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           <h1 className="text-2xl font-bold tracking-tight">Quote {q.number} <Pill s={q.status} map={QUOTE_STATUS} /></h1>
           <p className="text-sm text-slate-500">
             For <Link href={`/platform/clients/${q.clientId}`} className="font-semibold text-violet-700">{q.client.name}</Link>
+            {q.lead && h.can("leads.view") && <> · lead <Link href={`/platform/leads/${q.lead.id}`} className="font-semibold text-violet-700">{q.lead.title}</Link></>}
             {q.sentAt && ` · sent ${fmtDateTime(q.sentAt)}`}{q.respondedAt && ` · answered ${fmtDateTime(q.respondedAt)}`}
           </p>
         </div>

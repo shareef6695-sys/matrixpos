@@ -30,6 +30,7 @@ import { releaseInvoiceLines } from "@/lib/server/hq-stock";
 import { toBase, baseCurrency } from "@/lib/hq/base";
 
 import { readDocument, str, opt, ymd } from "@/lib/server/hq-doc-form";
+import { quoteOutcome } from "@/lib/server/hq-crm";
 
 // ---------------- Quotes ----------------
 
@@ -54,11 +55,12 @@ export async function saveQuote(_: FormState, f: FormData): Promise<FormState> {
     ]);
     await hqAudit(h, "quote.update", { quoteId: id, total: d.totals.totalMinor, currency: d.currency });
   } else {
-    const q = await db.hqQuote.create({ data: { ...data, number: await nextQuoteNumber(d.issueDate), publicToken: publicToken(), createdById: h.userId, lines: { create: lines } } });
+    const leadId = opt(f, "leadId", 40);
+    const lead = leadId ? await db.hqLead.findUnique({ where: { id: leadId }, select: { id: true } }) : null;
+    const q = await db.hqQuote.create({ data: { ...data, leadId: lead?.id ?? null, number: await nextQuoteNumber(d.issueDate), publicToken: publicToken(), createdById: h.userId, lines: { create: lines } } });
     quoteId = q.id;
     await hqAudit(h, "quote.create", { quoteId, total: d.totals.totalMinor, currency: d.currency });
-    const leadId = opt(f, "leadId", 40);
-    if (leadId) await db.hqLead.updateMany({ where: { id: leadId, stage: { notIn: ["WON", "LOST"] } }, data: { stage: "PROPOSAL", clientId: d.client.id } });
+    if (lead) await db.hqLead.updateMany({ where: { id: lead.id, stage: { notIn: ["WON", "LOST"] } }, data: { stage: "PROPOSAL", clientId: d.client.id } });
   }
   revalidatePath("/platform/quotes");
   redirect(`/platform/quotes/${quoteId}`);
@@ -75,8 +77,10 @@ export async function quoteAction(f: FormData) {
     msg = await emailQuote(id);
     if (!msg) await db.hqQuote.update({ where: { id }, data: { status: q.status === "DRAFT" ? "SENT" : q.status, sentAt: new Date() } });
   } else if (op === "mark-sent" && q.status === "DRAFT") await db.hqQuote.update({ where: { id }, data: { status: "SENT", sentAt: new Date() } });
-  else if ((op === "accepted" || op === "declined") && (q.status === "SENT" || q.status === "DRAFT"))
+  else if ((op === "accepted" || op === "declined") && (q.status === "SENT" || q.status === "DRAFT")) {
     await db.hqQuote.update({ where: { id }, data: { status: op === "accepted" ? "ACCEPTED" : "DECLINED", respondedAt: new Date() } });
+    await quoteOutcome(id, op === "accepted" ? "won" : "declined", h);
+  }
   else if (op === "reopen" && (q.status === "ACCEPTED" || q.status === "DECLINED")) await db.hqQuote.update({ where: { id }, data: { status: "SENT", respondedAt: null } });
   else if (op === "delete" && q.status === "DRAFT") {
     await db.hqQuote.delete({ where: { id } });
@@ -112,6 +116,7 @@ export async function quoteToInvoice(f: FormData) {
     return created;
   });
   await hqAudit(h, "invoice.fromQuote", { quoteId: q.id, invoiceId: inv.id });
+  await quoteOutcome(q.id, "won", h);
   redirect(`/platform/invoices/${inv.id}`);
 }
 
@@ -271,5 +276,6 @@ export async function respondToQuote(f: FormData) {
   if (!q || q.status !== "SENT" || (answer !== "accept" && answer !== "decline")) return;
   if (q.expiryDate && q.expiryDate.getTime() + 86_400_000 < Date.now()) return;
   await db.hqQuote.update({ where: { id: q.id }, data: { status: answer === "accept" ? "ACCEPTED" : "DECLINED", respondedAt: new Date() } });
+  await quoteOutcome(q.id, answer === "accept" ? "won" : "declined", { name: "The client, online" });
   revalidatePath(`/q/${token}`);
 }

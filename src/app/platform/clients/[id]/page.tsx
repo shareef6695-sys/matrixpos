@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
 import { ClientFields } from "@/components/hq/ClientFields";
 import { Timeline } from "@/components/hq/Timeline";
+import { FollowUps } from "@/components/hq/FollowUps";
 import { Pill } from "@/components/hq/ui";
 import { saveClient, saveContact } from "@/lib/server/actions/hq-crm";
 import { currenciesFrom, formatMoney } from "@/lib/hq/money";
@@ -30,6 +31,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
       projects: { orderBy: { createdAt: "desc" }, take: 50 },
       contracts: { orderBy: [{ endDate: { sort: "asc", nulls: "last" } }], take: 50 },
       notesLog: { orderBy: { createdAt: "desc" }, take: 100 },
+      followUps: { where: { doneAt: null } },
     },
   });
   if (!c) notFound();
@@ -107,6 +109,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
               <ul className="text-sm">{c.leads.map((l) => <li key={l.id}><Link className="font-semibold text-violet-700" href={`/platform/leads/${l.id}`}>{l.title}</Link> · {LEAD_STAGE_LABEL[l.stage]}</li>)}</ul>
             </div>
           )}
+          <FollowUps items={c.followUps} clientId={c.id} canEdit={edit} staff={people} names={Object.fromEntries(people.map((p) => [p.id, p.name]))} meId={h.userId} />
           <Timeline notes={c.notesLog} clientId={c.id} canEdit={edit} />
         </div>
         <div className="space-y-6">

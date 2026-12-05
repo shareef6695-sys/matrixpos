@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/server/db";
+import { quoteOutcome } from "@/lib/server/hq-crm";
 import { draftInvoiceNumber } from "@/lib/server/hq-numbers";
 import { requireHq, hqAudit, publicToken, rateFor, documentRate } from "@/lib/server/hq";
 import { billTo } from "@/lib/server/hq-docs";
@@ -133,6 +134,7 @@ export async function quoteToOrder(f: FormData) {
     return created;
   });
   await hqAudit(h, "order.fromQuote", { quoteId: q.id, orderId: o.id });
+  await quoteOutcome(q.id, "won", h);
   redirect(`/platform/orders/${o.id}`);
 }
 

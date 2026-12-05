@@ -882,6 +882,7 @@ model HqClient {
   projects  HqProject[]
   contracts HqContract[]
   orders    HqSalesOrder[]
+  followUps HqFollowUp[]
 
   @@index([name])
 }
@@ -926,12 +927,51 @@ model HqLead {
   clientId      String?
   lostReason    String?
   notes         String?
+  probability   Int? // % chance of winning; blank uses the stage's usual chance
+  closedAt      DateTime? // when it was won or lost
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  notesLog HqNote[]
+  notesLog  HqNote[]
+  quotes    HqQuote[]
+  followUps HqFollowUp[]
 
   @@index([stage])
+  @@index([closedAt])
+}
+
+enum HqFollowUpKind {
+  CALL
+  EMAIL
+  WHATSAPP
+  MEETING
+  VISIT
+  TASK
+}
+
+/**
+ * Something to do next on a lead or client: a call, a visit, sending a revised quote. Done ones go on the timeline.
+ */
+model HqFollowUp {
+  id           String         @id @default(cuid())
+  lead         HqLead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  leadId       String?
+  client       HqClient?      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId     String?
+  kind         HqFollowUpKind @default(CALL)
+  subject      String
+  dueAt        DateTime // the start of the day it's due (London or Riyadh time)
+  assignedToId String?
+  doneAt       DateTime?
+  doneById     String?
+  outcome      String?
+  createdById  String?
+  createdAt    DateTime       @default(now())
+
+  @@index([doneAt, dueAt])
+  @@index([assignedToId, doneAt])
+  @@index([leadId])
+  @@index([clientId])
 }
 
 /**
@@ -998,12 +1038,15 @@ model HqQuote {
   createdById   String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
+  lead          HqLead?       @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  leadId        String?
 
   lines      HqLine[]
   invoice    HqInvoice?
   salesOrder HqSalesOrder?
 
   @@index([status])
+  @@index([leadId])
 }
 
 enum HqInvoiceStatus {

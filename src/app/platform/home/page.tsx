@@ -14,6 +14,9 @@ import { SA_VAT_THRESHOLD } from "@/lib/hq/saudi-vat";
 import { fmtBase, toBase, baseCurrency, isSaudiHq } from "@/lib/hq/base";
 import { documentAlerts } from "@/lib/server/hq-hr";
 import { glance } from "@/lib/server/hq-glance";
+import { dueFollowUps } from "@/lib/server/hq-crm";
+import { chanceOf, FOLLOW_UP_LABEL, weighted } from "@/lib/hq/crm";
+import { DueDate } from "@/components/hq/FollowUps";
 
 
 export const dynamic = "force-dynamic";
@@ -36,7 +39,7 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
   const [open, payments, leads, quotes, recent, rates, work] = await Promise.all([
     db.hqInvoice.findMany({ where: { status: { in: ["SENT", "PARTIAL"] } }, include: { client: { select: { name: true } } }, orderBy: { dueDate: "asc" } }),
     db.hqPayment.findMany({ where: { date: { gte: yearAgo } }, select: { date: true, gbpPence: true } }),
-    db.hqLead.findMany({ where: { stage: { notIn: ["WON", "LOST"] } }, select: { stage: true, valueMinor: true, currency: true } }),
+    db.hqLead.findMany({ where: { stage: { notIn: ["WON", "LOST"] } }, select: { stage: true, valueMinor: true, currency: true, probability: true } }),
     db.hqQuote.count({ where: { status: "SENT" } }),
     db.hqInvoice.findMany({ where: { status: { not: "DRAFT" } }, include: { client: { select: { name: true } } }, orderBy: { issueDate: "desc" }, take: 8 }),
     latestRates(),
@@ -51,6 +54,7 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
   const [deadlines, turnover, settings] = books ? await Promise.all([taxDeadlines(today), rollingTurnover(today), hqSettings()]) : [[], 0, null];
   const soon = deadlines.filter((d) => d.due <= addDays(today, 45));
   const g = books ? await glance(today) : null;
+  const followUps = h.can("leads.view") ? await dueFollowUps(today, h.userId) : [];
   const [docAlerts, hrWaiting] = h.can("hr.view")
     ? await Promise.all([documentAlerts(today), h.can("hr.edit") ? Promise.all([db.hqLeave.count({ where: { status: "REQUESTED" } }), db.hqExpenseClaim.count({ where: { status: "SUBMITTED" } })]).then(([a, b]) => a + b) : Promise.resolve(0)])
     : [[], 0];
@@ -74,11 +78,14 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
   const missingRate = new Set<string>();
   const pipeline = LEAD_STAGES.filter((s) => s !== "WON" && s !== "LOST").map((s) => {
     const rows = leads.filter((l) => l.stage === s);
+    let w = 0;
     const value = rows.reduce((n, l) => {
       if (!rates[l.currency]) { missingRate.add(l.currency); return n; }
-      return n + toBase(l.valueMinor, l.currency, rates[l.currency]);
+      const v = toBase(l.valueMinor, l.currency, rates[l.currency]);
+      w += weighted(v, chanceOf(l));
+      return n + v;
     }, 0);
-    return { s, n: rows.length, value };
+    return { s, n: rows.length, value, w };
   });
 
   return (
@@ -96,6 +103,21 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
         <Link href="/platform/projects" className="block"><Stat label="Unbilled hours" value={fmtMinutes(work[1]._sum.minutes ?? 0)} sub="Billable time not yet invoiced" /></Link>
         <Link href="/platform/contracts" className="block"><Stat label="Renewals due" value={String(renewalsDue)} sub="Contracts to renew now" /></Link>
       </div>
+
+      {followUps.length > 0 && (
+        <div className="card mb-6 text-sm">
+          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Your follow-ups due</h2><Link href="/platform/leads/follow-ups" className="text-sm font-semibold text-violet-700">All follow-ups</Link></div>
+          <ul className="space-y-1">
+            {followUps.slice(0, 8).map((f) => (
+              <li key={f.id} className="flex flex-wrap justify-between gap-3">
+                <Link href={f.lead ? `/platform/leads/${f.lead.id}` : `/platform/clients/${f.client?.id}`} className="text-violet-700">{FOLLOW_UP_LABEL[f.kind]}: {f.subject} · {f.lead ? f.lead.company ?? f.lead.title : f.client?.name}</Link>
+                <DueDate at={f.dueAt} today={today} />
+              </li>
+            ))}
+            {followUps.length > 8 && <li><Link href="/platform/leads/follow-ups" className="text-violet-700">and {followUps.length - 8} more</Link></li>}
+          </ul>
+        </div>
+      )}
 
       {g && (
         <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -158,7 +180,8 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
         <div className="card">
           <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Open leads</h2>{h.can("leads.view") && <Link href="/platform/leads" className="text-sm font-semibold text-violet-700">Pipeline</Link>}</div>
           <table className="table">
-            <tbody>{pipeline.map((p) => <tr key={p.s}><td>{LEAD_STAGE_LABEL[p.s]}</td><td className="text-end">{p.n}</td><td className="text-end tabular-nums">{fmtBase(p.value)}</td></tr>)}</tbody>
+            <thead><tr><th></th><th className="text-end">Leads</th><th className="text-end">Value</th><th className="text-end">Weighted</th></tr></thead>
+            <tbody>{pipeline.map((p) => <tr key={p.s}><td>{LEAD_STAGE_LABEL[p.s]}</td><td className="text-end">{p.n}</td><td className="text-end tabular-nums">{fmtBase(p.value)}</td><td className="text-end tabular-nums">{fmtBase(p.w)}</td></tr>)}</tbody>
           </table>
           {missingRate.size > 0 && <p className="mt-2 text-xs text-amber-700">Leads in {[...missingRate].join(", ")} are left out of the values until you add an exchange rate.</p>}
         </div>

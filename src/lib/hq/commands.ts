@@ -21,6 +21,8 @@ export const HQ_ACTIONS: (Command & { perm: HqPermission })[] = [
   { section: "Actions", label: "New repeating invoice", href: "/platform/recurring/new", perm: "invoices.edit", keywords: "recurring subscription monthly retainer" },
   { section: "Actions", label: "Add a client", href: "/platform/clients#new", perm: "clients.edit", keywords: "new client customer company" },
   { section: "Actions", label: "Add a lead", href: "/platform/leads#new", perm: "leads.edit", keywords: "new lead enquiry prospect opportunity" },
+  { section: "Pages", label: "My follow-ups", href: "/platform/leads/follow-ups", perm: "leads.view", keywords: "follow up call back reminder to do tasks crm next step" },
+  { section: "Pages", label: "Win rate and sales forecast", href: "/platform/leads/report", perm: "leads.view", keywords: "conversion win rate pipeline forecast crm salesperson source lost reasons" },
   { section: "Actions", label: "New contract", href: "/platform/contracts/new", perm: "contracts.edit", keywords: "support hosting licence renewal agreement" },
   { section: "Actions", label: "New project", href: "/platform/projects#new", perm: "projects.edit", keywords: "create project job build" },
   { section: "Actions", label: "Log time or start a timer", href: "/platform/time", perm: "time.log", keywords: "timer timesheet hours track clock" },

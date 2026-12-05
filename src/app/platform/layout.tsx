@@ -18,6 +18,8 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
   { title: null, icon: "contracts", items: [["/platform/approvals", "Approvals", "contracts", "self.service"]] },
   { title: "Sales", icon: "leads", items: [
     ["/platform/leads", "Leads", "leads", "leads.view"],
+    ["/platform/leads/follow-ups", "Follow-ups", "time", "leads.view"],
+    ["/platform/leads/report", "Win rate", "reports", "leads.view"],
     ["/platform/clients", "Clients", "clients", "clients.view"],
     ["/platform/quotes", "Quotes", "quotes", "quotes.view"],
     ["/platform/orders", "Sales orders", "quotes", "orders.view"],
