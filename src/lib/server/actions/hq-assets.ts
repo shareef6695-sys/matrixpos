@@ -44,7 +44,11 @@ export async function saveAsset(_: FormState, f: FormData): Promise<FormState> {
     await db.hqAsset.update({ where: { id: id! }, data: details });
   } else {
     const { cost, dep } = await assetAccounts();
-    const costAccountId = str(f, "costAccountId", 40), depAccountId = str(f, "depAccountId", 40);
+    // An asset class (Account mapping) sets the cost and accumulated depreciation accounts.
+    const classId = opt(f, "classId", 40);
+    const cls = classId ? await db.hqAssetClass.findUnique({ where: { id: classId } }) : null;
+    if (classId && !cls) return { error: "Choose an asset class from the list" };
+    const costAccountId = cls?.costAccountId ?? str(f, "costAccountId", 40), depAccountId = cls?.depAccountId ?? str(f, "depAccountId", 40);
     if (!cost.some((a) => a.id === costAccountId)) return { error: "Choose the fixed asset account it's in" };
     if (!dep.some((a) => a.id === depAccountId)) return { error: "Choose the depreciation account for it" };
     const purchaseDate = ymd(str(f, "purchaseDate"));
@@ -55,9 +59,10 @@ export async function saveAsset(_: FormState, f: FormData): Promise<FormState> {
     if (costMinor == null || costMinor <= 0) return { error: "Enter what it cost (before VAT you can reclaim)" };
     if (residualMinor == null || residualMinor < 0 || residualMinor >= costMinor) return { error: "The value at the end of its life has to be less than its cost" };
     if (openingDepMinor == null || openingDepMinor < 0 || openingDepMinor > costMinor - residualMinor) return { error: "Depreciation already charged can't be more than cost less residual value" };
-    const lifeMonths = Math.round(Number(str(f, "lifeYears", 6)) * 12);
+    const lifeText = str(f, "lifeYears", 6);
+    const lifeMonths = lifeText ? Math.round(Number(lifeText) * 12) : cls?.lifeMonths ?? NaN; // blank: the class's
     if (!Number.isFinite(lifeMonths) || lifeMonths < 1 || lifeMonths > 600) return { error: "Enter its useful life in years, e.g. 3 or 2.5" };
-    const data = { ...details, costAccountId, depAccountId, purchaseDate, inServiceDate, costMinor, residualMinor, openingDepMinor, lifeMonths, billId: opt(f, "billId", 40) };
+    const data = { ...details, classId: cls?.id ?? null, costAccountId, depAccountId, purchaseDate, inServiceDate, costMinor, residualMinor, openingDepMinor, lifeMonths, billId: opt(f, "billId", 40) };
     if (id) await db.hqAsset.update({ where: { id }, data });
     else {
       const a = await db.hqAsset.create({ data: { ...data, number: await nextAssetNumber(), createdById: h.userId } });

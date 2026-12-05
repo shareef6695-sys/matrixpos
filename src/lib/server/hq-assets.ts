@@ -36,7 +36,7 @@ const forDep = (a: HqAsset, charged: number) => ({
 /** What a month's run would charge, asset by asset. */
 export async function previewDepreciation(period: string, tx: Tx = db) {
   const { end } = periodDates(period);
-  const assets = await tx.hqAsset.findMany({ where: { inServiceDate: { lt: londonDayStart(addDays(end, 1)) } }, orderBy: { number: "asc" } });
+  const assets = await tx.hqAsset.findMany({ where: { inServiceDate: { lt: londonDayStart(addDays(end, 1)) } }, orderBy: { number: "asc" }, include: { class: { select: { expenseAccountId: true } } } });
   const posted = await chargedByAsset(assets.map((a) => a.id), tx);
   return assets
     .map((a) => ({ asset: a, amountMinor: depreciationFor(forDep(a, chargedOf(a, posted)), period) }))
@@ -57,7 +57,8 @@ export async function postDepreciation(period: string, userId: string, tx: Tx) {
   });
   await postHq(tx, {
     date: run.date, source: "DEPRECIATION", sourceId: run.id, reference: `Depreciation ${period}`, userId,
-    lines: depreciationJournal(lines.map((l) => ({ depAccountId: l.asset.depAccountId, amountMinor: l.amountMinor })), period),
+    // The charge goes to the asset class's depreciation account, or the company default (Account mapping).
+    lines: depreciationJournal(lines.map((l) => ({ depAccountId: l.asset.depAccountId, amountMinor: l.amountMinor, expenseAccountId: l.asset.class?.expenseAccountId })), period),
   });
   return run;
 }
@@ -73,7 +74,7 @@ export async function undoDepreciation(runId: string, tx: Tx) {
 
 /** Sells or scraps an asset: posts the proceeds, takes its cost and depreciation off, and the profit or loss. */
 export async function disposeAsset(id: string, o: { date: string; proceedsMinor: number; bankId: string | null; note: string | null }, userId: string, tx: Tx) {
-  const a = await tx.hqAsset.findUniqueOrThrow({ where: { id } });
+  const a = await tx.hqAsset.findUniqueOrThrow({ where: { id }, include: { class: { select: { disposalAccountId: true } } } });
   if (a.status !== "ACTIVE") throw new AssetError("This asset has already been disposed of");
   if (o.date < londonDate(a.purchaseDate)) throw new AssetError("It can't be sold before it was bought");
   const after = await tx.hqDepreciationLine.findFirst({ where: { assetId: id, run: { period: { gte: o.date.slice(0, 7) } } }, include: { run: { select: { period: true } } } });
@@ -82,7 +83,7 @@ export async function disposeAsset(id: string, o: { date: string; proceedsMinor:
   await tx.hqAsset.update({ where: { id }, data: { status: "DISPOSED", disposedOn: londonDayStart(o.date), proceedsMinor: o.proceedsMinor, disposalBankId: o.bankId, disposalNote: o.note } });
   await postHq(tx, {
     date: londonDayStart(o.date), source: "ASSET_DISPOSAL", sourceId: a.id, reference: a.number, memo: `${a.name} ${o.proceedsMinor ? "sold" : "scrapped"}`, userId,
-    lines: disposalJournal({ costAccountId: a.costAccountId, depAccountId: a.depAccountId, costMinor: a.costMinor, chargedMinor: charged, proceedsMinor: o.proceedsMinor, bankId: o.bankId }),
+    lines: disposalJournal({ costAccountId: a.costAccountId, depAccountId: a.depAccountId, costMinor: a.costMinor, chargedMinor: charged, proceedsMinor: o.proceedsMinor, bankId: o.bankId, disposalAccountId: a.class?.disposalAccountId }),
   });
 }
 

@@ -33,7 +33,7 @@ export interface BillDefaults {
   lines?: { description: string; accountId: string; amount: string; taxPct: string }[];
 }
 
-export function BillForm({ action, defaults, suppliers, accounts, banks, currencies, chargeVat, defaultTax, vatRates, projects = [], base = "GBP", vatTreatments }: {
+export function BillForm({ action, defaults, suppliers, accounts, banks, currencies, chargeVat, defaultTax, vatRates, projects = [], base = "GBP", vatTreatments, defaultAccountId = "" }: {
   base?: string;
   /** The rate new lines start with (15 for Horizon HQ, 20 for Matrix HQ), and the rates to choose from. */
   defaultTax: string; vatRates: number[];
@@ -42,8 +42,10 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
   projects?: { id: string; name: string }[];
   action: (s: FormState, f: FormData) => Promise<FormState>;
   defaults: BillDefaults;
-  suppliers: { id: string; name: string; currency: string }[];
+  suppliers: { id: string; name: string; currency: string; expenseAccountId?: string | null }[];
   accounts: AccountOption[]; banks: AccountOption[]; currencies: string[]; chargeVat: boolean;
+  /** Account mapping: where a line starts when the supplier has no usual cost account. */
+  defaultAccountId?: string;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
   const [currency, setCurrency] = useState(defaults.currency ?? base);
@@ -52,7 +54,9 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
   // Zero-rated, exempt, reverse charge and out of scope bills have no VAT on their lines.
   const taxable = chargeVat && (!vatTreatments || linesCarryVat(treatment));
   const newTax = chargeVat ? defaultTax : "0";
-  const [rows, setRows] = useState<BillRow[]>(() => (defaults.lines?.length ? defaults.lines : [{ description: "", accountId: "", amount: "", taxPct: newTax }]).map((l) => ({ ...l, key: k++ })));
+  // A new line starts on the supplier's usual cost account, else the company's purchases account (Account mapping).
+  const costFor = (id?: string) => supplierList.find((s) => s.id === id)?.expenseAccountId || defaultAccountId;
+  const [rows, setRows] = useState<BillRow[]>(() => (defaults.lines?.length ? defaults.lines : [{ description: "", accountId: costFor(defaults.supplierId), amount: "", taxPct: newTax }]).map((l) => ({ ...l, key: k++ })));
   const set = (key: number, p: Partial<BillRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const net = rows.reduce((n, r) => n + (parseMoney(r.amount, currency) ?? 0), 0);
   const tax = taxable ? rows.reduce((n, r) => n + Math.round(((parseMoney(r.amount, currency) ?? 0) * (Number(r.taxPct) || 0)) / 100), 0) : 0;
@@ -68,7 +72,12 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
           <Picker name="supplierId" create="supplier" base={base} ariaLabel="Supplier" defaultValue={defaults.supplierId ?? ""}
             placeholder={e ? "None (type who below)" : "Choose or type below…"} emptyLabel={e ? "None (type who below)" : "None"}
             options={supplierList.map((s) => ({ id: s.id, label: s.name }))}
-            onChange={(id) => { const s = supplierList.find((x) => x.id === id); if (s && !defaults.id) setCurrency(s.currency); }}
+            onChange={(id) => {
+              const s = supplierList.find((x) => x.id === id);
+              if (s && !defaults.id) setCurrency(s.currency);
+              const next = s?.expenseAccountId;
+              if (next) setRows((rs) => rs.map((r) => (!r.accountId || r.accountId === defaultAccountId ? { ...r, accountId: next } : r)));
+            }}
             onCreated={(s) => { setSupplierList((l) => [...l, s]); if (!defaults.id) setCurrency(s.currency); }} />
         </div>
         <div className="sm:col-span-2"><label className="label">Paid to (as on the {e ? "receipt" : "bill"})</label><input name="payee" className="input" defaultValue={defaults.payee} placeholder="e.g. GitHub, Amazon Web Services" /></div>

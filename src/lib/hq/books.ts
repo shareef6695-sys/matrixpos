@@ -15,7 +15,9 @@ export type HqKey =
   | "WAGES" | "ALLOWANCES" | "EMPLOYER_SS" | "PENSION_EXP" | "EOSB_EXP"
   | "PAYROLL_TAX" | "PENSION_OWED" | "NET_PAY" | "EOSB" | "STAFF_ADVANCES" | "EXPENSES_OWED"
   // Fixed assets (ERP phase 5)
-  | "DEPRECIATION" | "ASSET_DISPOSAL";
+  | "DEPRECIATION" | "ASSET_DISPOSAL"
+  // Account mapping: the company default for purchases of non-stock items (General expenses until it's set)
+  | "PURCHASES";
 
 export interface HqChartAccount { code: string; name: string; type: AccountType; key?: HqKey; isBank?: boolean; cos?: boolean }
 
@@ -195,6 +197,8 @@ export interface DocForBooks {
   base?: string;
   /** Each line's amount after discount (before tax), and where it goes. */
   lines: { account: HqLineDraft["account"]; amountMinor: number }[];
+  /** The client's receivable (or, on a bill, the supplier's payable) account. Blank: trade debtors or creditors. */
+  control?: HqLineDraft["account"];
 }
 
 /** The base currency split of a document: gross, net per line (adding up exactly) and tax. */
@@ -209,7 +213,7 @@ export function gbpSplit(d: DocForBooks) {
 export function invoiceJournal(d: DocForBooks): HqLineDraft[] {
   const s = gbpSplit(d);
   return nonZero([
-    signed({ key: "DEBTORS" }, s.gross, "Invoice"),
+    signed(d.control ?? { key: "DEBTORS" }, s.gross, "Invoice"),
     ...d.lines.map((l, i) => signed(l.account, -s.parts[i])),
     signed({ key: "VAT_OUTPUT" }, -s.tax),
   ]);
@@ -222,19 +226,19 @@ export const creditNoteJournal = (d: DocForBooks) => reverse(invoiceJournal(d));
  * Money received against an invoice. Debtors is cleared at the invoice's rate, the bank gets what actually
  * arrived (at the rate on the day), and any difference is an exchange gain or loss.
  */
-export function receiptJournal(p: { amountMinor: number; currency: string; invoicePerGbp: number; gbpPence: number; bank: HqLineDraft["account"]; bankForeignMinor: number; base?: string }): HqLineDraft[] {
+export function receiptJournal(p: { amountMinor: number; currency: string; invoicePerGbp: number; gbpPence: number; bank: HqLineDraft["account"]; bankForeignMinor: number; base?: string; debtors?: HqLineDraft["account"] }): HqLineDraft[] {
   const cleared = toBaseMinor(p.amountMinor, p.currency, p.invoicePerGbp, p.base);
   return nonZero([
     signed(p.bank, p.gbpPence, "Money in", p.bankForeignMinor),
-    signed({ key: "DEBTORS" }, -cleared),
+    signed(p.debtors ?? { key: "DEBTORS" }, -cleared),
     signed({ key: "FX" }, cleared - p.gbpPence, "Exchange difference"),
   ]);
 }
 
 /** Supplier bill: Dr expense accounts (net) / Dr VAT on purchases / Cr Creditors (gross). */
 export function billJournal(d: DocForBooks): HqLineDraft[] {
-  return reverse(invoiceJournal({ ...d })).map((l) =>
-    "key" in l.account && l.account.key === "DEBTORS" ? { ...l, account: { key: "CREDITORS" as const } }
+  return reverse(invoiceJournal({ ...d, control: undefined })).map((l) =>
+    "key" in l.account && l.account.key === "DEBTORS" ? { ...l, account: d.control ?? { key: "CREDITORS" as const } }
     : "key" in l.account && l.account.key === "VAT_OUTPUT" ? { ...l, account: { key: "VAT_INPUT" as const } } : l);
 }
 
@@ -243,10 +247,10 @@ export const reverseChargeJournal = (vat: number): HqLineDraft[] =>
   nonZero([signed({ key: "VAT_INPUT" }, vat, "Reverse charge VAT reclaimed"), signed({ key: "VAT_OUTPUT" }, -vat, "Reverse charge VAT owed")]);
 
 /** Paying a supplier: Dr Creditors at the bill's rate / Cr bank at the day's rate, difference to exchange. */
-export function supplierPaymentJournal(p: { amountMinor: number; currency: string; billPerGbp: number; gbpPence: number; bank: HqLineDraft["account"]; bankForeignMinor: number; base?: string }): HqLineDraft[] {
+export function supplierPaymentJournal(p: { amountMinor: number; currency: string; billPerGbp: number; gbpPence: number; bank: HqLineDraft["account"]; bankForeignMinor: number; base?: string; creditors?: HqLineDraft["account"] }): HqLineDraft[] {
   const cleared = toBaseMinor(p.amountMinor, p.currency, p.billPerGbp, p.base);
   return nonZero([
-    signed({ key: "CREDITORS" }, cleared),
+    signed(p.creditors ?? { key: "CREDITORS" }, cleared),
     signed(p.bank, -p.gbpPence, "Money out", -p.bankForeignMinor),
     signed({ key: "FX" }, p.gbpPence - cleared, "Exchange difference"),
   ]);

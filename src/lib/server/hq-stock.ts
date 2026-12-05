@@ -3,12 +3,13 @@ import { randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { db } from "./db";
 import { postHq } from "./hq-books";
+import { itemAccounts } from "./hq-mapping";
 import { baseCurrency } from "@/lib/hq/base";
 import { nextDocNumber } from "./hq-numbers";
 import { toBaseMinor } from "@/lib/hq/money";
 import {
-  adjustmentJournal, averageCost, deliverable, deliveryJournal, fromMilli, invoiceable, milli, needsDelivery, orderStatus, receiptJournal, stockValue,
-  type OrderLineState, type OrderStatus,
+  adjustmentJournal, averageCost, deliverable, deliveryJournal, fromMilli, invoiceable, milli, needsDelivery, orderStatus, receiptJournal, relocationJournal, stockValue,
+  type OrderLineState, type OrderStatus, type StockPart,
 } from "@/lib/hq/stock";
 
 type Tx = Prisma.TransactionClient | PrismaClient;
@@ -223,7 +224,8 @@ export async function postReceipt(tx: Tx, id: string, userId?: string | null) {
   const perBase = Number(r.perGbp) || 1;
   const place = await usableWarehouse(tx, r.warehouseId);
   if (!r.warehouseId) await tx.hqReceipt.update({ where: { id: r.id }, data: { warehouseId: place } });
-  let total = 0;
+  const accountsOf = await itemAccounts(tx, r.lines.map((l) => l.itemId), { warehouseId: place });
+  const parts: StockPart[] = [];
   for (const l of r.lines) {
     let value = 0;
     if (l.itemId && l.item?.trackStock) {
@@ -233,7 +235,7 @@ export async function postReceipt(tx: Tx, id: string, userId?: string | null) {
         source: "RECEIPT", sourceId: r.id, reference: r.number, serials: l.serials, userId, warehouseId: place,
       });
       await serialsIn(tx, l.itemId, l.serials, r.id, place);
-      total += value;
+      parts.push({ value, stock: accountsOf(l.itemId).stock });
     }
     if (l.poLineId) {
       const pl = await tx.hqPurchaseLine.findUniqueOrThrow({ where: { id: l.poLineId } });
@@ -243,7 +245,7 @@ export async function postReceipt(tx: Tx, id: string, userId?: string | null) {
   await postHq(tx, {
     date: r.date, source: "RECEIPT", sourceId: r.id, reference: r.number, userId,
     memo: r.kind === "OPENING" ? "Opening stock" : `Goods received${r.supplier ? ` from ${r.supplier.name}` : ""}${r.reference ? ` (${r.reference})` : ""}`,
-    lines: receiptJournal(total, r.kind),
+    lines: receiptJournal(parts, r.kind),
   });
 }
 
@@ -284,7 +286,8 @@ export async function postDelivery(tx: Tx, id: string, userId?: string | null) {
   const d = await tx.hqDeliveryNote.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" }, include: { item: true } }, salesOrder: { include: { client: { select: { id: true, name: true } } } } } });
   const place = await usableWarehouse(tx, d.warehouseId);
   if (!d.warehouseId) await tx.hqDeliveryNote.update({ where: { id: d.id }, data: { warehouseId: place } });
-  let total = 0;
+  const accountsOf = await itemAccounts(tx, d.lines.map((l) => l.itemId), { warehouseId: place });
+  const parts: StockPart[] = [];
   for (const l of d.lines) {
     const ol = await tx.hqLine.findUnique({ where: { id: l.orderLineId }, include: { item: { select: { trackStock: true, kind: true } } } });
     if (!ol || ol.salesOrderId !== d.salesOrderId) throw new StockError("A line on this delivery note is no longer on the order");
@@ -295,13 +298,13 @@ export async function postDelivery(tx: Tx, id: string, userId?: string | null) {
       const stored = await serialsOut(tx, l.item.id, l.serials, { status: "DELIVERED", deliveryId: d.id, clientId: d.salesOrder.client.id }, place);
       if (stored.length) await tx.hqDeliveryLine.update({ where: { id: l.id }, data: { serials: stored } });
       const v = await moveStock(tx, { itemId: l.item.id, date: d.date, kind: "DELIVERY", qtyMilli: -milli(l.quantity), source: "DELIVERY", sourceId: d.id, reference: d.number, serials: stored, userId, warehouseId: place });
-      total += -v;
+      parts.push({ value: -v, stock: accountsOf(l.item.id).stock, cogs: accountsOf(l.item.id).cogs });
       unitCost = milli(l.quantity) ? Math.round((-v * 1000) / milli(l.quantity)) : 0;
     }
     await tx.hqDeliveryLine.update({ where: { id: l.id }, data: { unitCostMinor: unitCost } });
     await tx.hqLine.update({ where: { id: ol.id }, data: { deliveredQty: fromMilli(milli(ol.deliveredQty) + milli(l.quantity)) } });
   }
-  await postHq(tx, { date: d.date, source: "DELIVERY", sourceId: d.id, reference: d.number, memo: `Delivered to ${d.salesOrder.client.name}`, userId, lines: deliveryJournal(total) });
+  await postHq(tx, { date: d.date, source: "DELIVERY", sourceId: d.id, reference: d.number, memo: `Delivered to ${d.salesOrder.client.name}`, userId, lines: deliveryJournal(parts) });
   await refreshOrder(tx, d.salesOrderId);
 }
 
@@ -339,13 +342,29 @@ export async function adjustStock(tx: Tx, a: { itemId: string; date: Date; qtyMi
   const value = await moveStock(tx, { itemId: a.itemId, date: a.date, kind: "ADJUST", qtyMilli: a.qtyMilli, unitCost: a.qtyMilli > 0 ? a.unitCost : undefined, source: "ADJUST", sourceId: move, reason: a.reason, serials: a.serials, userId: a.userId, warehouseId: place });
   if (a.qtyMilli > 0) await serialsIn(tx, a.itemId, a.serials, null, place);
   const item = await tx.hqItem.findUniqueOrThrow({ where: { id: a.itemId }, select: { name: true } });
-  await postHq(tx, { date: a.date, source: "STOCK_ADJ", sourceId: move, reference: item.name.slice(0, 60), memo: `Stock adjustment: ${item.name} (${a.reason})`, userId: a.userId, lines: adjustmentJournal(value) });
+  const stock = (await itemAccounts(tx, [a.itemId], { warehouseId: place }))(a.itemId).stock;
+  await postHq(tx, { date: a.date, source: "STOCK_ADJ", sourceId: move, reference: item.name.slice(0, 60), memo: `Stock adjustment: ${item.name} (${a.reason})`, userId: a.userId, lines: adjustmentJournal([{ value, stock }]) });
 }
 
 // ---------------- Transfers ----------------
 
 /** Transfer numbers (TR-2026-00001), from Setup → Number ranges. */
 export const nextTransferNumber = (at = new Date(), tx: Tx = db) => nextDocNumber("TRANSFER", at, tx);
+
+/**
+ * Stock moved between two places: if they hold it in different inventory accounts (a branch with its own account),
+ * the value moves between them in the books too. Nothing is posted when both use the same account.
+ */
+async function postRelocation(tx: Tx, o: { lines: { itemId: string; quantity: unknown }[]; fromId: string; toId: string; source: string; sourceId: string; reference: string; memo: string; userId?: string | null }) {
+  const ids = o.lines.map((l) => l.itemId);
+  const [fromOf, toOf, items] = await Promise.all([
+    itemAccounts(tx, ids, { warehouseId: o.fromId }), itemAccounts(tx, ids, { warehouseId: o.toId }),
+    tx.hqItem.findMany({ where: { id: { in: ids } }, select: { id: true, avgCostMinor: true } }),
+  ]);
+  const cost = new Map(items.map((i) => [i.id, i.avgCostMinor]));
+  const lines = relocationJournal(o.lines.map((l) => ({ value: stockValue(milli(l.quantity), cost.get(l.itemId) ?? 0), from: fromOf(l.itemId).stock, to: toOf(l.itemId).stock })));
+  await postHq(tx, { date: new Date(), source: o.source, sourceId: o.sourceId, reference: o.reference, memo: o.memo, userId: o.userId, lines });
+}
 
 /** Sends a draft transfer: its goods leave the first place and are in transit until received. */
 export async function sendTransfer(tx: Tx, id: string, userId?: string | null) {
@@ -359,6 +378,7 @@ export async function sendTransfer(tx: Tx, id: string, userId?: string | null) {
     const stored = await relocateStock(tx, { itemId: l.itemId, fromId: t.fromId, toId: transit, qtyMilli: milli(l.quantity), date: new Date(), serials: l.serials, sourceId: t.id, reference: t.number, userId });
     if (stored.length) await tx.hqTransferLine.update({ where: { id: l.id }, data: { serials: stored } });
   }
+  await postRelocation(tx, { lines: t.lines, fromId: t.fromId, toId: transit, source: "TRANSFER_OUT", sourceId: t.id, reference: t.number, memo: `Transfer ${t.number} sent`, userId });
   await tx.hqTransfer.update({ where: { id }, data: { status: "IN_TRANSIT", sentAt: new Date(), sentById: userId ?? null } });
 }
 
@@ -368,6 +388,7 @@ export async function receiveTransfer(tx: Tx, id: string, userId?: string | null
   if (t.status !== "IN_TRANSIT") throw new StockError("Only a transfer on its way can be received");
   const transit = await transitId(tx);
   for (const l of t.lines) await relocateStock(tx, { itemId: l.itemId, fromId: transit, toId: t.toId, qtyMilli: milli(l.quantity), date: new Date(), serials: l.serials, sourceId: t.id, reference: t.number, userId });
+  await postRelocation(tx, { lines: t.lines, fromId: transit, toId: t.toId, source: "TRANSFER_IN", sourceId: t.id, reference: t.number, memo: `Transfer ${t.number} received`, userId });
   await tx.hqTransfer.update({ where: { id }, data: { status: "RECEIVED", receivedAt: new Date(), receivedById: userId ?? null } });
 }
 
@@ -378,6 +399,7 @@ export async function cancelTransfer(tx: Tx, id: string, userId?: string | null)
   if (t.status === "IN_TRANSIT") {
     const transit = await transitId(tx);
     for (const l of t.lines) await relocateStock(tx, { itemId: l.itemId, fromId: transit, toId: t.fromId, qtyMilli: milli(l.quantity), date: new Date(), serials: l.serials, sourceId: t.id, reference: t.number, userId });
+    await postRelocation(tx, { lines: t.lines, fromId: transit, toId: t.fromId, source: "TRANSFER_BACK", sourceId: t.id, reference: t.number, memo: `Transfer ${t.number} cancelled`, userId });
   }
   await tx.hqTransfer.update({ where: { id }, data: { status: "CANCELLED", receivedAt: new Date(), receivedById: userId ?? null } });
 }

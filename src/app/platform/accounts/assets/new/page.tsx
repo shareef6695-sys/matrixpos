@@ -1,3 +1,4 @@
+import { db } from "@/lib/server/db";
 import Link from "next/link";
 import { requireHq } from "@/lib/server/hq";
 import { ActionForm } from "@/components/FormMessage";
@@ -22,7 +23,7 @@ export default async function NewAsset() {
         <p className="card text-sm text-slate-600">Add a fixed asset account and its depreciation account (codes under 1000) in the <Link href="/platform/accounts/chart" className="underline">chart of accounts</Link> first.</p>
       ) : (
         <ActionForm action={saveAsset} submit="Save">
-          <AssetFields cost={cost} dep={dep} defaults={{ costAccountId: first?.id, depAccountId: first ? pairedDepAccount(first, all)?.id : undefined, lifeYears: first ? suggestedLife(first.name) / 12 : 3 }} />
+          <AssetFields classes={await db.hqAssetClass.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })} cost={cost} dep={dep} defaults={{ costAccountId: first?.id, depAccountId: first ? pairedDepAccount(first, all)?.id : undefined, lifeYears: first ? suggestedLife(first.name) / 12 : 3 }} />
         </ActionForm>
       )}
     </div>

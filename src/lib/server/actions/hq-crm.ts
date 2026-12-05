@@ -1,4 +1,5 @@
 "use server";
+import { readAccountField, readItemAccounts } from "@/lib/server/hq-mapping";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -52,7 +53,10 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   const id = opt(f, "id", 40);
   const r = clientData(f);
   if ("error" in r) return { error: r.error };
-  const data = r.data;
+  // The receivable account (Account mapping) is only changed by people with Accounts access.
+  const recv = h.can("accounts.edit") ? await readAccountField(f, "receivableAccountId", "receivable", "the receivable account") : { id: undefined };
+  if ("error" in recv) return { error: recv.error };
+  const data = { ...r.data, ...(recv.id !== undefined ? { receivableAccountId: recv.id } : {}) };
   if (id) {
     if (!(await db.hqClient.findUnique({ where: { id } }))) return { error: "Client not found" };
     await db.hqClient.update({ where: { id }, data: { ...data, archived: f.get("archived") === "on" } });
@@ -300,10 +304,10 @@ export async function saveItem(_: FormState, f: FormData): Promise<FormState> {
     const other = await db.hqItem.findUnique({ where: { sku } });
     if (other && other.id !== id) return { error: "Another item already uses that code" };
   }
-  // Where its sales go in the books: an income account, or blank to go by the item's type.
-  const incomeId = opt(f, "incomeAccountId", 40);
-  const income = incomeId ? await db.hqAccount.findFirst({ where: { id: incomeId, type: "INCOME" } }) : null;
-  if (incomeId && !income) return { error: "Choose an income account" };
+  // Where it posts in the books (Account mapping): blank uses its group's account, then the company default. Only
+  // people with Accounts access see these fields; a save without them leaves the item's accounts as they were.
+  const books = h.can("accounts.edit") ? await readItemAccounts(f) : {};
+  if ("error" in books) return { error: books.error };
   // Stock: switching it off or changing serial numbers is only safe while none are on hand.
   const trackStock = f.get("trackStock") === "on";
   const serialized = trackStock && f.get("serialized") === "on";
@@ -314,13 +318,21 @@ export async function saveItem(_: FormState, f: FormData): Promise<FormState> {
   const warrantyMonths = warrantyText ? Number(warrantyText) : null;
   if (warrantyMonths !== null && (!Number.isInteger(warrantyMonths) || warrantyMonths < 0 || warrantyMonths > 240)) return { error: "Enter the warranty as a whole number of months" };
   if (id) {
-    const was = await db.hqItem.findUnique({ where: { id }, select: { trackStock: true, serialized: true, onHand: true } });
+    const was = await db.hqItem.findUnique({ where: { id }, select: { trackStock: true, serialized: true, onHand: true, stockAccountId: true, groupId: true, group: { select: { stockAccountId: true } } } });
     if (was && Number(was.onHand) !== 0 && (was.trackStock !== trackStock || was.serialized !== serialized))
       return { error: `There are ${Number(was.onHand)} on hand. Bring the stock to 0 (Stock → adjust) before changing how it's kept.` };
+    // Its stock's value sits in its inventory account, so that can't move under stock on hand.
+    if (was && Number(was.onHand) !== 0 && ("stockAccountId" in books || "groupId" in books)) {
+      const groupId = "groupId" in books ? books.groupId : was.groupId;
+      const group = groupId ? await db.hqItemGroup.findUnique({ where: { id: groupId }, select: { stockAccountId: true } }) : null;
+      const before = was.stockAccountId ?? was.group?.stockAccountId ?? null;
+      const after = ("stockAccountId" in books ? books.stockAccountId : was.stockAccountId) ?? group?.stockAccountId ?? null;
+      if (before !== after) return { error: `There are ${Number(was.onHand)} on hand, held in its inventory account. Bring the stock to 0 before changing its inventory account or group, or post a journal to move the value.` };
+    }
   }
   const data = {
     trackStock, serialized, reorderLevel: trackStock ? reorderLevel : null, warrantyMonths: serialized ? warrantyMonths : null,
-    incomeAccountId: income?.id ?? null,
+    ...books,
     name, nameAr: opt(f, "nameAr", 160), sku, kind: kind.data, description: opt(f, "description", 2000), unit: str(f, "unit", 20) || "each", currency, priceMinor: price, costMinor: cost,
     vendor: opt(f, "vendor", 120), url, active: id ? f.get("active") === "on" : true,
   };

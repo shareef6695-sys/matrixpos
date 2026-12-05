@@ -1,3 +1,4 @@
+import { vatAccountsNow } from "@/lib/server/hq-mapping";
 import Link from "next/link";
 import { LEGAL } from "@/lib/legal";
 import { notFound } from "next/navigation";
@@ -21,7 +22,7 @@ export default async function VatReturn({ params }: { params: Promise<{ id: stri
   const r = await db.hqVatReturn.findUnique({ where: { id: (await params).id } });
   if (!r) notFound();
   if (isSaudiHq()) return <SaudiVatReturnView h={h} r={r} />;
-  const [s, connected, vatAccounts] = await Promise.all([hqSettings(), hmrcConnected(), db.hqAccount.findMany({ where: { systemKey: { in: ["VAT_OUTPUT", "VAT_INPUT", "VAT_CONTROL"] } }, orderBy: { code: "asc" } })]);
+  const [s, connected, vatAccounts] = await Promise.all([hqSettings(), hmrcConnected(), vatAccountsNow()]);
   const start = londonDate(r.periodStart), end = londonDate(r.periodEnd);
   const ended = end < londonDate();
   const edit = h.can("accounts.edit");
