@@ -62,7 +62,7 @@ export default async function Approvals() {
     purchasingRules(),
     owner ? db.hqPurchaseRequest.findMany({ where: { status: "SUBMITTED" }, orderBy: { submittedAt: "asc" }, include: { supplier: { select: { name: true } } } }) : none,
     owner ? db.hqPurchaseOrder.findMany({ where: { status: "AWAITING_APPROVAL" }, orderBy: { createdAt: "asc" }, include: { supplier: { select: { name: true } } } }) : none,
-    owner ? db.hqBill.findMany({ where: { matchStatus: "HELD", status: { not: "VOID" } }, orderBy: { date: "asc" }, include: { supplier: { select: { name: true } } } }) : none,
+    owner ? db.hqBill.findMany({ where: { matchStatus: { in: ["HELD", "APPROVAL"] }, status: { not: "VOID" } }, orderBy: { date: "asc" }, include: { supplier: { select: { name: true } } } }) : none,
     hr ? db.hqLeave.findMany({ where: { status: "REQUESTED" }, orderBy: { fromDate: "asc" }, include: { employee: { select: { name: true, userId: true } } } }) : none,
     approver ? db.hqExpenseClaim.findMany({ where: { status: "SUBMITTED" }, orderBy: { submittedAt: "asc" }, include: { employee: { select: { name: true, userId: true } } } }) : none,
     payroll ? db.hqPayRun.findMany({ where: { status: "DRAFT" }, orderBy: { period: "asc" } }) : none,
@@ -97,10 +97,10 @@ export default async function Approvals() {
           </Item>
         ))}
       </Section>
-      <Section title="Supplier bills on hold" n={bills.length}>
+      <Section title="Supplier bills on hold or over the limit" n={bills.length}>
         {bills.map((b) => (
           <Item key={b.id} href={`/platform/bills/${b.id}`} title={`${b.reference ?? "Bill"} · ${b.supplier?.name ?? "Supplier"}`} sub={b.matchNotes ?? "Doesn't match its purchase order"} amount={formatMoney(b.totalMinor, b.currency)}>
-            <Btn action={releaseBill} id={b.id} label="Release for payment" primary />
+            <Btn action={releaseBill} id={b.id} label={b.matchStatus === "APPROVAL" ? "Approve for payment" : "Release for payment"} primary />
           </Item>
         ))}
       </Section>

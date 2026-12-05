@@ -13,7 +13,7 @@ import { parseLines } from "@/lib/hq/lines";
 import { parseMoney } from "@/lib/hq/money";
 import { PAYMENT_METHODS } from "@/lib/hq/labels";
 import { londonDate, londonDayStart, addDays } from "@/lib/dates";
-import { HqLockedError, assertOpen, bankAccount, bankAmount, postInvoice, postInvoiceVoid, postPayment, unpostHq } from "@/lib/server/hq-books";
+import { HqLockedError, bankAccount, bankAmount, postInvoice, postInvoiceVoid, postPayment, unpostHq } from "@/lib/server/hq-books";
 
 /** Runs a change that touches the books; a locked period comes back as a message instead of an error page. */
 async function guarded<T>(f: () => Promise<T>): Promise<T | { locked: string }> {
@@ -142,16 +142,17 @@ export async function saveInvoice(_: FormState, f: FormData): Promise<FormState>
   if (id) {
     const inv = await db.hqInvoice.findUnique({ where: { id }, include: { _count: { select: { payments: true } } } });
     if (!inv) return { error: "Invoice not found" };
-    if (inv.status !== "DRAFT" && inv.status !== "SENT") return { error: "Only a draft or unpaid invoice can be changed" };
+    // A tax invoice that has gone to the client never changes (HMRC and ZATCA): correct it with a credit note and a new invoice.
+    if (inv.status !== "DRAFT") return { error: "This invoice has been sent, so it can't be changed. Issue a credit note for it, then a new invoice." };
     if (inv._count.payments) return { error: "This invoice has payments, so it can't be changed. Delete the payments first." };
     if (inv.salesOrderId) return { error: "This invoice was raised from a sales order, so its lines follow the order. Delete this draft (or void it) and invoice the order again." };
     if (await zatcaLocked("INVOICE", id)) return { error: "ZATCA already has this invoice, so it can't be changed. Issue a credit note and a new invoice instead." };
-    // A sent invoice is already in the books: take it out and put the changed one back in.
     const r = await guarded(() => db.$transaction(async (tx) => {
-      if (inv.status === "SENT") { await unpostHq(tx, "INVOICE", id); await assertOpen(d.issueDate, tx); }
+      // Re-checked inside the save, so an invoice sent a moment ago isn't changed.
+      const now = await tx.hqInvoice.findUniqueOrThrow({ where: { id }, select: { status: true } });
+      if (now.status !== "DRAFT") throw new HqLockedError("This invoice has just been sent, so it can't be changed. Issue a credit note for it, then a new invoice.");
       await tx.hqLine.deleteMany({ where: { invoiceId: id } });
       await tx.hqInvoice.update({ where: { id }, data: { ...data, lines: { create: lines } } });
-      if (inv.status === "SENT") await postInvoice(tx, id, h.userId);
     }));
     if (isLocked(r)) return { error: r.locked };
     await hqAudit(h, "invoice.update", { invoiceId: id, total: d.totals.totalMinor, currency: d.currency });

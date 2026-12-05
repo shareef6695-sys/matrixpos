@@ -77,3 +77,13 @@ export async function updateHqStaff(f: FormData) {
   }
   revalidatePath("/platform/team");
 }
+
+/** Whether owners, managers and accounts staff must use two-step sign-in to open HQ. Owner only. */
+export async function saveHqSecurity(_: FormState, f: FormData): Promise<FormState> {
+  const h = await requireHq("team.manage");
+  const require2fa = f.get("require2fa") === "on";
+  await db.hqSettings.upsert({ where: { id: "hq" }, create: { id: "hq", require2fa }, update: { require2fa } });
+  await hqAudit(h, "security.2fa", { required: require2fa });
+  revalidatePath("/platform/team");
+  return { ok: require2fa ? "Two-step sign-in is required for owners, managers and accounts" : "Two-step sign-in is optional" };
+}

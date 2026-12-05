@@ -42,16 +42,17 @@ export default async function BillPage({ params, searchParams }: { params: Promi
         </div>
         <div className="flex flex-wrap gap-2">
           {canEdit && !fromPo && <Link href={`/platform/bills/${b.id}/edit`} className="btn-secondary">Edit</Link>}
-          {h.role === "OWNER" && b.matchStatus === "HELD" && b.status !== "VOID" && <form action={releaseBill}><input type="hidden" name="id" value={b.id} /><button className="btn-primary">Release for payment</button></form>}
+          {h.role === "OWNER" && (b.matchStatus === "HELD" || b.matchStatus === "APPROVAL") && b.status !== "VOID" && <form action={releaseBill}><input type="hidden" name="id" value={b.id} /><button className="btn-primary">{b.matchStatus === "APPROVAL" ? "Approve for payment" : "Release for payment"}</button></form>}
           {canEdit && <form action={voidBill}><input type="hidden" name="id" value={b.id} /><button className="btn-secondary text-red-700">Void</button></form>}
         </div>
       </div>
       <ErrorBanner error={error} />
       {b.matchStatus && b.status !== "VOID" && (
-        <div className={`mb-4 rounded-lg p-3 text-sm ${b.matchStatus === "HELD" ? "border border-red-200 bg-red-50 text-red-900" : "bg-emerald-50 text-emerald-900"}`}>
+        <div className={`mb-4 rounded-lg p-3 text-sm ${b.matchStatus === "HELD" ? "border border-red-200 bg-red-50 text-red-900" : b.matchStatus === "APPROVAL" ? "border border-amber-200 bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
           <Pill s={b.matchStatus} map={MATCH_STATUS} />
           {b.matchStatus === "HELD" && <span className="ms-2">It can&apos;t be paid until the owner checks it with the supplier and releases it.</span>}
           {b.matchStatus === "RELEASED" && b.releasedAt && <span className="ms-2">Released {fmtDate(b.releasedAt)}.</span>}
+          {b.matchStatus === "APPROVAL" && <span className="ms-2">It can&apos;t be paid until the owner approves it.</span>}
           {b.matchNotes && <ul className="mt-2 list-disc ps-5">{b.matchNotes.split("\n").map((n) => <li key={n}>{n}</li>)}</ul>}
         </div>
       )}
@@ -82,7 +83,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
             </ul>
             {b.status !== "VOID" && <p className="mt-3 border-t border-slate-100 pt-2 font-semibold">Left to pay: {formatMoney(left, b.currency)}</p>}
           </div>
-          {edit && (b.status === "OPEN" || b.status === "PARTIAL") && b.matchStatus !== "HELD" && (
+          {edit && (b.status === "OPEN" || b.status === "PARTIAL") && b.matchStatus !== "HELD" && b.matchStatus !== "APPROVAL" && (
             <div className="card">
               <h2 className="mb-3 font-semibold">Record a payment</h2>
               <ActionForm action={payBill} className="space-y-2" submit="Record payment">

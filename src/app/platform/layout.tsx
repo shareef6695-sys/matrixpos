@@ -73,13 +73,14 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
     ["/platform/numbering", "Number ranges", "books", "accounts.view"],
     ["/platform/currencies", "Currencies", "currencies", "invoices.view"],
     ["/platform/team", "HQ staff", "team", "team.manage"],
+    ["/platform/audit", "Audit log", "books", "audit.view"],
   ] },
   { title: null, icon: "shops", items: [["/platform", "POS customers", "shops", "shops.manage"]] },
 ];
 
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
   // Every page and action checks again: Next.js can render a page without re-running its layout.
-  const h = await requireHq();
+  const h = await requireHq(undefined, { setup: true });
   // Links are only shown for what the role allows; the pages themselves enforce it on the server.
   const groups: NavGroup[] = NAV
     .map((g) => ({ title: g.title, icon: g.icon, items: g.items.filter(([, , , p]) => h.can(p)).map(([href, label, icon]) => ({ href, label, icon })) }))

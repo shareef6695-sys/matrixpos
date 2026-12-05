@@ -1,5 +1,5 @@
 "use server";
-import { readAccountField } from "@/lib/server/hq-mapping";
+import { journalProtectedAccounts, readAccountField } from "@/lib/server/hq-mapping";
 import { randomUUID } from "node:crypto";
 import { chargesVatOn } from "@/lib/server/hq-vat";
 import { revalidatePath } from "next/cache";
@@ -15,14 +15,15 @@ import {
 } from "@/lib/server/hq-books";
 import { runRecurring } from "@/lib/server/hq-recurring";
 import { settleBill } from "@/lib/server/hq-bills";
-import { isBalanced, type HqLineDraft } from "@/lib/hq/books";
+import { isBalanced, reverse, type HqLineDraft } from "@/lib/hq/books";
 import { parseBillLines } from "@/lib/hq/bill-lines";
 import { parseLines } from "@/lib/hq/lines";
-import { isCurrency, parseMoney } from "@/lib/hq/money";
+import { formatMoney, isCurrency, parseMoney } from "@/lib/hq/money";
 import { allocate } from "@/lib/pos/money";
 import { seller } from "@/lib/legal";
-import { londonDate, londonDayStart } from "@/lib/dates";
-import { releaseBillFromPo } from "@/lib/server/hq-purchasing";
+import { fmtDate, londonDate, londonDayStart } from "@/lib/dates";
+import { purchasingRules, releaseBillFromPo } from "@/lib/server/hq-purchasing";
+import { billNeedsApproval, billPayBlock } from "@/lib/hq/purchasing";
 import type { FormState } from "./auth";
 import { toBase, baseCurrency, fmtBase, isSaudiHq } from "@/lib/hq/base";
 import { isBillVatTreatment, linesCarryVat } from "@/lib/hq/saudi-vat";
@@ -110,24 +111,58 @@ export async function saveJournal(_: FormState, f: FormData): Promise<FormState>
     lines.push({ account: { id: a.id }, debit, credit, description: l.description?.trim() || undefined, foreignMinor: a.isBank ? debit - credit : undefined });
   }
   if (lines.length < 2) return { error: "A journal needs at least two lines" };
+  // Clients', suppliers', stock and VAT accounts are kept by their documents. Only the owner can post to them by
+  // hand (opening balances, a correction the accountant asks for), and must say why.
+  const guardedAccounts = await journalProtectedAccounts();
+  const hits = [...new Set(lines.map((l) => ("id" in l.account ? l.account.id : "")).filter((id) => guardedAccounts.has(id)))];
+  const overrideReason = opt(f, "overrideReason", 300);
+  if (hits.length) {
+    const names = hits.map((id) => { const a = accounts.get(id)!; return `${a.code} ${a.name} (kept by ${guardedAccounts.get(id)})`; }).join("; ");
+    if (h.role !== "OWNER") return { error: `A journal can't post to ${names}. Use the document instead (an invoice, credit note, bill, payment, goods received or stock count), or ask the owner.` };
+    if (!overrideReason) return { error: `${names}: these accounts are kept by their documents. To post to them by hand, say why in "Owner override".` };
+  }
   if (!isBalanced(lines)) {
     const d = lines.reduce((n, l) => n + l.debit, 0), c = lines.reduce((n, l) => n + l.credit, 0);
     return { error: `Debits and credits must be equal. They are ${fmtBase(d)} and ${fmtBase(c)}.` };
   }
-  const msg = await locked(() => db.$transaction((tx) => postHq(tx, { date, source: "MANUAL", sourceId: randomUUID(), reference: opt(f, "reference", 60), memo: opt(f, "memo", 300) ?? "Journal", userId: h.userId, lines })));
+  const memo = opt(f, "memo", 300) ?? "Journal";
+  const reference = opt(f, "reference", 60);
+  const msg = await locked(() => db.$transaction((tx) => postHq(tx, { date, source: "MANUAL", sourceId: randomUUID(), reference, memo: hits.length ? `${memo} (owner override: ${overrideReason})`.slice(0, 500) : memo, userId: h.userId, lines })));
   if (msg) return { error: msg };
-  await hqAudit(h, "journal.create", { lines: lines.length });
+  await hqAudit(h, "journal.create", {
+    date: londonDate(date), memo, reference: reference ?? null, total: fmtBase(lines.reduce((n, l) => n + l.debit, 0)),
+    lines: journalSummary(lines.map((l) => ({ code: accounts.get("id" in l.account ? l.account.id : "")?.code ?? "?", debit: l.debit, credit: l.credit }))),
+    ...(hits.length ? { override: overrideReason ?? null } : {}),
+  });
   revalidatePath("/platform/accounts");
   return { ok: "Journal posted" };
 }
 
-export async function deleteJournal(f: FormData) {
+/** "1100 Dr 1,000.00; 4000 Cr 1,000.00": a journal's lines for the audit log. */
+function journalSummary(lines: { code: string; debit: number; credit: number }[]) {
+  return lines.map((l) => `${l.code} ${l.debit ? `Dr ${fmtBase(l.debit)}` : `Cr ${fmtBase(l.credit)}`}`).join("; ").slice(0, 2000);
+}
+
+/**
+ * A journal entered by hand is never deleted: it's reversed by a mirror entry, so both stay in the books and the
+ * audit trail. The reversal is dated today, or the journal's own date if it's still in an open period and that is
+ * chosen. Each journal can be reversed once.
+ */
+export async function reverseJournal(f: FormData) {
   const h = await requireHq("accounts.edit");
-  const j = await db.hqJournal.findUnique({ where: { id: str(f, "id", 40) } });
-  if (!j || j.source !== "MANUAL" || !j.sourceId) return back("/platform/accounts/journals", "Only journals entered by hand can be deleted here");
-  const msg = await locked(() => db.$transaction((tx) => unpostHq(tx, "MANUAL", j.sourceId!)));
+  const j = await db.hqJournal.findUnique({ where: { id: str(f, "id", 40) }, include: { lines: { include: { account: { select: { code: true } } } } } });
+  if (!j || j.source !== "MANUAL") return back("/platform/accounts/journals", "Only journals entered by hand can be reversed here");
+  const sameDay = f.get("sameDay") === "on";
+  const date = sameDay ? j.date : londonDayStart(londonDate());
+  const msg = await locked(() => db.$transaction(async (tx) => {
+    if (await tx.hqJournal.findUnique({ where: { source_sourceId: { source: "MANUAL_REVERSAL", sourceId: j.id } } })) throw new HqLockedError("This journal has already been reversed");
+    await postHq(tx, {
+      date, source: "MANUAL_REVERSAL", sourceId: j.id, reference: j.reference, memo: `Reversal of: ${j.memo ?? "journal"}`.slice(0, 500), userId: h.userId,
+      lines: reverse(j.lines.map((l) => ({ account: { id: l.accountId }, debit: l.debitPence, credit: l.creditPence, description: l.description ?? undefined, foreignMinor: l.foreignMinor ?? undefined }))),
+    });
+  }));
   if (msg) return back("/platform/accounts/journals", msg);
-  await hqAudit(h, "journal.delete", { journalId: j.id });
+  await hqAudit(h, "journal.reverse", { journalId: j.id, date: londonDate(date), memo: j.memo ?? null, lines: journalSummary(j.lines.map((l) => ({ code: l.account.code, debit: l.debitPence, credit: l.creditPence }))) });
   revalidatePath("/platform/accounts/journals");
   back("/platform/accounts/journals");
 }
@@ -202,6 +237,8 @@ async function checkBank(id: string | null, docCurrency: string, amountMinor: nu
   return { bank };
 }
 
+const APPROVAL_NOTE = (limit: number) => `Entered without a purchase order and over the approval limit of ${fmtBase(limit)}: the owner approves it before it's paid.`;
+
 export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
   const h = await requireHq("accounts.edit");
   await ensureHqChart();
@@ -227,6 +264,24 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
   if (parsed.lines.some((l) => !okAccounts.has(l.accountId))) return { error: "Choose what each line was for from the list" };
   let bankId: string | null = null;
   const gbp = toBase(parsed.totalMinor, currency, rate);
+  // Spending without a purchase order follows the same approval limit. An expense is paid as it's saved, so over
+  // the limit it has to go in as a bill for the owner to approve first.
+  const owner = h.role === "OWNER";
+  const rules = await purchasingRules();
+  const over = billNeedsApproval(gbp, rules.limit, owner);
+  if (over && isExpense) return { error: `This is over the approval limit of ${fmtBase(rules.limit)}. Enter it as a bill: the owner approves it, then it can be paid.` };
+  // The same supplier invoice entered twice.
+  const reference = opt(f, "reference", 80);
+  if (reference) {
+    const dup = await db.hqBill.findFirst({
+      where: {
+        ...(id ? { id: { not: id } } : {}), status: { not: "VOID" }, reference: { equals: reference, mode: "insensitive" },
+        ...(supplier ? { supplierId: supplier.id } : { payee: { equals: payee, mode: "insensitive" } }),
+      },
+      select: { number: true, reference: true, date: true },
+    });
+    if (dup) return { error: `${payee}'s ${dup.reference} is already in the books as ${dup.number ?? "a bill"} dated ${fmtDate(dup.date)}. Check it isn't the same bill twice.` };
+  }
   if (isExpense) {
     const b = await checkBank(opt(f, "bankAccountId", 40), currency, parsed.totalMinor, gbp);
     if ("error" in b) return { error: b.error };
@@ -236,7 +291,7 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
   if (projectId && !(await db.hqProject.findUnique({ where: { id: projectId } }))) return { error: "Choose a project from the list" };
   const data = {
     projectId,
-    supplierId: supplier?.id ?? null, payee, reference: opt(f, "reference", 80), isExpense, date, dueDate, currency, perGbp: rate,
+    supplierId: supplier?.id ?? null, payee, reference, isExpense, date, dueDate, currency, perGbp: rate,
     netMinor: parsed.netMinor, taxMinor: parsed.taxMinor, totalMinor: parsed.totalMinor, notes: opt(f, "notes", 2000),
     vatTreatment,
   };
@@ -253,9 +308,13 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
       await unpostHq(tx, "BILL", id);
       await assertOpen(date, tx);
       await tx.hqBillLine.deleteMany({ where: { billId: id } });
-      await tx.hqBill.update({ where: { id }, data: { ...data, lines: { create: parsed.lines } } });
+      // Changed to more than the owner approved (or over the limit for the first time): back to the owner.
+      const approvedFor = b.matchStatus === "RELEASED" ? toBase(b.totalMinor, b.currency, Number(b.perGbp)) : -1;
+      const approval = over && gbp > approvedFor ? { matchStatus: "APPROVAL", matchNotes: APPROVAL_NOTE(rules.limit), releasedById: null, releasedAt: null }
+        : !over && b.matchStatus === "APPROVAL" ? { matchStatus: null, matchNotes: null } : {};
+      await tx.hqBill.update({ where: { id }, data: { ...data, ...approval, lines: { create: parsed.lines } } });
     } else {
-      billId = (await tx.hqBill.create({ data: { ...data, number: await nextDocNumber("BILL", date, tx), createdById: h.userId, lines: { create: parsed.lines } } })).id;
+      billId = (await tx.hqBill.create({ data: { ...data, number: await nextDocNumber("BILL", date, tx), createdById: h.userId, ...(over ? { matchStatus: "APPROVAL", matchNotes: APPROVAL_NOTE(rules.limit) } : {}), lines: { create: parsed.lines } } })).id;
     }
     await postBill(tx, billId!, h.userId);
     if (isExpense && bankId) {
@@ -265,7 +324,7 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
     await settleBill(tx, billId!);
   }));
   if (msg) return { error: msg };
-  await hqAudit(h, id ? "bill.update" : "bill.create", { billId: billId!, total: parsed.totalMinor, currency, expense: isExpense });
+  await hqAudit(h, id ? "bill.update" : "bill.create", { billId: billId!, payee, reference: reference ?? null, total: formatMoney(parsed.totalMinor, currency), expense: isExpense, needsApproval: over });
   revalidatePath("/platform/bills");
   redirect(`/platform/bills/${billId}`);
 }
@@ -274,7 +333,8 @@ export async function payBill(_: FormState, f: FormData): Promise<FormState> {
   const h = await requireHq("accounts.edit");
   const b = await db.hqBill.findUnique({ where: { id: str(f, "billId", 40) } });
   if (!b || b.status === "VOID") return { error: "Bill not found" };
-  if (b.matchStatus === "HELD") return { error: "This bill is on hold: it doesn't match its purchase order. The owner has to release it before it's paid." };
+  const block = billPayBlock(b, { userId: h.userId, owner: h.role === "OWNER" }, (await purchasingRules()).billTwoPeople);
+  if (block) return { error: block };
   const amount = parseMoney(str(f, "amount"), b.currency);
   if (amount === null || amount <= 0) return { error: "Enter the amount paid" };
   if (amount > b.totalMinor - b.paidMinor) return { error: "That's more than is left to pay on this bill" };

@@ -106,3 +106,26 @@ export const priceVarianceJournal = (diffBase: number): HqLineDraft[] =>
 
 export const stateOf = (l: { quantity: unknown; receivedQty: unknown; billedQty: unknown }): PoLineState =>
   ({ qty: milli(l.quantity), received: milli(l.receivedQty), billed: milli(l.billedQty) });
+
+/** Bills waiting on the owner: HELD (doesn't match its order) or APPROVAL (entered without an order, over the limit). */
+export const BILL_WAITING = ["HELD", "APPROVAL"] as const;
+export const billWaiting = (matchStatus: string | null | undefined) => matchStatus === "HELD" || matchStatus === "APPROVAL";
+
+/**
+ * Why this person can't record paying this bill, or null if they can. A bill waiting on the owner can't be paid;
+ * with "two people for bills" on, whoever entered a bill can't also record paying it, unless they are the owner.
+ */
+export function billPayBlock(
+  b: { matchStatus: string | null; createdById: string | null; isExpense: boolean },
+  who: { userId: string; owner: boolean },
+  twoPeople: boolean,
+): string | null {
+  if (b.matchStatus === "HELD") return "This bill is on hold: it doesn't match its purchase order. The owner has to release it before it's paid.";
+  if (b.matchStatus === "APPROVAL") return "This bill is over the approval limit. The owner has to approve it before it's paid.";
+  if (twoPeople && !who.owner && !b.isExpense && b.createdById && b.createdById === who.userId)
+    return "You entered this bill, so someone else has to record paying it (two people for bills).";
+  return null;
+}
+
+/** Whether a bill entered without an order needs the owner: over the limit (in the books' currency, with VAT) and not by the owner. */
+export const billNeedsApproval = (baseMinor: number, limit: number, owner: boolean) => !owner && baseMinor > limit;

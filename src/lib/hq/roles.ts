@@ -28,6 +28,7 @@ export const PERMISSIONS = [
   "dashboard.view",
   "credit.manage", // set client credit limits and approve an order or invoice over one (owner and managers)
   "reports.management", // profit by client, item and salesperson, and the cash-flow forecast
+  "audit.view", // the audit log: who did what and when (owner and managers)
   "team.manage", // add and remove HQ staff
   "shops.manage", // the MatrixPOS shop customers and their billing
 ] as const;

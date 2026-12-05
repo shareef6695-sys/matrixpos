@@ -29,7 +29,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
   const who = new Map(users.map((u) => [u.id, u.name]));
   return (
     <div>
-      <PageHeader title="Purchase requests" sub={`Ask to buy something. Over ${fmtBase(rules.limit)} with VAT, the owner approves it; then it becomes a purchase order.`}
+      <PageHeader title="Purchase requests" sub={`Ask to buy something. Over ${fmtBase(rules.limit)} with VAT, the owner approves it; then it becomes a purchase order. Bills and expenses entered without an order follow the same limit.`}
         actions={h.can("purchasing.request") ? <Link href="/platform/purchasing/requests/new" className="btn-primary">New request</Link> : null} />
       {(waiting[0] > 0 || waiting[1] > 0) && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
@@ -58,10 +58,11 @@ export default async function Requests({ searchParams }: { searchParams: Promise
       </div>
       {h.role === "OWNER" && (
         <details className="card mt-6 max-w-xl">
-          <summary className="cursor-pointer font-semibold">Approval limit and price check</summary>
+          <summary className="cursor-pointer font-semibold">Approval limit, price check and two people for bills</summary>
           <ActionForm action={savePurchasingRules} className="mt-3 space-y-3" submit="Save">
             <div><label className="label">Owner approves purchases over ({baseCurrency()}, with VAT; blank = {fmtBase(baseCurrency() === "SAR" ? 500_000 : 100_000)})</label><input name="limit" className="input" inputMode="decimal" defaultValue={minorToInput(rules.limit, baseCurrency())} /></div>
             <div><label className="label">Hold a supplier&apos;s bill when its price is more than this % over the order (blank = 0)</label><input name="tolerance" className="input" inputMode="decimal" defaultValue={rules.tolerancePct ? String(rules.tolerancePct) : ""} /></div>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="billTwoPeople" defaultChecked={rules.billTwoPeople} className="mt-1" /> <span>Two people for bills: whoever enters a supplier&apos;s bill can&apos;t also record paying it (you can). Untick only if one person does all the accounts.</span></label>
           </ActionForm>
         </details>
       )}

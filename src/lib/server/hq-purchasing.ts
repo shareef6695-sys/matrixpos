@@ -17,7 +17,7 @@ export const nextPurchaseNumber = (kind: "MPPR" | "MPPO", at = new Date(), tx: T
 /** The approval limit and price tolerance in force. */
 export async function purchasingRules() {
   const s = await hqSettings();
-  return { limit: approvalLimit(baseCurrency(), s?.approvalLimitMinor), tolerancePct: s?.priceTolerancePct != null ? Number(s.priceTolerancePct) : 0 };
+  return { limit: approvalLimit(baseCurrency(), s?.approvalLimitMinor), tolerancePct: s?.priceTolerancePct != null ? Number(s.priceTolerancePct) : 0, billTwoPeople: s?.billTwoPeople ?? true };
 }
 
 /** Works a purchase order's status out again after goods come in, a bill is matched, or either is undone. */

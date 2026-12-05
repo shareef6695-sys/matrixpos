@@ -139,7 +139,7 @@ export function BillForm({ action, defaults, suppliers, accounts, banks, currenc
 
 interface JRow { key: number; accountId: string; debit: string; credit: string; description: string }
 
-export function JournalForm({ action, accounts, today, base = "GBP" }: { action: (s: FormState, f: FormData) => Promise<FormState>; accounts: AccountOption[]; today: string; base?: string }) {
+export function JournalForm({ action, accounts, today, base = "GBP", owner = false }: { action: (s: FormState, f: FormData) => Promise<FormState>; accounts: AccountOption[]; today: string; base?: string; owner?: boolean }) {
   const [state, run, pending] = useActionState(action, undefined);
   const blank = (): JRow => ({ key: k++, accountId: "", debit: "", credit: "", description: "" });
   const [rows, setRows] = useState<JRow[]>(() => [blank(), blank()]);
@@ -178,6 +178,9 @@ export function JournalForm({ action, accounts, today, base = "GBP" }: { action:
           </tbody>
         </table>
       </div>
+      {owner && (
+        <div><label className="label">Owner override</label><input name="overrideReason" className="input" maxLength={300} placeholder="Only for clients', suppliers', stock or VAT accounts: why, e.g. Opening balances at 1 Jan 2027" /></div>
+      )}
       {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
       {state?.ok && <p className="text-sm text-emerald-700">{state.ok}</p>}
       <button className="btn-primary" disabled={pending || d !== c || !d}>{pending ? "Posting…" : "Post journal"}</button>

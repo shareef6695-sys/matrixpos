@@ -1297,6 +1297,11 @@ model HqSettings {
   zatcaCity       String?
   zatcaPostcode   String? // 5 digits
 
+  // Controls: the person who entered a bill can't also record paying it (the owner can). Off for one-person teams.
+  billTwoPeople Boolean @default(true)
+  // Staff (not the owner) must use two-step sign-in to open HQ in these roles.
+  require2fa    Boolean @default(true)
+
   updatedAt DateTime @updatedAt
 }
 

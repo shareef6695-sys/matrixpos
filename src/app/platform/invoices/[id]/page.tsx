@@ -65,7 +65,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {edit && (inv.status === "DRAFT" || inv.status === "SENT") && !inv.payments.length && !einvoiced && !inv.salesOrderId && <Link href={`/platform/invoices/${inv.id}/edit`} className="btn-secondary">Edit</Link>}
+          {edit && inv.status === "DRAFT" && !inv.payments.length && !einvoiced && !inv.salesOrderId && <Link href={`/platform/invoices/${inv.id}/edit`} className="btn-secondary">Edit</Link>}
           {edit && inv.status !== "VOID" && <Op id={inv.id} op="send" label={inv.status === "DRAFT" ? `Email to ${to.billToEmail ?? "client"}` : inv.status === "PAID" ? "Email receipt" : "Email again"} primary />}
           {edit && inv.status === "DRAFT" && <Op id={inv.id} op="mark-sent" label="Mark as sent" />}
           <DocActions pdf={`/api/hq/pdf/invoice/${inv.id}`} whatsapp={inv.status === "DRAFT" || inv.status === "VOID" ? null : {
