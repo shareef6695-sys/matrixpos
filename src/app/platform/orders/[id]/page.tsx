@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
+import { docCredit } from "@/lib/server/hq-credit";
+import { CreditPanel } from "@/components/hq/CreditPanel";
 import { requireHq } from "@/lib/server/hq";
 import { billTo } from "@/lib/server/hq-docs";
 import { HqDocument } from "@/components/hq/HqDocument";
@@ -40,6 +42,8 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
     },
   });
   if (!o) notFound();
+  const credit = o.status === "DRAFT" ? await docCredit("order", o.id) : null;
+  const creditBy = o.creditOkById ? (await db.user.findUnique({ where: { id: o.creditOkById }, select: { name: true } }))?.name : null;
   const edit = h.can("orders.edit");
   const open = ["CONFIRMED", "PARTLY_DELIVERED", "DELIVERED"].includes(o.status);
   const states = o.lines.map((l) => ({ l, s: lineState(l) }));
@@ -82,6 +86,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         </div>
       </div>
       <ErrorBanner error={error} />
+      <CreditPanel kind="order" id={o.id} credit={credit} canApprove={h.can("credit.manage")} approvedBy={creditBy} approvedAt={o.creditOkAt} note={o.creditOkNote} />
       <SentBanner sent={sent} />
 
       {o.status !== "DRAFT" && (

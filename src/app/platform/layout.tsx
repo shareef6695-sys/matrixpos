@@ -16,6 +16,7 @@ export const generateMetadata = () => ({ title: hqName(), robots: { index: false
 const NAV: { title: string | null; icon: IconName; items: [string, string, IconName, HqPermission][] }[] = [
   { title: null, icon: "home", items: [["/platform/home", "Dashboard", "home", "dashboard.view"]] },
   { title: null, icon: "contracts", items: [["/platform/approvals", "Approvals", "contracts", "self.service"]] },
+  { title: null, icon: "reports", items: [["/platform/management", "Management reports", "reports", "reports.management"]] },
   { title: "Sales", icon: "leads", items: [
     ["/platform/leads", "Leads", "leads", "leads.view"],
     ["/platform/leads/follow-ups", "Follow-ups", "time", "leads.view"],

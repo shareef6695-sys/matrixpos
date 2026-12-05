@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "@/lib/server/db";
 import { quoteOutcome } from "@/lib/server/hq-crm";
 import { draftInvoiceNumber } from "@/lib/server/hq-numbers";
+import { creditBlock } from "@/lib/server/hq-credit";
 import { requireHq, hqAudit, publicToken, rateFor, documentRate } from "@/lib/server/hq";
 import { billTo } from "@/lib/server/hq-docs";
 import { HqLockedError } from "@/lib/server/hq-books";
@@ -76,6 +77,8 @@ export async function orderAction(f: FormData) {
   if (!o) return;
   if (op === "confirm" && o.status === "DRAFT") {
     if (!o.lines.length) back(path, "Add at least one line first");
+    const block = await creditBlock("order", id);
+    if (block) back(path, block);
     await db.$transaction(async (tx) => {
       await tx.hqSalesOrder.update({ where: { id }, data: { status: "CONFIRMED", confirmedAt: new Date() } });
       await refreshOrder(tx, id);

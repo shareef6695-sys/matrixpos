@@ -7,6 +7,9 @@ import { billTo, emailHqInvoice } from "./hq-docs";
 import { postInvoice, HqLockedError } from "./hq-books";
 import { parseLines } from "@/lib/hq/lines";
 import { addPeriod } from "@/lib/hq/bill-lines";
+import { creditPosition } from "./hq-credit";
+import { creditCheck } from "@/lib/hq/credit";
+import { fmtBase, toBase } from "@/lib/hq/base";
 import { addDays, londonDate, londonDayStart } from "@/lib/dates";
 
 /**
@@ -27,24 +30,30 @@ export async function runRecurring(now = new Date()) {
       if ("error" in parsed) { out.problems.push(`${r.client.name}: ${parsed.error}`); break; }
       if (rate === null) { out.problems.push(`${r.client.name}: no exchange rate for ${r.currency}`); break; }
       const issue = londonDayStart(next);
+      // Over the credit limit or on stop: it is still made, but kept as a draft for someone to look at.
+      let send = r.autoSend;
+      if (send) {
+        const v = creditCheck(await creditPosition(r.clientId), toBase(parsed.totals.totalMinor, r.currency, rate), fmtBase);
+        if (!v.ok) { send = false; out.problems.push(`${r.client.name}: kept as a draft. ${v.message}`); }
+      }
       try {
         const inv = await db.$transaction(async (tx) => {
           const created = await tx.hqInvoice.create({
             data: {
-              number: r.autoSend ? await nextDocNumber("INVOICE", issue, tx) : await draftInvoiceNumber(tx), numberIssuedAt: r.autoSend ? new Date() : null, clientId: r.clientId, hqRecurringId: r.id, title: r.title, issueDate: issue,
+              number: send ? await nextDocNumber("INVOICE", issue, tx) : await draftInvoiceNumber(tx), numberIssuedAt: send ? new Date() : null, clientId: r.clientId, hqRecurringId: r.id, title: r.title, issueDate: issue,
               dueDate: londonDayStart(addDays(next, r.client.paymentDays)), currency: r.currency, perGbp: rate, ...parsed.totals,
               notes: r.notes, terms: r.terms, publicToken: publicToken(), createdById: r.createdById, ...billTo(r.client),
-              status: r.autoSend ? "SENT" : "DRAFT", sentAt: r.autoSend ? new Date() : null,
+              status: send ? "SENT" : "DRAFT", sentAt: send ? new Date() : null,
               lines: { create: parsed.lines.map(({ itemId, position, description, quantity, unitMinor, discountPct, taxPct, amountMinor }) => ({ itemId, position, description, quantity, unitMinor, discountPct, taxPct, amountMinor })) },
             },
           });
-          if (r.autoSend) await postInvoice(tx, created.id, r.createdById);
+          if (send) await postInvoice(tx, created.id, r.createdById);
           next = addPeriod(next, r.frequency);
           await tx.hqRecurring.update({ where: { id: r.id }, data: { nextDate: londonDayStart(next), lastRunAt: new Date(), active: !r.endDate || londonDayStart(next) <= r.endDate } });
           return created;
         });
         out.made++;
-        if (r.autoSend) {
+        if (send) {
           const problem = await emailHqInvoice(inv.id);
           if (problem) out.problems.push(`${r.client.name} (${inv.number}): ${problem}`);
           else out.emailed++;
