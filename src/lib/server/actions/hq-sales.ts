@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/server/db";
 import { draftInvoiceNumber, issueInvoiceNumber } from "@/lib/server/hq-numbers";
+import { creditBlock } from "@/lib/server/hq-credit";
 import { requireHq, hqAudit, nextQuoteNumber, publicToken, documentRate, rateFor } from "@/lib/server/hq";
 import { billTo, emailHqInvoice, emailQuote, settleInvoice } from "@/lib/server/hq-docs";
 import { clientIp, overLimit } from "@/lib/server/ratelimit";
@@ -174,6 +175,9 @@ export async function invoiceAction(f: FormData) {
     if (inv.status === "VOID") return;
     // The bill-to details are fixed as they are on the day it goes out.
     if (inv.status === "DRAFT") {
+      // Over the client's credit limit (or on stop), it waits for a manager's approval.
+      const block = await creditBlock("invoice", id);
+      if (block) redirect(`/platform/invoices/${id}?error=${encodeURIComponent(block)}`);
       // It takes the next number in the invoice range now, not when the draft was made, so deleted drafts leave no gaps.
       // If what follows fails, it stays a draft with its number, and can be sent again but not deleted.
       if (!inv.numberIssuedAt) await db.$transaction((tx) => issueInvoiceNumber(tx, id));

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
+import { docCredit } from "@/lib/server/hq-credit";
+import { CreditPanel } from "@/components/hq/CreditPanel";
 import { requireHq } from "@/lib/server/hq";
 import { appUrl } from "@/lib/server/email";
 import { billTo } from "@/lib/server/hq-docs";
@@ -38,6 +40,8 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const { error } = await searchParams;
   const inv = await db.hqInvoice.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" } }, payments: { orderBy: { date: "asc" } }, creditNotes: { orderBy: { date: "asc" } }, quote: { select: { id: true, number: true } }, salesOrder: { select: { id: true, number: true } } } });
   if (!inv) notFound();
+  const credit = inv.status === "DRAFT" ? await docCredit("invoice", inv.id) : null;
+  const creditBy = inv.creditOkById ? (await db.user.findUnique({ where: { id: inv.creditOkById }, select: { name: true } }))?.name : null;
   const edit = h.can("invoices.edit");
   const pay = h.can("payments.edit");
   const left = inv.totalMinor - inv.paidMinor;
@@ -74,6 +78,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         </div>
       </div>
       <ErrorBanner error={error} />
+      <CreditPanel kind="invoice" id={inv.id} credit={credit} canApprove={h.can("credit.manage")} approvedBy={creditBy} approvedAt={inv.creditOkAt} note={inv.creditOkNote} />
       <ZatcaPanel kind="INVOICE" id={inv.id} draft={inv.status === "DRAFT"} back={`/platform/invoices/${inv.id}`} canEdit={edit} />
       {inv.status !== "DRAFT" && (
         <div className="mb-4 rounded-lg bg-white p-3 text-sm ring-1 ring-slate-200 print:hidden">

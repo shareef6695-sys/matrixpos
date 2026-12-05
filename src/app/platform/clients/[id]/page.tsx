@@ -10,10 +10,14 @@ import { Timeline } from "@/components/hq/Timeline";
 import { FollowUps } from "@/components/hq/FollowUps";
 import { Pill } from "@/components/hq/ui";
 import { saveClient, saveContact } from "@/lib/server/actions/hq-crm";
+import { saveCredit } from "@/lib/server/actions/hq-credit";
+import { creditPosition } from "@/lib/server/hq-credit";
+import { headroom, used } from "@/lib/hq/credit";
 import { currenciesFrom, formatMoney } from "@/lib/hq/money";
 import { INVOICE_STATUS, ORDER_STATUS, QUOTE_STATUS, LEAD_STAGE_LABEL, PROJECT_STATUS, CONTRACT_STATUS } from "@/lib/hq/labels";
 import { fmtDate } from "@/lib/dates";
-import { baseCurrency } from "@/lib/hq/base";
+import { baseCurrency, fmtBase } from "@/lib/hq/base";
+import { minorToInput } from "@/lib/hq/money";
 
 export const metadata = { title: "Client" };
 
@@ -36,6 +40,8 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   });
   if (!c) notFound();
   const people = await hqPeople();
+  const credit = h.can("invoices.view") ? await creditPosition(c.id) : null;
+  const room = credit ? headroom(credit) : null;
   const edit = h.can("clients.edit");
   const owed = new Map<string, number>();
   for (const i of c.invoices) if (i.status === "SENT" || i.status === "PARTIAL") owed.set(i.currency, (owed.get(i.currency) ?? 0) + i.totalMinor - i.paidMinor);
@@ -113,6 +119,28 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           <Timeline notes={c.notesLog} clientId={c.id} canEdit={edit} />
         </div>
         <div className="space-y-6">
+          {credit && (credit.limit !== null || credit.onStop || h.can("credit.manage")) && (
+            <div className="card text-sm">
+              <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Credit</h2>{credit.onStop && <span className="badge bg-red-100 text-red-800">On stop</span>}</div>
+              <dl className="grid grid-cols-2 gap-y-1">
+                <dt className="text-slate-500">Limit</dt><dd className="text-end tabular-nums">{credit.limit === null ? "None" : fmtBase(credit.limit)}</dd>
+                <dt className="text-slate-500">Unpaid invoices</dt><dd className="text-end tabular-nums">{fmtBase(credit.owed)}</dd>
+                <dt className="text-slate-500">On orders, not invoiced</dt><dd className="text-end tabular-nums">{fmtBase(credit.onOrder)}</dd>
+                {room !== null && <><dt className="font-semibold">{room < 0 ? "Over the limit by" : "Still available"}</dt><dd className={`text-end font-semibold tabular-nums ${room < 0 ? "text-red-700" : ""}`}>{fmtBase(Math.abs(room))}</dd></>}
+              </dl>
+              {h.can("credit.manage") && (
+                <details className="mt-3 border-t border-slate-100 pt-3">
+                  <summary className="cursor-pointer text-violet-700">Change the limit</summary>
+                  <ActionForm action={saveCredit} className="mt-2 space-y-2" submit="Save">
+                    <input type="hidden" name="clientId" value={c.id} />
+                    <div><label className="label">Credit limit in {baseCurrency()} (blank for none)</label><input name="limit" className="input" inputMode="decimal" defaultValue={credit.limit === null ? "" : minorToInput(credit.limit, baseCurrency())} /></div>
+                    <label className="flex items-center gap-2"><input type="checkbox" name="onStop" defaultChecked={credit.onStop} /> On stop: no new orders or invoices</label>
+                  </ActionForm>
+                </details>
+              )}
+              {used(credit) > 0 && credit.limit === null && !h.can("credit.manage") && <p className="mt-2 text-xs text-slate-500">No credit limit set.</p>}
+            </div>
+          )}
           <div className="card">
             <h2 className="mb-3 font-semibold">Contacts</h2>
             <ul className="space-y-3 text-sm">

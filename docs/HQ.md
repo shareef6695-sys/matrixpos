@@ -269,6 +269,33 @@ place is the default.
   what is short, and *Top up what's short* fills a transfer from the place with the most to spare (the default place
   first).
 
+
+## Management reports and credit limits
+
+**Management reports** (left menu; owners, managers and Accounts) are in the books' currency:
+
+- **Profit by client, by item and by salesperson** for any period. Sales are invoices sent in the period, less credit
+  notes, before VAT. Cost is what the goods cost when they went out on delivery notes, else the item's average stock
+  cost, else its cost price. Lines with neither (most services) count at no cost and are flagged. A sale counts for the
+  client's owner (the person looking after them), else whoever made the invoice.
+- **Cash-flow forecast**, 4 to 26 weeks from today, starting from the bank balances in the books.
+  - Money in: unpaid invoices on their due dates, orders not yet invoiced, and repeating invoices.
+  - Money out: unpaid bills, purchase orders with no bill yet, and salaries repeated from the last pay run.
+  - Anything overdue counts in the first week. The lowest week is shown.
+- **Aged debtors and credit**: what each client owes by age, what's on orders, their limit and what's still
+  available.
+
+**Credit limits.** On a client page, an owner or manager sets a limit in the books' currency, or puts the client
+*on stop*.
+
+- **What counts as used:** unpaid invoices plus confirmed orders not yet invoiced, with VAT.
+- **What's blocked:** confirming a sales order or sending an invoice that would go over the limit, or anything at
+  all while the client is on stop. The page says by how much.
+- **Manager approval:** an owner or manager can approve that one order or invoice, giving a reason. The reason is
+  shown on it and kept in the audit log.
+- **Invoices made from a sales order** pass, as the order was checked when it was confirmed.
+- **Repeating invoices** that would go over are made as drafts instead of being sent.
+
 ## Purchasing: requests, approvals, purchase orders and 3-way match (ERP cycle, phase 3)
 
 The cycle is purchase request → approval → purchase order → goods received → supplier's bill (3-way match) → payment.
