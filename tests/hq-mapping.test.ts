@@ -136,3 +136,18 @@ describe("shop account mapping", () => {
     expect(Object.entries(AR_ACCOUNTS).filter(([en, ar]) => names(en) !== names(ar))).toEqual([]);
   });
 });
+
+import { HQ_AR_MAPPING } from "@/lib/i18n/hq-ar-mapping";
+import { HQ_AR } from "@/lib/i18n/hq-ar";
+import { MAPPING } from "@/lib/hq/mapping";
+
+describe("HQ account mapping in Arabic", () => {
+  it("has Arabic for every row, help line and section", () => {
+
+    const has = (en: string) => !!(HQ_AR_MAPPING[en] ?? HQ_AR[en]);
+    for (const s of MAPPING) {
+      expect(has(s.title), s.title).toBe(true);
+      for (const r of s.rows) { expect(has(r.label), r.label).toBe(true); if (r.help) expect(has(r.help), r.help).toBe(true); }
+    }
+  });
+});

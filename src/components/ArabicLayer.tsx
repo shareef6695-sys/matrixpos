@@ -81,9 +81,9 @@ export function ArabicLayer() {
         else r.addedNodes.forEach(walk);
       }
     });
-    import("@/lib/i18n/hq-ar").then(({ HQ_AR }) => import("@/lib/i18n/ar").then(({ AR }) => {
+    import("@/lib/i18n/hq-ar").then(({ HQ_AR }) => Promise.all([import("@/lib/i18n/ar"), import("@/lib/i18n/hq-ar-mapping")]).then(([{ AR }, { HQ_AR_MAPPING }]) => {
       if (stopped) return;
-      dict = compile(HQ_AR, AR);
+      dict = compile(HQ_AR, HQ_AR_MAPPING, AR);
       walk(document.body);
       doTitle();
       document.querySelectorAll("[data-tr-wait]").forEach((e) => e.removeAttribute("data-tr-wait"));
