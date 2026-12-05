@@ -228,7 +228,7 @@ export async function saveItem(_: FormState, f: FormData): Promise<FormState> {
   const data = {
     trackStock, serialized, reorderLevel: trackStock ? reorderLevel : null,
     incomeAccountId: income?.id ?? null,
-    name, sku, kind: kind.data, description: opt(f, "description", 2000), unit: str(f, "unit", 20) || "each", currency, priceMinor: price, costMinor: cost,
+    name, nameAr: opt(f, "nameAr", 160), sku, kind: kind.data, description: opt(f, "description", 2000), unit: str(f, "unit", 20) || "each", currency, priceMinor: price, costMinor: cost,
     vendor: opt(f, "vendor", 120), url, active: id ? f.get("active") === "on" : true,
   };
   if (id) {

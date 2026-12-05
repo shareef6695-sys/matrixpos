@@ -35,7 +35,10 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
   return (
     <div>
       <PageHeader title="Stock" sub="Hardware and MEP materials in the warehouse, at average cost. Goods come in on goods received and go out on delivery notes."
-        actions={h.can("stock.edit") ? <><Link href="/platform/stock/receive" className="btn-primary">Receive goods</Link><Link href="/platform/stock/receive?opening=1" className="btn-secondary">Opening stock</Link></> : null} />
+        actions={h.can("stock.edit") || h.can("catalogue.edit") ? <>
+          {h.can("stock.edit") && <><Link href="/platform/stock/receive" className="btn-primary">Receive goods</Link><Link href="/platform/stock/receive?opening=1" className="btn-secondary">Opening stock</Link></>}
+          {h.can("catalogue.edit") && <Link href="/platform/stock/import" className="btn-secondary">Bulk upload items</Link>}
+        </> : null} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Stat label="Stock value" value={fmtBase(total)} sub={`${rows.length} stock item${rows.length === 1 ? "" : "s"}${allValue !== null && allValue !== books ? ` · the books say ${fmtBase(books)}` : ""}`} />
         <Stat label="To reorder" value={String(low)} sub="free stock at or under its reorder level" />
@@ -82,7 +85,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
                 <td className="text-end tabular-nums">{fmtBase(value)}</td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={8} className="text-center text-slate-500">{f === "low" ? "Nothing to reorder." : <>No stock items yet. Add one under <Link href="/platform/catalogue" className="text-violet-700">Items and services</Link>, or with “Create new item” when you receive goods or raise a purchase order.</>}</td></tr>}
+            {!rows.length && <tr><td colSpan={8} className="text-center text-slate-500">{f === "low" ? "Nothing to reorder." : <>No stock items yet. Upload many at once with <Link href="/platform/stock/import" className="text-violet-700">Bulk upload items</Link>, add one under <Link href="/platform/catalogue" className="text-violet-700">Items and services</Link>, or with “Create new item” when you receive goods or raise a purchase order.</>}</td></tr>}
           </tbody>
         </table>
       </div>

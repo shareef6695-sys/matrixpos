@@ -819,6 +819,7 @@ enum HqItemKind {
 model HqItem {
   id              String     @id @default(cuid())
   name            String
+  nameAr          String? // Arabic name (optional)
   sku             String?    @unique
   kind            HqItemKind @default(SERVICE)
   description     String?

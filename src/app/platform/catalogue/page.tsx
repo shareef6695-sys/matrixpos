@@ -16,7 +16,8 @@ function Fields({ i, list, income }: { i?: HqItem; list: string[]; income: { id:
     <>
       {i && <input type="hidden" name="id" value={i.id} />}
       <div className="grid gap-2 sm:grid-cols-2">
-        <div className="sm:col-span-2"><label className="label">Name</label><input name="name" className="input" defaultValue={i?.name} required /></div>
+        <div><label className="label">Name</label><input name="name" className="input" defaultValue={i?.name} required /></div>
+        <div><label className="label">Arabic name (optional)</label><input name="nameAr" dir="rtl" lang="ar" className="input" defaultValue={i?.nameAr ?? ""} /></div>
         <div><label className="label">Type</label><select name="kind" className="input" defaultValue={i?.kind ?? "SERVICE"}>{Object.entries(ITEM_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
         <div><label className="label">Code (optional)</label><input name="sku" className="input" defaultValue={i?.sku ?? ""} /></div>
         <div><label className="label">Currency</label><select name="currency" className="input" defaultValue={i?.currency ?? baseCurrency()}>{list.map((c) => <option key={c}>{c}</option>)}</select></div>
@@ -69,6 +70,11 @@ export default async function Catalogue() {
         </div>
         {edit && (
           <div className="space-y-4">
+            <div className="card h-fit text-sm">
+              <h2 className="mb-1 font-semibold">Many items?</h2>
+              <p className="mb-2 text-slate-600">Add or update them from Excel, with opening stock.</p>
+              <a href="/platform/stock/import" className="btn-secondary">Bulk upload items</a>
+            </div>
             <div className="card h-fit">
               <h2 className="mb-3 font-semibold">Add an item</h2>
               <ActionForm action={saveItem} className="space-y-3" submit="Add" reset><Fields list={list} income={income} /></ActionForm>
