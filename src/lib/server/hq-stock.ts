@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { db } from "./db";
 import { postHq } from "./hq-books";
-import { baseCurrency, hqTz } from "@/lib/hq/base";
+import { baseCurrency } from "@/lib/hq/base";
+import { nextDocNumber } from "./hq-numbers";
 import { toBaseMinor } from "@/lib/hq/money";
 import {
   adjustmentJournal, averageCost, deliverable, deliveryJournal, fromMilli, invoiceable, milli, needsDelivery, orderStatus, receiptJournal, stockValue,
@@ -15,20 +16,9 @@ type Tx = Prisma.TransactionClient | PrismaClient;
 /** Thrown when there isn't the stock, or a serial number doesn't check out. Its message is safe to show. */
 export class StockError extends Error {}
 
-const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-const code = () => Array.from(randomBytes(5), (b) => ALPHABET[b % ALPHABET.length]).join("");
-const year = (at: Date) => at.toLocaleDateString("en-GB", { year: "numeric", timeZone: hqTz() });
-
-/** MPS (sales order), MPD (delivery note) and MPR (goods received) numbers, like the invoices' MPI-2026-K7Q3M. */
-export async function nextStockNumber(kind: "MPS" | "MPD" | "MPR", at = new Date()) {
-  for (;;) {
-    const number = `${kind}-${year(at)}-${code()}`;
-    const taken = kind === "MPS" ? await db.hqSalesOrder.findUnique({ where: { number } })
-      : kind === "MPD" ? await db.hqDeliveryNote.findUnique({ where: { number } })
-      : await db.hqReceipt.findUnique({ where: { number } });
-    if (!taken) return number;
-  }
-}
+/** Sales order (MPS), delivery note (MPD) and goods received (MPR) numbers, from Setup → Number ranges. */
+export const nextStockNumber = (kind: "MPS" | "MPD" | "MPR", at = new Date(), tx: Tx = db) =>
+  nextDocNumber(kind === "MPS" ? "SALES_ORDER" : kind === "MPD" ? "DELIVERY" : "GOODS_RECEIVED", at, tx);
 
 /** Locks the items' rows until the transaction ends, so two people moving the same stock queue up. */
 async function lockItems(tx: Tx, ids: string[]) {

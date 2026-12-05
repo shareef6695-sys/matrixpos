@@ -62,6 +62,7 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
   ] },
   { title: "Setup", icon: "catalogue", items: [
     ["/platform/company", "Company details", "catalogue", "invoices.view"],
+    ["/platform/numbering", "Number ranges", "books", "accounts.view"],
     ["/platform/currencies", "Currencies", "currencies", "invoices.view"],
     ["/platform/team", "HQ staff", "team", "team.manage"],
   ] },
@@ -86,7 +87,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
       search={{
         commands, kinds: searchableKinds(h), userKey: h.userId, endpoint: "/api/hq/search", tone: "violet",
         placeholder: "Search clients, invoices, amounts, pages…", scopeHints: HQ_SCOPE_HINTS,
-        examples: <>Type a name, email, postcode or phone; a number like <code className="rounded bg-slate-100 px-1">MPI-2026</code>; or an amount like <code className="rounded bg-slate-100 px-1">{baseCurrency() === "GBP" ? "£1,250" : "1,250"}</code>. Small typos are fine.</>,
+        examples: <>Type a name, email, postcode or phone; a number like <code className="rounded bg-slate-100 px-1">INV-2026</code>; or an amount like <code className="rounded bg-slate-100 px-1">{baseCurrency() === "GBP" ? "£1,250" : "1,250"}</code>. Small typos are fine.</>,
       }}>
       {children}
       <footer className="pt-10 text-center print:hidden"><PoweredBy /></footer>

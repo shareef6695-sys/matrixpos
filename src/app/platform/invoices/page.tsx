@@ -35,7 +35,7 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
   }));
   return (
     <div>
-      <PageHeader title="Invoices" sub="Invoice numbers follow your MPI format and are shared with the MatrixPOS subscription invoices." actions={h.can("invoices.edit") ? <Link href="/platform/invoices/new" className="btn-primary">New invoice</Link> : null} />
+      <PageHeader title="Invoices" sub="A draft gets its invoice number when it's sent, so the numbers run with no gaps. Set the format under Setup → Number ranges." actions={h.can("invoices.edit") ? <Link href="/platform/invoices/new" className="btn-primary">New invoice</Link> : null} />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{aged.map((a) => <Stat key={a.label} label={a.label} value={fmtBase(a.n)} />)}</div>
       <Tabs base="/platform/invoices" current={TABS.some(([k]) => k === f) ? f : "all"} tabs={TABS} />
       <div className="card overflow-x-auto p-0">

@@ -4,7 +4,8 @@ import { chargesVatOn } from "@/lib/server/hq-vat";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/server/db";
-import { requireHq, hqAudit, nextInvoiceNumber, nextQuoteNumber, publicToken, documentRate, rateFor } from "@/lib/server/hq";
+import { draftInvoiceNumber, issueInvoiceNumber } from "@/lib/server/hq-numbers";
+import { requireHq, hqAudit, nextQuoteNumber, publicToken, documentRate, rateFor } from "@/lib/server/hq";
 import { billTo, emailHqInvoice, emailQuote, settleInvoice } from "@/lib/server/hq-docs";
 import { clientIp, overLimit } from "@/lib/server/ratelimit";
 import { parseLines } from "@/lib/hq/lines";
@@ -100,7 +101,7 @@ export async function quoteToInvoice(f: FormData) {
   const inv = await db.$transaction(async (tx) => {
     const created = await tx.hqInvoice.create({
       data: {
-        number: await nextInvoiceNumber(today), clientId: q.clientId, quoteId: q.id, title: q.title, issueDate: today,
+        number: await draftInvoiceNumber(tx), clientId: q.clientId, quoteId: q.id, title: q.title, issueDate: today,
         dueDate: londonDayStart(addDays(londonDate(today), q.client.paymentDays)), currency: q.currency, perGbp: rate,
         subtotalMinor: q.subtotalMinor, discountMinor: q.discountMinor, taxMinor: q.taxMinor, totalMinor: q.totalMinor,
         notes: q.notes, terms: q.terms, publicToken: publicToken(), createdById: h.userId, ...billTo(q.client),
@@ -149,7 +150,7 @@ export async function saveInvoice(_: FormState, f: FormData): Promise<FormState>
     if (isLocked(r)) return { error: r.locked };
     await hqAudit(h, "invoice.update", { invoiceId: id, total: d.totals.totalMinor, currency: d.currency });
   } else {
-    const inv = await db.hqInvoice.create({ data: { ...data, number: await nextInvoiceNumber(d.issueDate), publicToken: publicToken(), createdById: h.userId, lines: { create: lines } } });
+    const inv = await db.hqInvoice.create({ data: { ...data, number: await draftInvoiceNumber(), publicToken: publicToken(), createdById: h.userId, lines: { create: lines } } });
     invoiceId = inv.id;
     await hqAudit(h, "invoice.create", { invoiceId, total: d.totals.totalMinor, currency: d.currency });
   }
@@ -168,6 +169,9 @@ export async function invoiceAction(f: FormData) {
     if (inv.status === "VOID") return;
     // The bill-to details are fixed as they are on the day it goes out.
     if (inv.status === "DRAFT") {
+      // It takes the next number in the invoice range now, not when the draft was made, so deleted drafts leave no gaps.
+      // If what follows fails, it stays a draft with its number, and can be sent again but not deleted.
+      if (!inv.numberIssuedAt) await db.$transaction((tx) => issueInvoiceNumber(tx, id));
       // Horizon HQ with e-invoicing on: ZATCA clears (or is told about) the invoice before it goes out.
       const e = await einvoice("INVOICE", id, inv.updatedAt);
       if (!e.ok) redirect(`/platform/invoices/${id}?error=${encodeURIComponent(e.error)}`);
@@ -194,6 +198,7 @@ export async function invoiceAction(f: FormData) {
       if (isLocked(r)) msg = r.locked;
     }
   } else if (op === "delete" && inv.status === "DRAFT") {
+    if (inv.numberIssuedAt) redirect(`/platform/invoices/${id}?error=${encodeURIComponent(`${inv.number} has been issued, so it can't be deleted: invoice numbers must have no gaps. Send it, or void it once sent.`)}`);
     await db.$transaction(async (tx) => {
       await releaseInvoiceLines(tx, id);
       await tx.hqQuote.updateMany({ where: { id: inv.quoteId ?? "", status: "INVOICED" }, data: { status: "ACCEPTED" } });

@@ -2,6 +2,7 @@ import "server-only";
 // Fixed assets (ERP phase 5): the register, the monthly depreciation run and disposals.
 import type { HqAsset, Prisma, PrismaClient } from "@prisma/client";
 import { db } from "./db";
+import { nextDocNumber } from "./hq-numbers";
 import { hqBalances, postHq, unpostHq } from "./hq-books";
 import { depreciationFor, depreciationJournal, disposalJournal } from "@/lib/hq/assets";
 import { periodDates } from "@/lib/hq/hr";
@@ -11,10 +12,8 @@ type Tx = Prisma.TransactionClient | PrismaClient;
 
 export class AssetError extends Error {}
 
-export async function nextAssetNumber(tx: Tx = db) {
-  const last = await tx.hqAsset.findFirst({ where: { number: { startsWith: "FA-" } }, orderBy: { number: "desc" }, select: { number: true } });
-  return `FA-${String((last ? Number(last.number.slice(3)) || 0 : 0) + 1).padStart(4, "0")}`;
-}
+/** FA-0001, FA-0002..., or as set under Setup → Number ranges. */
+export const nextAssetNumber = (tx: Tx = db, at = new Date()) => nextDocNumber("ASSET", at, tx);
 
 /** Fixed asset accounts (codes under 1000): cost accounts, and the accumulated depreciation ones. */
 export async function assetAccounts() {

@@ -115,7 +115,7 @@ export async function searchHq(h: HqSession, raw: string): Promise<SearchHit[]> 
     ...extra,
   ];
   const docScore = (d: { number: string; title: string | null; clientId: string; totalMinor: number }) => Math.max(
-    num && d.number.toUpperCase().replace(/-/g, "").includes(num.replace(/-/g, "")) ? (d.number.toUpperCase() === num ? 1 : 0.9) : 0,
+    num && d.number.toUpperCase().replace(/[-/]/g, "").includes(num.replace(/[-/]/g, "")) ? (d.number.toUpperCase() === num ? 1 : 0.9) : 0,
     d.title ? bestScore(text, [[d.title, 0.9]]) : 0,
     (clientScore.get(d.clientId) ?? 0) * 0.75,
     amt !== null && d.totalMinor === Math.abs(amt) ? 0.88 : 0,

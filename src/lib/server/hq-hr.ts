@@ -1,10 +1,10 @@
 import "server-only";
 // HR and payroll (ERP phase 4): numbering, building pay runs from staff records and leave, and their journals.
-import { randomBytes } from "node:crypto";
 import type { HqEmployee, HqPayslip, Prisma, PrismaClient } from "@prisma/client";
 import { db } from "./db";
 import { postHq, unpostHq } from "./hq-books";
-import { hqTz, isSaudiHq } from "@/lib/hq/base";
+import { isSaudiHq } from "@/lib/hq/base";
+import { nextDocNumber } from "./hq-numbers";
 import { londonDate, londonDayStart } from "@/lib/dates";
 import {
   expenseClaimJournal, expensePaidJournal, isLeaving, overlapDays, payrollPaidJournal, payslip, periodDates, saudiPayrollJournal,
@@ -15,24 +15,12 @@ type Tx = Prisma.TransactionClient | PrismaClient;
 
 export class HrError extends Error {}
 
-const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-const code = () => Array.from(randomBytes(5), (b) => ALPHABET[b % ALPHABET.length]).join("");
-const year = (at: Date) => at.toLocaleDateString("en-GB", { year: "numeric", timeZone: hqTz() });
 export const ymdOf = (d: Date | null | undefined) => (d ? londonDate(d) : null);
 
-/** E0001, E0002... */
-export async function nextEmployeeNumber(tx: Tx = db) {
-  const last = await tx.hqEmployee.findFirst({ where: { number: { startsWith: "E" } }, orderBy: { number: "desc" }, select: { number: true } });
-  const n = last ? Number(last.number.slice(1)) || 0 : 0;
-  return `E${String(n + 1).padStart(4, "0")}`;
-}
+/** E0001, E0002..., or as set under Setup → Number ranges. */
+export const nextEmployeeNumber = (tx: Tx = db) => nextDocNumber("EMPLOYEE", new Date(), tx);
 
-export async function nextClaimNumber(at = new Date()) {
-  for (;;) {
-    const number = `MPEX-${year(at)}-${code()}`;
-    if (!(await db.hqExpenseClaim.findUnique({ where: { number } }))) return number;
-  }
-}
+export const nextClaimNumber = (at = new Date(), tx: Tx = db) => nextDocNumber("EXPENSE_CLAIM", at, tx);
 
 /** The staff record linked to someone's HQ sign-in, if any. */
 export const myEmployee = (userId: string) => db.hqEmployee.findUnique({ where: { userId } });
@@ -128,7 +116,7 @@ export async function buildSaudiRun(runId: string, tx: Tx = db, keepUnpaid = fal
   for (const e of staff) {
     const k = kept.get(e.id);
     const s = await slipFor(e, run.period, run.id, { additionsMinor: k?.additionsMinor, otherDeductMinor: k?.otherDeductMinor, unpaidDays: keepUnpaid && k ? k.unpaidDays : null }, tx);
-    await tx.hqPayslip.create({ data: { ...s, runId, additionsNote: k?.additionsNote ?? null, deductNote: k?.deductNote ?? null } });
+    await tx.hqPayslip.create({ data: { ...s, runId, number: k?.number ?? null, additionsNote: k?.additionsNote ?? null, deductNote: k?.deductNote ?? null } });
   }
   await refreshRunTotals(runId, tx);
 }
@@ -162,6 +150,9 @@ export async function postPayRun(runId: string, userId: string, tx: Tx) {
   const lines = run.kind === "SAUDI" ? saudiPayrollJournal(slips) : ukPayrollJournal(slips);
   await postHq(tx, { date: run.payDate, source: "PAYRUN", sourceId: run.id, reference: `Payroll ${run.period}`, memo: `Payroll for ${run.period}`, userId, lines });
   await tx.hqPayRun.update({ where: { id: runId }, data: { status: "POSTED", postedAt: new Date(), postedById: userId } });
+  // Payslips get their numbers the first time the run goes into the books; reopening keeps them.
+  const unnumbered = await tx.hqPayslip.findMany({ where: { runId, number: null }, orderBy: { name: "asc" }, select: { id: true } });
+  for (const s of unnumbered) await tx.hqPayslip.update({ where: { id: s.id }, data: { number: await nextDocNumber("PAYSLIP", run.payDate, tx) } });
 }
 
 /** Takes a pay run back out of the books (before it's paid), so it can be changed. */
