@@ -1,5 +1,5 @@
 import { fmtDate } from "@/lib/dates";
-import { registrationLine } from "@/lib/legal";
+import { printedRegistration } from "@/lib/legal";
 import { companyDetails } from "@/lib/server/company";
 import { formatMoney } from "@/lib/hq/money";
 import { isSaudiHq } from "@/lib/hq/base";
@@ -44,6 +44,10 @@ export function taxDoc(d: DocData, sellerName: string, vatNumber: string | null 
   return { saudi, qrText, arabic, heading };
 }
 
+/** Bank details go on quotes and on invoices with something left to pay. */
+export const showBank = (d: DocData, due: number) =>
+  (d.kind === "quote" && d.status !== "DECLINED") || (d.kind === "invoice" && due > 0 && d.status !== "VOID");
+
 /** A printable A4 quote or invoice. Print → Save as PDF downloads it. */
 export async function HqDocument({ d }: { d: DocData }) {
   const s = await companyDetails();
@@ -53,6 +57,7 @@ export async function HqDocument({ d }: { d: DocData }) {
   const anyTax = d.lines.some((l) => Number(l.taxPct) > 0);
   const { saudi, qrText, arabic, heading } = taxDoc(d, s.name, s.vatNumber, paid);
   const qr = qrText ? qrPath(qrText) : null;
+  const registration = printedRegistration(s.companyNumber, s.country);
   return (
     <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
       <div className="flex flex-wrap items-start justify-between gap-6">
@@ -61,7 +66,7 @@ export async function HqDocument({ d }: { d: DocData }) {
           {isSaudiHq() && LEGAL.companyAr && <div className="text-lg font-semibold text-violet-800" dir="rtl" lang="ar">{LEGAL.companyAr}</div>}
           {s.address.map((l) => <div key={l}>{l}</div>)}
           {[s.email, s.phone, s.website].filter(Boolean).map((l) => <div key={l}>{l}</div>)}
-          {s.companyNumber && <div>{registrationLine(s.companyNumber, s.country)}</div>}
+          {registration && <div>{registration}</div>}
           {s.vatNumber && <div>VAT no. {s.vatNumber}{saudi && <span lang="ar"> · الرقم الضريبي</span>}</div>}
         </div>
         <div className="text-end">
@@ -124,9 +129,9 @@ export async function HqDocument({ d }: { d: DocData }) {
 
       {!d.taxMinor && !s.chargeVat && <p className="mt-6 text-xs text-slate-500">{s.name} is not registered for VAT, so no VAT is charged.</p>}
       {d.notes && <div className="mt-6 whitespace-pre-line">{d.notes}</div>}
-      {d.kind === "invoice" && due > 0 && d.status !== "VOID" && s.bank.length > 0 && (
+      {showBank(d, due) && s.bank.length > 0 && (
         <div className="mt-8 rounded-lg bg-slate-50 p-4 print:border print:border-slate-300">
-          <div className="font-semibold">How to pay</div>
+          <div className="font-semibold">{d.kind === "quote" ? "Bank details" : "How to pay"}</div>
           <p className="mt-1">By bank transfer, using <b>{d.number}</b> as the reference.</p>
           <div className="mt-2">{s.bank.map((l) => <div key={l}>{l}</div>)}</div>
         </div>

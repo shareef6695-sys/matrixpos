@@ -27,6 +27,14 @@ export function registrationLine(number: string, country: CountryCode = sellerCo
   return `Trade licence no. ${number}`;
 }
 
+/**
+ * The registration line printed on invoices, quotes and other documents. UK companies must show their company
+ * number on them; a Saudi CR number is left off the printout (it stays in the ZATCA e-invoice XML).
+ */
+export function printedRegistration(number: string, country: CountryCode = sellerCountry()) {
+  return country === "GB" ? registrationLine(number, country) : "";
+}
+
 /** The name of the platform owner's back office (/platform): HQ_NAME, e.g. "Horizon HQ" on the GCC site. */
 export const hqName = () => env("HQ_NAME") || "Matrix HQ";
 

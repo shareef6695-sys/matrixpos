@@ -1,7 +1,7 @@
 import type { SubscriptionInvoice } from "@prisma/client";
 import { Logo } from "./Logo";
 import { COUNTRIES, formatMoney, toDecimal, type CurrencyCode } from "@/lib/region";
-import { registrationLine, seller } from "@/lib/legal";
+import { printedRegistration, seller } from "@/lib/legal";
 import { qrPath } from "@/lib/qr";
 import { zatcaQr } from "@/lib/zatca/qr";
 import { fmtDate } from "@/lib/dates";
@@ -29,7 +29,7 @@ export async function InvoiceDocument({ inv }: { inv: SubscriptionInvoice }) {
           {saudi && s.nameAr && <div dir="rtl" className="font-semibold">{s.nameAr}</div>}
           {s.address.map((l) => <div key={l}>{l}</div>)}
           {[s.email, s.phone, s.website].filter(Boolean).map((l) => <div key={l}>{l}</div>)}
-          {s.companyNumber && <div>{registrationLine(s.companyNumber, s.country)}</div>}
+          {printedRegistration(s.companyNumber, s.country) && <div>{printedRegistration(s.companyNumber, s.country)}</div>}
           {s.vatNumber && <div>{saudi ? "VAT registration no. / الرقم الضريبي" : "VAT no."} {s.vatNumber}</div>}
         </div>
         <div className="text-end">
