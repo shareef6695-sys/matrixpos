@@ -10,15 +10,14 @@ import { nextDocNumber } from "@/lib/server/hq-numbers";
 import { requireHq, hqAudit, documentRate, nextCreditNumber, publicToken } from "@/lib/server/hq";
 import { settleInvoice } from "@/lib/server/hq-docs";
 import {
-  HqLockedError, assertOpen, bankAccount, bankAmount, ensureHqChart, postBill, postBillPayment, postCreditNote, postHq, postPayment, unpostHq,
+  HqLockedError, assertOpen, bankAccount, bankAmount, ensureHqChart, postBill, postBillPayment, postCreditNote, postHq, unpostHq,
 } from "@/lib/server/hq-books";
-import { importKeys, statementDate } from "@/lib/server/hq-bank";
 import { runRecurring } from "@/lib/server/hq-recurring";
-import { bankLineJournal, isBalanced, type HqLineDraft } from "@/lib/hq/books";
+import { settleBill } from "@/lib/server/hq-bills";
+import { isBalanced, type HqLineDraft } from "@/lib/hq/books";
 import { parseBillLines } from "@/lib/hq/bill-lines";
-import { parseStatement } from "@/lib/hq/bank-csv";
 import { parseLines } from "@/lib/hq/lines";
-import { isCurrency, minorDigits, parseMoney } from "@/lib/hq/money";
+import { isCurrency, parseMoney } from "@/lib/hq/money";
 import { allocate } from "@/lib/pos/money";
 import { seller } from "@/lib/legal";
 import { londonDate, londonDayStart } from "@/lib/dates";
@@ -187,13 +186,6 @@ export async function quickSupplier(f: FormData): Promise<{ error: string } | { 
 }
 
 // ---------------- Bills and expenses ----------------
-
-async function settleBill(tx: Prisma.TransactionClient, id: string) {
-  const b = await tx.hqBill.findUniqueOrThrow({ where: { id }, include: { payments: true } });
-  if (b.status === "VOID") return b;
-  const paid = b.payments.reduce((n, p) => n + p.amountMinor, 0);
-  return tx.hqBill.update({ where: { id }, data: { paidMinor: paid, status: paid >= b.totalMinor ? "PAID" : paid > 0 ? "PARTIAL" : "OPEN" } });
-}
 
 async function checkBank(id: string | null, docCurrency: string, amountMinor: number, gbpPence: number) {
   const bank = await bankAccount(db, id);
@@ -450,152 +442,4 @@ export async function recurringAction(f: FormData) {
     if (!out.made) back(path, "Nothing is due yet. Invoices are made on their next date.");
   } else return;
   revalidatePath(path);
-}
-
-// ---------------- Bank statements ----------------
-
-export async function importStatement(_: FormState, f: FormData): Promise<FormState> {
-  const h = await requireHq("accounts.edit");
-  const account = await db.hqAccount.findFirst({ where: { id: str(f, "accountId", 40), isBank: true } });
-  if (!account) return { error: "Bank account not found" };
-  const file = f.get("file");
-  if (!(file instanceof File) || !file.size) return { error: "Choose the CSV file you downloaded from your bank" };
-  if (file.size > 950_000) return { error: "That file is over 1 MB. Download a shorter date range." };
-  const parsed = parseStatement(await file.text(), account.currency);
-  if ("error" in parsed) return { error: parsed.error };
-  const keys = importKeys(account.id, parsed.lines);
-  const res = await db.hqBankTxn.createMany({
-    data: parsed.lines.map((l, i) => ({ accountId: account.id, date: statementDate(l.date), description: l.description, amountMinor: l.amountMinor, importKey: keys[i] })),
-    skipDuplicates: true,
-  });
-  const dupes = parsed.lines.length - res.count;
-  await hqAudit(h, "bank.import", { accountId: account.id, added: res.count, duplicates: dupes });
-  revalidatePath(`/platform/bank/${account.id}`);
-  return { ok: `${res.count} line${res.count === 1 ? "" : "s"} added${dupes ? `, ${dupes} already imported` : ""}${parsed.skipped ? `, ${parsed.skipped} skipped (no date or amount)` : ""}` };
-}
-
-async function txnFor(f: FormData) {
-  const t = await db.hqBankTxn.findUnique({ where: { id: str(f, "txnId", 40) }, include: { account: true } });
-  return t && t.status === "UNMATCHED" ? t : null;
-}
-
-const bankPath = (t: { accountId: string }) => `/platform/bank/${t.accountId}`;
-
-/** Ticks a statement line off against an entry already in the books. */
-export async function matchTxn(f: FormData) {
-  const h = await requireHq("accounts.edit");
-  const t = await txnFor(f);
-  if (!t) return;
-  const j = await db.hqJournal.findUnique({ where: { id: str(f, "journalId", 40) }, include: { lines: true, bankTxn: true } });
-  if (!j || j.bankTxn || !j.lines.some((l) => l.accountId === t.accountId && l.foreignMinor === t.amountMinor)) back(bankPath(t), "That entry doesn't match this line");
-  await db.hqBankTxn.update({ where: { id: t.id }, data: { status: "MATCHED", journalId: j!.id } });
-  await hqAudit(h, "bank.match", { txnId: t.id });
-  revalidatePath(bankPath(t));
-}
-
-/** Puts a statement line straight to an account (bank fees, a subscription, interest, a transfer). */
-export async function createFromTxn(f: FormData) {
-  const h = await requireHq("accounts.edit");
-  const t = await txnFor(f);
-  if (!t) return;
-  const other = await db.hqAccount.findFirst({ where: { id: str(f, "accountId", 40), archived: false, NOT: { id: t.accountId } } });
-  if (!other) back(bankPath(t), "Choose what this line was for");
-  if (other!.isBank && other!.currency !== t.account.currency) back(bankPath(t), "A transfer between bank accounts in different currencies needs a manual journal");
-  const rate = t.account.currency === baseCurrency() ? 1 : await documentRate(t.account.currency, str(f, "perGbp", 30), t.date);
-  if (typeof rate === "string") back(bankPath(t), rate as string);
-  const gbp = toBase(t.amountMinor, t.account.currency, rate as number);
-  const description = str(f, "description", 200) || t.description;
-  const lines = bankLineJournal({ gbpPence: gbp, foreignMinor: t.amountMinor, bank: { id: t.accountId }, other: { id: other!.id }, description });
-  if (other!.isBank) lines[1] = { ...lines[1], foreignMinor: -t.amountMinor };
-  const msg = await locked(() => db.$transaction(async (tx) => {
-    const j = await postHq(tx, { date: t.date, source: "BANK", sourceId: t.id, reference: null, memo: description, userId: h.userId, lines });
-    if (j) await tx.hqBankTxn.update({ where: { id: t.id }, data: { status: "MATCHED", journalId: j.id } });
-  }));
-  if (msg) back(bankPath(t), msg);
-  await hqAudit(h, "bank.create", { txnId: t.id });
-  revalidatePath(bankPath(t));
-}
-
-/** Money in on the statement is a client paying an invoice: records the payment and matches it. */
-export async function receiveTxn(f: FormData) {
-  const h = await requireHq("payments.edit");
-  const t = await txnFor(f);
-  if (!t || t.amountMinor <= 0) return;
-  const inv = await db.hqInvoice.findUnique({ where: { id: str(f, "invoiceId", 40) } });
-  if (!inv || (inv.status !== "SENT" && inv.status !== "PARTIAL")) back(bankPath(t), "Choose an unpaid invoice");
-  const i = inv!;
-  const rate = await documentRate(i.currency, "", t.date);
-  if (typeof rate === "string") back(bankPath(t), rate as string);
-  // The amount against the invoice is in its currency: the bank line itself if they match, otherwise the base currency converted.
-  let amount: number, gbp: number;
-  if (t.account.currency === i.currency) { amount = t.amountMinor; gbp = toBase(amount, i.currency, rate as number); }
-  else if (t.account.currency === baseCurrency()) { gbp = t.amountMinor; amount = Math.round((gbp / 10 ** minorDigits(baseCurrency())) * (rate as number) * 10 ** minorDigits(i.currency)); }
-  else return back(bankPath(t), `This account is in ${t.account.currency} and the invoice is in ${i.currency}`);
-  amount = Math.min(amount, i.totalMinor - i.paidMinor);
-  if (amount <= 0) back(bankPath(t), "Nothing is left to pay on that invoice");
-  const msg = await locked(() => db.$transaction(async (tx) => {
-    const p = await tx.hqPayment.create({ data: { invoiceId: i.id, date: t.date, amountMinor: amount, perGbp: rate as number, gbpPence: gbp, method: "BANK", bankAccountId: t.accountId, reference: t.description.slice(0, 120), userId: h.userId } });
-    await settleInvoice(tx, i.id);
-    await postPayment(tx, p.id, h.userId);
-    const j = await tx.hqJournal.findUniqueOrThrow({ where: { source_sourceId: { source: "PAYMENT", sourceId: p.id } } });
-    await tx.hqBankTxn.update({ where: { id: t.id }, data: { status: "MATCHED", journalId: j.id } });
-  }));
-  if (msg) back(bankPath(t), msg);
-  await hqAudit(h, "bank.receive", { txnId: t.id, invoiceId: i.id });
-  revalidatePath(bankPath(t));
-}
-
-/** Money out on the statement is paying a supplier's bill: records the payment and matches it. */
-export async function payFromTxn(f: FormData) {
-  const h = await requireHq("accounts.edit");
-  const t = await txnFor(f);
-  if (!t || t.amountMinor >= 0) return;
-  const b = await db.hqBill.findUnique({ where: { id: str(f, "billId", 40) } });
-  if (!b || (b.status !== "OPEN" && b.status !== "PARTIAL")) back(bankPath(t), "Choose an unpaid bill");
-  const bill = b!;
-  if (bill.matchStatus === "HELD") back(bankPath(t), "That bill is on hold: it doesn't match its purchase order. The owner has to release it first.");
-  const out = -t.amountMinor;
-  const rate = await documentRate(bill.currency, "", t.date);
-  if (typeof rate === "string") back(bankPath(t), rate as string);
-  let amount: number, gbp: number;
-  if (t.account.currency === bill.currency) { amount = out; gbp = toBase(amount, bill.currency, rate as number); }
-  else if (t.account.currency === baseCurrency()) { gbp = out; amount = Math.round((gbp / 10 ** minorDigits(baseCurrency())) * (rate as number) * 10 ** minorDigits(bill.currency)); }
-  else return back(bankPath(t), `This account is in ${t.account.currency} and the bill is in ${bill.currency}`);
-  amount = Math.min(amount, bill.totalMinor - bill.paidMinor);
-  if (amount <= 0) back(bankPath(t), "Nothing is left to pay on that bill");
-  const msg = await locked(() => db.$transaction(async (tx) => {
-    const p = await tx.hqBillPayment.create({ data: { billId: bill.id, date: t.date, amountMinor: amount, perGbp: rate as number, gbpPence: gbp, bankAccountId: t.accountId, reference: t.description.slice(0, 120), userId: h.userId } });
-    await postBillPayment(tx, p.id, h.userId);
-    await settleBill(tx, bill.id);
-    const j = await tx.hqJournal.findUniqueOrThrow({ where: { source_sourceId: { source: "BILL_PAYMENT", sourceId: p.id } } });
-    await tx.hqBankTxn.update({ where: { id: t.id }, data: { status: "MATCHED", journalId: j.id } });
-  }));
-  if (msg) back(bankPath(t), msg);
-  await hqAudit(h, "bank.pay", { txnId: t.id, billId: bill.id });
-  revalidatePath(bankPath(t));
-}
-
-export async function ignoreTxn(f: FormData) {
-  const h = await requireHq("accounts.edit");
-  const t = await db.hqBankTxn.findUnique({ where: { id: str(f, "txnId", 40) } });
-  if (!t) return;
-  const undo = t.status === "IGNORED";
-  if (t.status === "MATCHED") return;
-  await db.hqBankTxn.update({ where: { id: t.id }, data: { status: undo ? "UNMATCHED" : "IGNORED" } });
-  await hqAudit(h, undo ? "bank.unignore" : "bank.ignore", { txnId: t.id });
-  revalidatePath(bankPath(t));
-}
-
-/** Un-ticks a matched line. If the entry was made from the line itself, that entry is removed too. */
-export async function unmatchTxn(f: FormData) {
-  const h = await requireHq("accounts.edit");
-  const t = await db.hqBankTxn.findUnique({ where: { id: str(f, "txnId", 40) }, include: { journal: true } });
-  if (!t || t.status !== "MATCHED") return;
-  const msg = await locked(() => db.$transaction(async (tx) => {
-    if (t.journal?.source === "BANK") await unpostHq(tx, "BANK", t.id);
-    await tx.hqBankTxn.update({ where: { id: t.id }, data: { status: "UNMATCHED", journalId: null } });
-  }));
-  if (msg) back(bankPath(t), msg);
-  await hqAudit(h, "bank.unmatch", { txnId: t.id });
-  revalidatePath(bankPath(t));
 }

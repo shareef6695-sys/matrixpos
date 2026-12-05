@@ -127,10 +127,12 @@ describe("bank statement CSVs", () => {
     const r = parseStatement(csv, "GBP");
     if ("error" in r) throw new Error(r.error);
     expect(r.lines).toEqual([
-      { date: "2026-11-27", description: "ACME LTD MPI-2026-K7Q3M · FPI", amountMinor: 125000 },
-      { date: "2026-11-26", description: "GITHUB.COM · DEB", amountMinor: -1584 },
-      { date: "2026-11-25", description: "HMRC NDDS · DD", amountMinor: -120000 },
+      { date: "2026-11-27", description: "ACME LTD MPI-2026-K7Q3M · FPI", amountMinor: 125000, balanceMinor: 432110 },
+      { date: "2026-11-26", description: "GITHUB.COM · DEB", amountMinor: -1584, balanceMinor: 307110 },
+      { date: "2026-11-25", description: "HMRC NDDS · DD", amountMinor: -120000, balanceMinor: 308694 },
     ]);
+    // Newest first, so the closing balance is the top line's.
+    expect(r.closing).toEqual({ date: "2026-11-27", balanceMinor: 432110 });
   });
 
   it("reads a single signed Amount column (Monzo, Starling, Wise)", () => {

@@ -1178,9 +1178,11 @@ model HqAccount {
   archived    Boolean     @default(false)
   createdAt   DateTime    @default(now())
 
-  lines    HqJournalLine[]
-  bankTxns HqBankTxn[]
-  items    HqItem[]
+  lines          HqJournalLine[]
+  bankTxns       HqBankTxn[]
+  items          HqItem[]
+  bankStatements HqBankStatement[]
+  bankRules      HqBankRule[]      @relation("BankRuleTarget")
 }
 
 model HqJournal {
@@ -1254,9 +1256,9 @@ model HqSettings {
   bankDetails    String? // one line per row
   // The company logo (Accounts → Company details), shown on printed documents, their PDFs and the HQ header.
   // Kept in the database so it works the same on Vercel and the self-hosted Riyadh server. PNG or JPEG, up to 512 KB.
-  logo          Bytes?
-  logoType      String? // image/png or image/jpeg
-  logoUpdatedAt DateTime? // also busts the browser's cache of /api/hq/logo
+  logo           Bytes?
+  logoType       String? // image/png or image/jpeg
+  logoUpdatedAt  DateTime? // also busts the browser's cache of /api/hq/logo
 
   // Horizon HQ (Saudi): how often VAT returns are due (1 = monthly, 3 = quarterly), and ZATCA e-invoicing.
   vatPeriodMonths Int?
@@ -1447,19 +1449,68 @@ enum HqBankTxnStatus {
  * A line from a bank statement, waiting to be matched to the books.
  */
 model HqBankTxn {
-  id          String          @id @default(cuid())
-  account     HqAccount       @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  accountId   String
-  date        DateTime
-  description String
-  amountMinor Int // signed: money in is positive
-  importKey   String          @unique // so the same line imported twice is skipped
-  status      HqBankTxnStatus @default(UNMATCHED)
-  journal     HqJournal?      @relation(fields: [journalId], references: [id], onDelete: SetNull)
-  journalId   String?         @unique
-  createdAt   DateTime        @default(now())
+  id           String           @id @default(cuid())
+  account      HqAccount        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  accountId    String
+  date         DateTime
+  description  String
+  amountMinor  Int // signed: money in is positive
+  importKey    String           @unique // so the same line imported twice is skipped
+  status       HqBankTxnStatus  @default(UNMATCHED)
+  journal      HqJournal?       @relation(fields: [journalId], references: [id], onDelete: SetNull)
+  journalId    String?          @unique
+  reference    String? // the bank's own reference, when the file has one
+  balanceMinor Int? // the running balance after this line, when the file has one
+  statement    HqBankStatement? @relation(fields: [statementId], references: [id], onDelete: SetNull)
+  statementId  String?
+  matchedBy    String? // USER, AUTO (an entry already in the books), RULE (a bank rule) or SUGGESTED (an invoice or bill)
+  createdAt    DateTime         @default(now())
 
   @@index([accountId, status, date])
+}
+
+/**
+ * One uploaded statement file, and the balance the bank says the account had at its end, for the reconciliation.
+ * A balance typed in by hand is a statement with no file.
+ */
+model HqBankStatement {
+  id           String    @id @default(cuid())
+  account      HqAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  accountId    String
+  fileName     String?
+  format       String // CSV, XLSX, MT940 or MANUAL
+  fromDate     DateTime?
+  toDate       DateTime?
+  closingDate  DateTime?
+  closingMinor Int? // in the account's currency
+  lineCount    Int       @default(0)
+  added        Int       @default(0)
+  autoMatched  Int       @default(0)
+  userId       String?
+  createdAt    DateTime  @default(now())
+
+  txns HqBankTxn[]
+
+  @@index([accountId, closingDate])
+}
+
+/**
+ * "Lines whose text contains X go to account Y": bank fees, STC, GOSI, rent. Applied when a statement is imported and
+ * when auto-match runs.
+ */
+model HqBankRule {
+  id              String    @id @default(cuid())
+  contains        String
+  direction       String    @default("ANY") // IN, OUT or ANY
+  bankAccountId   String? // only for this bank account; blank for all
+  targetAccount   HqAccount @relation("BankRuleTarget", fields: [targetAccountId], references: [id], onDelete: Cascade)
+  targetAccountId String
+  description     String? // what to write in the books; blank uses the line's text
+  active          Boolean   @default(true)
+  timesUsed       Int       @default(0)
+  lastUsedAt      DateTime?
+  createdById     String?
+  createdAt       DateTime  @default(now())
 }
 
 // ---------------- Matrix HQ: projects, time and contracts (phase 3) ----------------
