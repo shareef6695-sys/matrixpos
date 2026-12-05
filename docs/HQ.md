@@ -317,6 +317,30 @@ Clients see their own account at `/portal`, in the HQ company's name (Matrix Inf
 - **Access.** Each contact shows when they last used the portal. *Switch portal off* signs them out at once and
   stops their links working.
 
+## Arabic interface
+
+HQ (Matrix HQ and Horizon HQ) and the customer portal can be used in Arabic. The language switch (it shows **العربية** or **English**) sits in
+the top bar of HQ (in the menu footer on a phone) and at the top of the portal; the choice is kept in the `lang` cookie,
+the same one the shop screens use.
+
+- **Right to left.** With Arabic chosen the page is `dir="rtl"`: the menu moves to the right, flyouts and chevrons
+  flip, and tables read from the right. Spacing uses start/end (`ms-`, `pe-`, `start-`, `border-e`) so it mirrors.
+- **How text is translated.** Screens are written in English. `src/components/ArabicLayer.tsx` swaps each piece of
+  text on the page (and `placeholder`, `title`, `aria-label`) for its Arabic once the page loads, and again whenever
+  something on it changes. The dictionary is `src/lib/i18n/hq-ar.ts` (about 2,600 entries) on top of the shop's
+  `src/lib/i18n/ar.ts`. `{a}`, `{b}`… in a key match any text, which is itself translated when it can be, so
+  "Invoice {a} is overdue" covers every invoice number. Neighbouring text pieces that React renders separately
+  (`{n} lines`) are matched as one phrase. Dates like "05 Dec 2026" get Arabic month names. Anything not in the
+  dictionary simply stays in English; there is no error.
+- **What stays as it is.** Names, numbers, amounts, codes and anything in `font-mono` are left alone. Quotes,
+  invoices, credit notes and the other documents (`HqDocument`, marked `data-no-tr`) keep their own layout and
+  language rules, because they go to the client and to ZATCA. Emails and PDFs are not translated.
+- **No flash of English.** Pages rendered in Arabic are hidden for at most a moment until the first pass is done
+  (`data-tr-wait`, with a 1.2 s fallback so a page is never left blank).
+- **Adding a translation.** Add the English text exactly as it appears on screen, with `{a}`, `{b}` for the parts
+  that change, and its Arabic to `hq-ar.ts`. The Arabic may leave out a placeholder (a plural "s") but never add
+  one; `tests/hq-arabic.test.ts` checks that.
+
 ## Purchasing: requests, approvals, purchase orders and 3-way match (ERP cycle, phase 3)
 
 The cycle is purchase request → approval → purchase order → goods received → supplier's bill (3-way match) → payment.

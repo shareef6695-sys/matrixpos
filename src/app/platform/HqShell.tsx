@@ -6,6 +6,8 @@ import { Logo } from "@/components/Logo";
 import { logout } from "@/lib/server/actions/auth";
 import { openSearch, revealHash, SearchPalette, type SearchConfig } from "@/components/search/SearchPalette";
 import { SearchButton } from "@/components/search/SearchButton";
+import { LangSwitch, useLang } from "@/components/I18n";
+import { ArabicLayer } from "@/components/ArabicLayer";
 
 export interface NavGroup { title: string | null; icon: IconName; items: { href: string; label: string; icon: IconName }[] }
 export type IconName = "home" | "leads" | "clients" | "quotes" | "invoices" | "currencies" | "catalogue" | "team" | "shops" | "recurring" | "bank" | "bills" | "suppliers" | "books" | "reports" | "projects" | "time" | "contracts";
@@ -55,6 +57,7 @@ export function HqShell({ brand = "Matrix HQ", logoUrl = null, groups, who, isOw
   groups: NavGroup[]; who: string; isOwner: boolean; initialCollapsed: boolean; search: SearchConfig; children: React.ReactNode;
 }) {
   const path = usePathname();
+  const lang = useLang();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [open, setOpen] = useState(false);
   // eslint-disable-next-line @next/next/no-img-element -- a small same-origin image
@@ -125,7 +128,7 @@ export function HqShell({ brand = "Matrix HQ", logoUrl = null, groups, who, isOw
             <button type="button" onClick={() => setExpanded(isOpen ? null : g.title)} aria-expanded={isOpen} className={`${cls} px-3`}>
               <Icon name={g.icon} />
               <span className="flex-1 truncate text-start">{g.title}</span>
-              <Icon name="chevron" className={`h-4 w-4 text-slate-400 transition-transform ${isOpen ? "rotate-90" : ""}`} />
+              <Icon name="chevron" className={`h-4 w-4 text-slate-400 transition-transform ${isOpen ? "rotate-90" : "rtl:rotate-180"}`} />
             </button>
             {isOpen && <div className="mb-1 mt-0.5 space-y-0.5">{g.items.map((it) => <div key={it.href}>{link(it, false, true, onPick)}</div>)}</div>}
           </div>
@@ -138,7 +141,7 @@ export function HqShell({ brand = "Matrix HQ", logoUrl = null, groups, who, isOw
     const g = groups.find((x) => x.title === fly.title);
     if (!g) return null;
     return (
-      <div data-flyout className="fixed left-[72px] z-50 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg print:hidden" style={{ top: Math.min(fly.top, (typeof window === "undefined" ? 800 : window.innerHeight) - 48 - g.items.length * 36) }}>
+      <div data-flyout className="fixed start-[72px] z-50 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg print:hidden" style={{ top: Math.min(fly.top, (typeof window === "undefined" ? 800 : window.innerHeight) - 48 - g.items.length * 36) }}>
         <div className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{g.title}</div>
         {g.items.map((it) => (
           <Link key={it.href} href={it.href} onClick={() => setFly(null)} aria-current={active(it.href) ? "page" : undefined}
@@ -151,6 +154,7 @@ export function HqShell({ brand = "Matrix HQ", logoUrl = null, groups, who, isOw
   const footer = (compact: boolean) => (
     <div className={`border-t border-slate-200 p-3 text-sm ${compact ? "space-y-2 text-center" : "space-y-2"}`}>
       {!compact && <div className="truncate px-1 text-xs text-slate-500">{who}</div>}
+      <div className="lg:hidden"><LangSwitch className="px-1 text-xs font-semibold text-slate-600 hover:text-slate-900" /></div>
       {isOwner && <Link href="/admin" title="My shop" className={`block rounded-lg px-1 py-1 font-semibold text-slate-700 hover:text-slate-900 ${compact ? "text-xs" : ""}`}>{compact ? "Shop" : "My shop"}</Link>}
       <form action={logout}>
         {compact
@@ -161,15 +165,15 @@ export function HqShell({ brand = "Matrix HQ", logoUrl = null, groups, who, isOw
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 lg:flex">
+    <div className="min-h-screen bg-slate-50 lg:flex" data-tr-wait={lang === "ar" ? "" : undefined}>
       {/* Desktop sidebar */}
-      <aside className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 print:hidden lg:flex ${collapsed ? "w-[68px]" : "w-60"}`}>
+      <aside className={`sticky top-0 hidden h-screen shrink-0 flex-col border-e border-slate-200 bg-white transition-[width] duration-200 print:hidden lg:flex ${collapsed ? "w-[68px]" : "w-60"}`}>
         <div className={`flex items-center border-b border-slate-200 py-3 ${collapsed ? "flex-col gap-2 px-2" : "justify-between px-4"}`}>
           <Link href="/platform/home" className="flex items-center gap-2" title={brand}>
             {collapsed ? <span className="badge bg-violet-100 text-violet-800">HQ</span> : <>{mark}<span className="badge bg-violet-100 text-violet-800">HQ</span></>}
           </Link>
           <button type="button" onClick={toggle} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label={collapsed ? "Expand menu" : "Collapse menu"} title={collapsed ? "Expand menu" : "Collapse menu"} aria-expanded={!collapsed}>
-            <Icon name="collapse" className={`h-5 w-5 transition-transform ${collapsed ? "rotate-180" : ""}`} />
+            <Icon name="collapse" className={`h-5 w-5 transition-transform ${collapsed ? "rotate-180 rtl:rotate-0" : "rtl:rotate-180"}`} />
           </button>
         </div>
         {nav(collapsed)}
@@ -205,9 +209,11 @@ export function HqShell({ brand = "Matrix HQ", logoUrl = null, groups, who, isOw
         <div className="sticky top-0 z-30 hidden border-b border-slate-200 bg-white/90 backdrop-blur print:hidden lg:block">
           <div className="mx-auto flex w-full max-w-7xl items-center px-6 py-2.5">
             <SearchButton label="Search clients, invoices, amounts, pages…" className="max-w-md" />
+            <LangSwitch className="ms-auto rounded-lg px-2 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900" />
           </div>
         </div>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 print:p-0">{children}</main>
+        <ArabicLayer />
       </div>
     </div>
   );

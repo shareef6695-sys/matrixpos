@@ -60,7 +60,7 @@ export async function HqDocument({ d }: { d: DocData }) {
   const qr = qrText ? qrPath(qrText) : null;
   const registration = printedRegistration(s.companyNumber, s.country);
   return (
-    <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
+    <div data-no-tr dir="ltr" className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div>
           <CompanyLogo url={s.logoUrl} name={s.name} />

@@ -36,3 +36,7 @@ body { background: #f8fafc; color: #0f172a; -webkit-tap-highlight-color: transpa
   .print-area { position: absolute; left: 0; top: 0; width: 74mm; font-family: ui-monospace, monospace; font-size: 11px; color: #000; }
   .no-print { display: none !important; }
 }
+
+/* Arabic HQ and portal: hide the English for a moment while the page is put into Arabic (never longer than 1.2s). */
+html[lang="ar"] [data-tr-wait] { visibility: hidden; animation: tr-show 0s linear 1.2s forwards; }
+@keyframes tr-show { to { visibility: visible; } }
