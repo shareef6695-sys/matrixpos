@@ -8,6 +8,7 @@ import { isCurrency, parseMoney } from "@/lib/hq/money";
 import { londonDayStart } from "@/lib/dates";
 import { STARTER_CATALOGUE } from "@/lib/hq/starter-catalogue";
 import { LEAD_STAGES } from "@/lib/hq/labels";
+import { closedAtFor, FOLLOW_UP_KINDS } from "@/lib/hq/crm";
 import type { FormState } from "./auth";
 import { baseCurrency, isSaudiHq, oneBase } from "@/lib/hq/base";
 
@@ -132,21 +133,30 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   if (e === undefined) return { error: "Enter a valid email" };
   const stage = z.enum(LEAD_STAGES).safeParse(str(f, "stage") || "NEW");
   if (!stage.success) return { error: "Choose a stage" };
+  const chanceText = str(f, "probability", 5).replace("%", "");
+  const probability = chanceText ? Number(chanceText) : null;
+  if (probability !== null && (!Number.isInteger(probability) || probability < 0 || probability > 100)) return { error: "The chance of winning is a whole number from 0 to 100" };
   const data = {
     title, company: opt(f, "company", 160), contactName: opt(f, "contactName", 120), email: e, phone: opt(f, "phone", 40),
     source: opt(f, "source", 80), stage: stage.data, currency, valueMinor: value, expectedClose: ymd(str(f, "expectedClose")),
-    ownerId: opt(f, "ownerId", 40), notes: opt(f, "notes", 4000), lostReason: stage.data === "LOST" ? opt(f, "lostReason", 300) : null,
+    ownerId: opt(f, "ownerId", 40), notes: opt(f, "notes", 4000), lostReason: stage.data === "LOST" ? opt(f, "lostReason", 300) : null, probability,
   };
   if (id) {
-    if (!(await db.hqLead.findUnique({ where: { id } }))) return { error: "Lead not found" };
-    await db.hqLead.update({ where: { id }, data });
+    const before = await db.hqLead.findUnique({ where: { id } });
+    if (!before) return { error: "Lead not found" };
+    await db.hqLead.update({ where: { id }, data: { ...data, closedAt: closedAtFor(stage.data, before) } });
     await hqAudit(h, "lead.update", { leadId: id, stage: data.stage });
     revalidatePath(`/platform/leads/${id}`);
     revalidatePath("/platform/leads");
     return { ok: "Saved" };
   }
-  const l = await db.hqLead.create({ data: { ...data, ownerId: data.ownerId ?? h.userId } });
+  const l = await db.hqLead.create({ data: { ...data, ownerId: data.ownerId ?? h.userId, closedAt: closedAtFor(stage.data, null) } });
   await hqAudit(h, "lead.create", { leadId: l.id });
+  // A first follow-up, if one was asked for when adding the lead.
+  const next = ymd(str(f, "followUpOn"));
+  if (next) {
+    await db.hqFollowUp.create({ data: { leadId: l.id, kind: "CALL", subject: str(f, "followUpSubject", 200) || `Call ${l.contactName ?? l.company ?? "them"}`, dueAt: next, assignedToId: l.ownerId, createdById: h.userId } });
+  }
   revalidatePath("/platform/leads");
   return { ok: "Lead added" };
 }
@@ -156,10 +166,90 @@ export async function moveLead(f: FormData) {
   const id = str(f, "id", 40);
   const stage = z.enum(LEAD_STAGES).safeParse(str(f, "stage"));
   if (!stage.success) return;
-  const { count } = await db.hqLead.updateMany({ where: { id }, data: { stage: stage.data } });
-  if (count) await hqAudit(h, "lead.stage", { leadId: id, stage: stage.data });
+  const before = await db.hqLead.findUnique({ where: { id } });
+  if (!before || before.stage === stage.data) return;
+  await db.hqLead.update({ where: { id }, data: { stage: stage.data, closedAt: closedAtFor(stage.data, before), ...(stage.data === "LOST" ? { lostReason: opt(f, "lostReason", 300) ?? before.lostReason } : { lostReason: null }) } });
+  await hqAudit(h, "lead.stage", { leadId: id, stage: stage.data });
   revalidatePath("/platform/leads");
   revalidatePath(`/platform/leads/${id}`);
+}
+
+// ---------------- Follow-ups ----------------
+
+/** Who may change follow-ups on a lead or a client. */
+async function followUpAccess(leadId: string | null, clientId: string | null) {
+  const h = await requireHq(leadId ? "leads.edit" : "clients.edit");
+  if (leadId && !(await db.hqLead.findUnique({ where: { id: leadId }, select: { id: true } }))) return null;
+  if (clientId && !(await db.hqClient.findUnique({ where: { id: clientId }, select: { id: true } }))) return null;
+  return h;
+}
+
+const followUpPaths = (leadId: string | null, clientId: string | null) => {
+  revalidatePath("/platform/leads/follow-ups");
+  revalidatePath("/platform/home");
+  if (leadId) { revalidatePath(`/platform/leads/${leadId}`); revalidatePath("/platform/leads"); }
+  if (clientId) revalidatePath(`/platform/clients/${clientId}`);
+};
+
+/** Schedules a call, visit or other next step on a lead or client. */
+export async function saveFollowUp(_: FormState, f: FormData): Promise<FormState> {
+  const leadId = opt(f, "leadId", 40);
+  const clientId = leadId ? null : opt(f, "clientId", 40);
+  if (!leadId && !clientId) return { error: "Choose a lead or client" };
+  const h = await followUpAccess(leadId, clientId);
+  if (!h) return { error: "Not found" };
+  const subject = str(f, "subject", 200);
+  if (!subject) return { error: "Say what needs doing, e.g. \"Call to go through the quote\"" };
+  const due = ymd(str(f, "dueOn"));
+  if (!due) return { error: "Choose the day it's due" };
+  const kind = z.enum(FOLLOW_UP_KINDS).safeParse(str(f, "kind") || "CALL");
+  if (!kind.success) return { error: "Choose what kind of follow-up it is" };
+  const assignedToId = opt(f, "assignedToId", 40) ?? h.userId;
+  await db.hqFollowUp.create({ data: { leadId, clientId, kind: kind.data, subject, dueAt: due, assignedToId, createdById: h.userId } });
+  await hqAudit(h, "followup.create", { leadId, clientId });
+  followUpPaths(leadId, clientId);
+  return { ok: "Follow-up scheduled" };
+}
+
+/** Marks a follow-up done, writes what happened on the timeline, and optionally books the next one. */
+export async function completeFollowUp(_: FormState, f: FormData): Promise<FormState> {
+  const fu = await db.hqFollowUp.findUnique({ where: { id: str(f, "id", 40) } });
+  if (!fu) return { error: "Follow-up not found" };
+  const h = await followUpAccess(fu.leadId, fu.clientId);
+  if (!h) return { error: "Not found" };
+  if (fu.doneAt) return { ok: "Already done" };
+  const outcome = opt(f, "outcome", 2000);
+  const next = ymd(str(f, "nextOn"));
+  await db.$transaction(async (tx) => {
+    await tx.hqFollowUp.update({ where: { id: fu.id }, data: { doneAt: new Date(), doneById: h.userId, outcome } });
+    const kind = fu.kind === "CALL" || fu.kind === "EMAIL" || fu.kind === "MEETING" ? fu.kind : "NOTE";
+    await tx.hqNote.create({ data: { leadId: fu.leadId, clientId: fu.clientId, kind, body: outcome ? `${fu.subject}: ${outcome}` : `${fu.subject} (done)`, userId: h.userId, userName: h.name } });
+    if (next) {
+      await tx.hqFollowUp.create({ data: { leadId: fu.leadId, clientId: fu.clientId, kind: fu.kind, subject: str(f, "nextSubject", 200) || fu.subject, dueAt: next, assignedToId: fu.assignedToId ?? h.userId, createdById: h.userId } });
+    }
+    // A lead that was still new has now been contacted.
+    if (fu.leadId) await tx.hqLead.updateMany({ where: { id: fu.leadId, stage: "NEW" }, data: { stage: "CONTACTED" } });
+  });
+  await hqAudit(h, "followup.done", { followUpId: fu.id });
+  followUpPaths(fu.leadId, fu.clientId);
+  return { ok: next ? "Done, and the next one is booked" : "Done" };
+}
+
+/** Moves a follow-up to another day, or deletes it. */
+export async function followUpAction(f: FormData) {
+  const fu = await db.hqFollowUp.findUnique({ where: { id: str(f, "id", 40) } });
+  if (!fu) return;
+  const h = await followUpAccess(fu.leadId, fu.clientId);
+  if (!h) return;
+  const op = str(f, "op", 20);
+  if (op === "delete") await db.hqFollowUp.delete({ where: { id: fu.id } });
+  else if (op === "move") {
+    const to = ymd(str(f, "dueOn"));
+    if (!to || fu.doneAt) return;
+    await db.hqFollowUp.update({ where: { id: fu.id }, data: { dueAt: to } });
+  } else return;
+  await hqAudit(h, `followup.${op}`, { followUpId: fu.id });
+  followUpPaths(fu.leadId, fu.clientId);
 }
 
 /** Turns a lead into a client (or links it to an existing one), then opens a new quote for them. */

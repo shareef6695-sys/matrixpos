@@ -21,13 +21,35 @@ Every HQ page and server action checks the role on the server (`requireHq` in `s
 
 - **Catalogue:** everything sold. *Add the services from matrixinfo.co.uk* loads the website's services and the MatrixPOS plans once (`src/lib/hq/starter-catalogue.ts`).
 - **Clients and contacts**, with a notes timeline.
-- **Leads:** a pipeline board (New, Contacted, Qualified, Proposal sent, Won, Lost). A lead becomes a client and a quote in one click.
+- **Leads:** a pipeline board (New, Contacted, Qualified, Proposal sent, Won, Lost). A lead becomes a client and a quote in one click. See [CRM](#crm-follow-ups-win-rate-and-forecast) for follow-ups and win rates.
 - **Quotes:** numbered from the quote number range (see [Number ranges](#number-ranges)). Emailed with a private link where the client can view, print, accept or decline. An accepted quote turns into an invoice in one click.
 - **Invoices:** numbered from the invoice number range when they're sent, shared with the MatrixPOS subscription invoices. Drafts until emailed or marked as sent; the bill-to details are fixed on the day it's sent. Private link for the client to view and print. Part payments, any payment method.
 - **Currencies:** any ISO currency, GBP as the base. You type in rates (£1 = x). Each quote, invoice and payment keeps the rate it was made at, so GBP figures never change afterwards.
 - **Dashboard:** owed to you, overdue, money received per month (GBP), open pipeline and aged debts.
 
 No VAT is charged while `CHARGE_VAT` is off. Once Matrix Infotech registers for VAT, set `CHARGE_VAT=true` and `INVOICE_VAT_NUMBER`, and a VAT % column appears on quotes and invoices.
+
+## CRM: follow-ups, win rate and forecast
+
+Both HQs. Sales staff (and anyone with the leads permissions) use it from *Sales → Leads*, *Follow-ups* and *Win rate*.
+
+- **Chance of winning.** Each open lead has a chance: its own figure if typed, otherwise the stage's usual one
+  (New 10%, Contacted 20%, Qualified 40%, Proposal sent 60%). The board shows each column's value and weighted
+  value (value × chance) in the base currency, and can be filtered by salesperson and source.
+- **Follow-ups** (`HqFollowUp`): a call, email, WhatsApp, meeting, site visit or to-do on a lead or a client, due on a
+  day and given to someone. Adding a lead can book the first one. *Mark as done* records what happened on the
+  timeline and can book the next step in the same go; a new lead with a done follow-up moves to Contacted. The board
+  shows each lead's next step (red when overdue) or warns when none is booked. *Follow-ups* lists yours (or
+  everyone's) as overdue, today, next 7 days and later, and the dashboard shows yours that are due.
+- **Quotes and leads.** A quote started from a lead remembers it. Accepting the quote (by HQ or by the client on the
+  link), or turning it into a sales order or invoice, marks the lead won and notes it on the timeline. A declined
+  quote is noted, and the lead stays open for a new quote.
+- **Win rate** (`/platform/leads/report`): won ÷ (won + lost) by count, value won, average deal and days from lead to
+  win, overall, by salesperson and by source, for the last 90 days, 12 months, this year or all time (by the day the
+  lead closed). Also the weighted pipeline by the month leads should close, and why leads were lost.
+- Leads already won or lost before this count as closed on the day they were last changed.
+- Code: `src/lib/hq/crm.ts` (pure, tested in `tests/hq-crm.test.ts`), `src/lib/server/hq-crm.ts`,
+  actions in `src/lib/server/actions/hq-crm.ts`.
 
 ## Number ranges
 
