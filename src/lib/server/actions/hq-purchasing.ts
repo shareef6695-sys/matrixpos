@@ -8,7 +8,7 @@ import { db } from "@/lib/server/db";
 import { requireHq, hqAudit, documentRate, rateFor, type HqSession } from "@/lib/server/hq";
 import { chargesVatOn } from "@/lib/server/hq-vat";
 import { HqLockedError, ensureHqChart, postBill } from "@/lib/server/hq-books";
-import { StockError, postReceipt } from "@/lib/server/hq-stock";
+import { StockError, pickWarehouse, postReceipt } from "@/lib/server/hq-stock";
 import { nextPurchaseNumber, postPriceVariance, purchasingRules, refreshPo } from "@/lib/server/hq-purchasing";
 import { nextStockNumber } from "@/lib/server/hq-stock";
 import { str, opt, ymd } from "@/lib/server/hq-doc-form";
@@ -249,12 +249,14 @@ export async function receivePo(_: FormState, f: FormData): Promise<FormState> {
     lines.push({ itemId: pl.itemId, description: pl.description, position: lines.length, quantity, unitCostMinor: pl.unitMinor, serials: s.serials, poLineId: pl.id });
   }
   if (!lines.length) return { error: "Enter how many of at least one line came in" };
+  const place = await pickWarehouse(opt(f, "warehouseId", 40));
+  if ("error" in place) return { error: place.error };
   const rate = (await rateFor(po.currency, date)) ?? Number(po.perGbp);
   const number = await nextStockNumber("MPR", date);
   const total = lines.reduce((n, l) => n + Math.round(l.quantity * l.unitCostMinor), 0);
   const r = await guarded(() => db.$transaction(async (tx) => {
     const rec = await tx.hqReceipt.create({
-      data: { number, kind: "PURCHASE", supplierId: po.supplierId, purchaseOrderId: po.id, reference: opt(f, "reference", 80), date, currency: po.currency, perGbp: rate, totalMinor: total, notes: opt(f, "notes", 2000), createdById: h.userId, lines: { create: lines } },
+      data: { number, kind: "PURCHASE", supplierId: po.supplierId, purchaseOrderId: po.id, reference: opt(f, "reference", 80), date, currency: po.currency, perGbp: rate, totalMinor: total, notes: opt(f, "notes", 2000), createdById: h.userId, warehouseId: place.id, lines: { create: lines } },
     });
     await postReceipt(tx, rec.id, h.userId);
     await refreshPo(tx, po.id);

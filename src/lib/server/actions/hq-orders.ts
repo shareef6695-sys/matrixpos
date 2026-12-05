@@ -11,7 +11,7 @@ import { billTo } from "@/lib/server/hq-docs";
 import { HqLockedError } from "@/lib/server/hq-books";
 import { readDocument, str, opt, ymd } from "@/lib/server/hq-doc-form";
 import {
-  StockError, adjustStock, cancelDelivery, cancelReceipt, lineState, nextStockNumber, postDelivery, postReceipt, refreshOrder,
+  StockError, adjustStock, cancelDelivery, cancelReceipt, lineState, nextStockNumber, pickWarehouse, postDelivery, postReceipt, refreshOrder, stockAt,
 } from "@/lib/server/hq-stock";
 import { deliverable, fromMilli, invoiceable, milli, parseSerials, serialProblem, needsDelivery } from "@/lib/hq/stock";
 import { documentTotals, lineTotals, parseMoney } from "@/lib/hq/money";
@@ -195,6 +195,9 @@ export async function saveDelivery(_: FormState, f: FormData): Promise<FormState
   const p = deliveryLines.safeParse(raw);
   if (!p.success) return { error: "The lines couldn't be read. Please try again." };
   const date = ymd(str(f, "date")) ?? today();
+  const place = await pickWarehouse(opt(f, "warehouseId", 40));
+  if ("error" in place) return { error: place.error };
+  const here = await stockAt(place.id);
   // Goods already on another draft delivery note count as on their way.
   const drafts = await db.hqDeliveryLine.findMany({ where: { delivery: { salesOrderId: o.id, status: "DRAFT" } }, select: { orderLineId: true, quantity: true, serials: true } });
   const lines = [];
@@ -215,14 +218,14 @@ export async function saveDelivery(_: FormState, f: FormData): Promise<FormState
     const taken = new Set(drafts.flatMap((d) => d.serials.map((x) => x.toUpperCase())));
     const twice = s.serials.find((x) => taken.has(x.toUpperCase()));
     if (twice) return { error: `Serial number ${twice} is already on a draft delivery note` };
-    if (ol.item?.trackStock && milli(quantity) > milli(ol.item.onHand)) return { error: `${name}: only ${fromMilli(milli(ol.item.onHand))} in stock` };
+    if (ol.item?.trackStock && milli(quantity) > (here.get(ol.item.id) ?? 0)) return { error: `${name}: only ${fromMilli(here.get(ol.item.id) ?? 0)} in stock there` };
     lines.push({ orderLineId: ol.id, itemId: ol.itemId, position: lines.length, description: ol.description, quantity, serials: s.serials });
   }
   if (!lines.length) return { error: "Enter how many of at least one item are going out" };
   const d = await db.hqDeliveryNote.create({
     data: {
       number: await nextStockNumber("MPD", date), salesOrderId: o.id, date, deliverTo: opt(f, "deliverTo", 500) ?? o.deliveryAddress,
-      carrier: opt(f, "carrier", 120), notes: opt(f, "notes", 2000), createdById: h.userId, lines: { create: lines },
+      carrier: opt(f, "carrier", 120), notes: opt(f, "notes", 2000), createdById: h.userId, warehouseId: place.id, lines: { create: lines },
     },
   });
   await hqAudit(h, "delivery.create", { deliveryId: d.id, orderId: o.id });
@@ -294,11 +297,13 @@ export async function saveReceipt(_: FormState, f: FormData): Promise<FormState>
     lines.push({ itemId: it.id, position: lines.length, quantity, unitCostMinor: unit, serials: s.serials });
   }
   if (!lines.length) return { error: "Add at least one item" };
+  const place = await pickWarehouse(opt(f, "warehouseId", 40));
+  if ("error" in place) return { error: place.error };
   const total = lines.reduce((n, l) => n + Math.round(l.quantity * l.unitCostMinor), 0);
   const number = await nextStockNumber("MPR", date);
   const r = await guarded(() => db.$transaction(async (tx) => {
     const rec = await tx.hqReceipt.create({
-      data: { number, kind, supplierId: supplier?.id ?? null, reference: opt(f, "reference", 80), date, currency, perGbp: rate, totalMinor: total, notes: opt(f, "notes", 2000), createdById: h.userId, lines: { create: lines } },
+      data: { number, kind, supplierId: supplier?.id ?? null, reference: opt(f, "reference", 80), date, currency, perGbp: rate, totalMinor: total, notes: opt(f, "notes", 2000), createdById: h.userId, warehouseId: place.id, lines: { create: lines } },
     });
     await postReceipt(tx, rec.id, h.userId);
     return rec;
@@ -331,21 +336,24 @@ export async function saveAdjustment(_: FormState, f: FormData): Promise<FormSta
   if (!reason) return { error: "Say why, e.g. stock count, damaged, found" };
   const date = ymd(str(f, "date")) ?? today();
   const mode = str(f, "mode", 10);
+  const place = await pickWarehouse(opt(f, "warehouseId", 40));
+  if ("error" in place) return { error: place.error };
+  const there = (await stockAt(place.id, [item.id])).get(item.id) ?? 0;
   const typed = Number(str(f, "quantity", 30).replace(/,/g, ""));
   if (!Number.isFinite(typed) || Math.abs(typed) > 1_000_000 || Math.abs(typed * 1000 - Math.round(typed * 1000)) > 1e-6) return { error: "Enter a quantity with up to 3 decimals" };
-  const change = mode === "count" ? milli(typed) - milli(item.onHand) : milli(typed);
+  const change = mode === "count" ? milli(typed) - there : milli(typed);
   if (mode === "count" && typed < 0) return { error: "A count can't be below 0" };
-  if (!change) return { error: mode === "count" ? `There are already ${fromMilli(milli(item.onHand))} on hand` : "Enter how many to add (or take off, with a minus)" };
+  if (!change) return { error: mode === "count" ? `There are already ${fromMilli(there)} there` : "Enter how many to add (or take off, with a minus)" };
   const s = parseSerials(str(f, "serials", 70_000));
   if ("error" in s) return { error: s.error };
   const problem = serialProblem(item.name, item.serialized, Math.abs(change), s.serials);
   if (problem) return { error: item.serialized ? `${problem}. ${change > 0 ? "List the serial numbers found" : "List the serial numbers going"}.` : problem };
   const cost = str(f, "unitCost") ? parseMoney(str(f, "unitCost"), baseCurrency()) : null;
   if (str(f, "unitCost") && (cost === null || cost < 0)) return { error: "Enter the cost of one unit as a number" };
-  const r = await guarded(() => db.$transaction((tx) => adjustStock(tx, { itemId: item.id, date, qtyMilli: change, unitCost: cost ?? undefined, reason, serials: s.serials, userId: h.userId }), { timeout: 30_000 }));
+  const r = await guarded(() => db.$transaction((tx) => adjustStock(tx, { itemId: item.id, date, qtyMilli: change, unitCost: cost ?? undefined, reason, serials: s.serials, userId: h.userId, warehouseId: place.id }), { timeout: 30_000 }));
   if (failed(r)) return { error: r.problem };
   await hqAudit(h, "stock.adjust", { itemId: item.id, change: fromMilli(change), reason });
   revalidatePath(`/platform/stock/${item.id}`);
   revalidatePath("/platform/stock");
-  return { ok: `${change > 0 ? "Added" : "Took off"} ${fromMilli(Math.abs(change))}. Now ${fromMilli(milli(item.onHand) + change)} on hand.` };
+  return { ok: `${change > 0 ? "Added" : "Took off"} ${fromMilli(Math.abs(change))}. Now ${fromMilli(there + change)} there, ${fromMilli(milli(item.onHand) + change)} in all.` };
 }

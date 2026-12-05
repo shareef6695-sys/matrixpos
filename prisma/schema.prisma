@@ -832,7 +832,7 @@ model HqItem {
   incomeAccount   HqAccount? @relation(fields: [incomeAccountId], references: [id], onDelete: SetNull)
   incomeAccountId String? // where sales of it go in the books (blank = by type)
   active          Boolean    @default(true)
-  // Stock: hardware and MEP materials kept in the warehouse. One warehouse per HQ.
+  // Stock: hardware and MEP materials. onHand is the total over all places (see HqItemStock).
   trackStock      Boolean    @default(false)
   serialized      Boolean    @default(false) // each unit has a serial number, recorded in and out
   reorderLevel    Decimal?   @db.Decimal(12, 3) // warn when what's free to sell falls to this
@@ -846,6 +846,8 @@ model HqItem {
   serials       HqSerial[]
   receiptLines  HqReceiptLine[]
   deliveryLines HqDeliveryLine[]
+  locations     HqItemStock[]
+  transferLines HqTransferLine[]
 }
 
 model HqClient {
@@ -1909,6 +1911,8 @@ model HqDeliveryNote {
   cancelledAt  DateTime?
   createdById  String?
   createdAt    DateTime         @default(now())
+  warehouse    HqWarehouse?     @relation(fields: [warehouseId], references: [id])
+  warehouseId  String? // where the goods go out from
 
   lines HqDeliveryLine[]
 
@@ -1960,6 +1964,8 @@ model HqReceipt {
 
   purchaseOrder   HqPurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
   purchaseOrderId String?
+  warehouse       HqWarehouse?     @relation(fields: [warehouseId], references: [id])
+  warehouseId     String? // where the goods were put
 
   lines HqReceiptLine[]
 
@@ -1987,7 +1993,8 @@ enum HqStockMoveKind {
   OPENING
   DELIVERY
   ADJUST
-  CANCEL // a receipt or delivery note undone
+  CANCEL
+  TRANSFER // a receipt or delivery note undone
 }
 
 /**
@@ -2010,10 +2017,13 @@ model HqStockMove {
   reason        String?
   serials       String[]        @default([])
   userId        String?
+  warehouse     HqWarehouse?    @relation(fields: [warehouseId], references: [id])
+  warehouseId   String? // where the goods came in or went out
   createdAt     DateTime        @default(now())
 
   @@index([itemId, date])
   @@index([source, sourceId])
+  @@index([warehouseId, date])
 }
 
 enum HqSerialStatus {
@@ -2023,16 +2033,18 @@ enum HqSerialStatus {
 }
 
 model HqSerial {
-  id         String         @id @default(cuid())
-  item       HqItem         @relation(fields: [itemId], references: [id])
-  itemId     String
-  serial     String
-  status     HqSerialStatus @default(IN_STOCK)
-  receiptId  String?
-  deliveryId String?
-  clientId   String? // who has it, once delivered (for warranty look-ups)
-  updatedAt  DateTime       @updatedAt
-  createdAt  DateTime       @default(now())
+  id          String         @id @default(cuid())
+  item        HqItem         @relation(fields: [itemId], references: [id])
+  itemId      String
+  serial      String
+  status      HqSerialStatus @default(IN_STOCK)
+  receiptId   String?
+  deliveryId  String?
+  clientId    String? // who has it, once delivered (for warranty look-ups)
+  warehouse   HqWarehouse?   @relation(fields: [warehouseId], references: [id])
+  warehouseId String? // where it is while in stock
+  updatedAt   DateTime       @updatedAt
+  createdAt   DateTime       @default(now())
 
   @@unique([itemId, serial])
   @@index([serial])
@@ -2494,4 +2506,91 @@ model HqNumberCounter {
   issued Int    @default(0) // how many numbers it has given out
 
   @@id([kind, period])
+}
+
+// ---------------- HQ: warehouses, branches, vans and transfers ----------------
+
+enum HqWarehouseKind {
+  WAREHOUSE
+  BRANCH
+  VAN
+  TRANSIT // goods on their way between two places; one per HQ, made by the system
+}
+
+/**
+ * A place stock is kept: the main warehouse, a branch, a van. Items have one average cost across all of them.
+ */
+model HqWarehouse {
+  id        String          @id @default(cuid())
+  code      String          @unique
+  name      String
+  kind      HqWarehouseKind @default(WAREHOUSE)
+  address   String?
+  keeperId  String? // the person in charge: a branch manager, a van's driver
+  isDefault Boolean         @default(false)
+  active    Boolean         @default(true)
+  createdAt DateTime        @default(now())
+
+  stock        HqItemStock[]
+  moves        HqStockMove[]
+  serials      HqSerial[]
+  receipts     HqReceipt[]
+  deliveries   HqDeliveryNote[]
+  transfersOut HqTransfer[]     @relation("TransferFrom")
+  transfersIn  HqTransfer[]     @relation("TransferTo")
+}
+
+/**
+ * How many of an item are at one place. The item's own onHand is the total across all places.
+ */
+model HqItemStock {
+  item         HqItem      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  itemId       String
+  warehouse    HqWarehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  warehouseId  String
+  onHand       Decimal     @default(0) @db.Decimal(12, 3)
+  reorderLevel Decimal?    @db.Decimal(12, 3) // for this place, e.g. what a van should carry
+  updatedAt    DateTime    @updatedAt
+
+  @@id([itemId, warehouseId])
+  @@index([warehouseId])
+}
+
+/**
+ * Stock moving from one place to another. Sending takes it out of the first place into "in transit"; receiving puts
+ * it into the second. Nothing goes in the books: it's the same stock at the same average cost.
+ */
+model HqTransfer {
+  id           String      @id @default(cuid())
+  number       String      @unique
+  from         HqWarehouse @relation("TransferFrom", fields: [fromId], references: [id])
+  fromId       String
+  to           HqWarehouse @relation("TransferTo", fields: [toId], references: [id])
+  toId         String
+  status       String      @default("DRAFT") // DRAFT, IN_TRANSIT, RECEIVED, CANCELLED
+  date         DateTime
+  notes        String?
+  sentAt       DateTime?
+  sentById     String?
+  receivedAt   DateTime?
+  receivedById String?
+  createdById  String?
+  createdAt    DateTime    @default(now())
+
+  lines HqTransferLine[]
+
+  @@index([status, date])
+}
+
+model HqTransferLine {
+  id         String     @id @default(cuid())
+  transfer   HqTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  transferId String
+  item       HqItem     @relation(fields: [itemId], references: [id])
+  itemId     String
+  position   Int        @default(0)
+  quantity   Decimal    @db.Decimal(12, 3)
+  serials    String[]   @default([])
+
+  @@index([transferId])
 }

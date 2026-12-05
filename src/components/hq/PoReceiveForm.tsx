@@ -1,11 +1,12 @@
 "use client";
 import { useActionState, useState } from "react";
 import type { FormState } from "@/lib/server/actions/auth";
+import { PlaceSelect, type PlaceOption } from "./PlaceSelect";
 
 export interface PoReceiveRow { poLineId: string; name: string; left: number; stock: boolean; serialized: boolean }
 
 /** What came in against a purchase order: quantities, and serial numbers for serialised stock. */
-export function PoReceiveForm({ action, poId, rows, date }: { action: (s: FormState, f: FormData) => Promise<FormState>; poId: string; rows: PoReceiveRow[]; date: string }) {
+export function PoReceiveForm({ action, poId, rows, date, places }: { action: (s: FormState, f: FormData) => Promise<FormState>; poId: string; rows: PoReceiveRow[]; date: string; places: PlaceOption[] }) {
   const [state, run, pending] = useActionState(action, undefined);
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.poLineId, r.serialized ? "" : String(r.left)])));
   const [serials, setSerials] = useState<Record<string, string>>({});
@@ -14,6 +15,7 @@ export function PoReceiveForm({ action, poId, rows, date }: { action: (s: FormSt
     <form action={run} className="space-y-4">
       <input type="hidden" name="poId" value={poId} /><input type="hidden" name="lines" value={json} />
       <div className="card grid gap-3 sm:grid-cols-3">
+        <PlaceSelect places={places} label="Received into" />
         <div><label className="label">Date received</label><input type="date" name="date" className="input" defaultValue={date} required /></div>
         <div><label className="label">Their delivery note number</label><input name="reference" className="input" maxLength={80} /></div>
         <div><label className="label">Notes (optional)</label><input name="notes" className="input" maxLength={2000} /></div>

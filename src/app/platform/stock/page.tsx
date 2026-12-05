@@ -2,15 +2,18 @@ import Link from "next/link";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
 import { PageHeader, Stat } from "@/components/admin";
-import { committedStock } from "@/lib/server/hq-stock";
+import { committedStock, warehouseOptions } from "@/lib/server/hq-stock";
 import { available, fmtQty, fromMilli, milli, needsReorder, stockValue } from "@/lib/hq/stock";
 import { fmtBase } from "@/lib/hq/base";
 
 export const metadata = { title: "Stock" };
 
-export default async function Stock({ searchParams }: { searchParams: Promise<{ serial?: string; f?: string }> }) {
+export default async function Stock({ searchParams }: { searchParams: Promise<{ serial?: string; f?: string; w?: string }> }) {
   const h = await requireHq("stock.view");
-  const { serial: q, f } = await searchParams;
+  const { serial: q, f, w } = await searchParams;
+  const places = await warehouseOptions();
+  const place = places.find((p) => p.id === w);
+  if (place) return <PlaceStock place={place} places={places} low={f === "low"} canEdit={h.can("stock.edit")} />;
   const [items, committed] = await Promise.all([
     db.hqItem.findMany({ where: { trackStock: true }, orderBy: [{ active: "desc" }, { name: "asc" }] }),
     committedStock(),
@@ -36,7 +39,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
     <div>
       <PageHeader title="Stock" sub="Hardware and MEP materials in the warehouse, at average cost. Goods come in on goods received and go out on delivery notes."
         actions={h.can("stock.edit") || h.can("catalogue.edit") ? <>
-          {h.can("stock.edit") && <><Link href="/platform/stock/receive" className="btn-primary">Receive goods</Link><Link href="/platform/stock/receive?opening=1" className="btn-secondary">Opening stock</Link></>}
+          {h.can("stock.edit") && <><Link href="/platform/stock/transfers/new" className="btn-secondary">Move stock</Link><Link href="/platform/stock/receive" className="btn-primary">Receive goods</Link><Link href="/platform/stock/receive?opening=1" className="btn-secondary">Opening stock</Link></>}
           {h.can("catalogue.edit") && <Link href="/platform/stock/import" className="btn-secondary">Bulk upload items</Link>}
         </> : null} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
@@ -65,9 +68,10 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
           {!found.length && <p className="text-sm text-slate-500">No serial number like that.</p>}
         </div>
       )}
-      <div className="mb-3 flex gap-2">
+      <div className="mb-3 flex flex-wrap gap-2">
         <Link href="/platform/stock" className={`badge px-3 py-1.5 text-sm ${f !== "low" ? "bg-violet-700 text-white" : "bg-white ring-1 ring-slate-200"}`}>All</Link>
         <Link href="/platform/stock?f=low" className={`badge px-3 py-1.5 text-sm ${f === "low" ? "bg-violet-700 text-white" : "bg-white ring-1 ring-slate-200"}`}>To reorder</Link>
+        <PlaceChips places={places} />
       </div>
       <div className="card overflow-x-auto p-0">
         <table className="table">
@@ -86,6 +90,62 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
               </tr>
             ))}
             {!rows.length && <tr><td colSpan={8} className="text-center text-slate-500">{f === "low" ? "Nothing to reorder." : <>No stock items yet. Upload many at once with <Link href="/platform/stock/import" className="text-violet-700">Bulk upload items</Link>, add one under <Link href="/platform/catalogue" className="text-violet-700">Items and services</Link>, or with “Create new item” when you receive goods or raise a purchase order.</>}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+type Place = Awaited<ReturnType<typeof warehouseOptions>>[number];
+
+function PlaceChips({ places, current }: { places: Place[]; current?: string }) {
+  if (places.length < 2) return <Link href="/platform/stock/warehouses" className="ms-auto text-sm text-violet-700">Warehouses, branches and vans</Link>;
+  return (
+    <>
+      <span className="ms-2 self-center text-sm text-slate-400">|</span>
+      {places.map((p) => <Link key={p.id} href={`/platform/stock?w=${p.id}`} className={`badge px-3 py-1.5 text-sm ${current === p.id ? "bg-violet-700 text-white" : "bg-white ring-1 ring-slate-200"}`}>{p.name}</Link>)}
+      <Link href="/platform/stock/warehouses" className="ms-auto self-center text-sm text-violet-700">Manage places</Link>
+    </>
+  );
+}
+
+/** Stock at one warehouse, branch or van. */
+async function PlaceStock({ place, places, low, canEdit }: { place: Place; places: Place[]; low: boolean; canEdit: boolean }) {
+  const held = await db.hqItemStock.findMany({ where: { warehouseId: place.id, OR: [{ onHand: { not: 0 } }, { reorderLevel: { not: null } }] }, include: { item: true } });
+  const rows = held.map((r) => ({ r, qty: milli(r.onHand), short: r.reorderLevel != null && milli(r.onHand) <= milli(r.reorderLevel) }))
+    .filter((x) => (low ? x.short : true)).sort((a, b) => a.r.item.name.localeCompare(b.r.item.name));
+  const value = rows.reduce((n, x) => n + stockValue(x.qty, x.r.item.avgCostMinor), 0);
+  const base = `/platform/stock?w=${place.id}`;
+  return (
+    <div>
+      <Link href="/platform/stock" className="text-sm text-slate-500">← All stock</Link>
+      <PageHeader title={place.name} sub="Stock kept here, at average cost. The reorder column is what this place should keep, set on each stock item."
+        actions={canEdit ? <><Link href={`/platform/stock/transfers/new?to=${place.id}`} className="btn-primary">Send stock here</Link><Link href={`/platform/stock/transfers/new?to=${place.id}&fill=1`} className="btn-secondary">Top up what&apos;s short</Link><Link href={`/platform/stock/transfers/new?from=${place.id}`} className="btn-secondary">Move stock out</Link></> : null} />
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <Stat label="Stock value here" value={fmtBase(value)} sub={`${rows.length} item${rows.length === 1 ? "" : "s"}`} />
+        <Stat label="To top up" value={String(rows.filter((x) => x.short).length)} sub="at or under what this place should keep" />
+      </div>
+      <div className="mb-3 flex flex-wrap gap-2">
+        <Link href={base} className={`badge px-3 py-1.5 text-sm ${!low ? "bg-violet-700 text-white" : "bg-white ring-1 ring-slate-200"}`}>All here</Link>
+        <Link href={`${base}&f=low`} className={`badge px-3 py-1.5 text-sm ${low ? "bg-violet-700 text-white" : "bg-white ring-1 ring-slate-200"}`}>To top up</Link>
+        <PlaceChips places={places} current={place.id} />
+      </div>
+      <div className="card overflow-x-auto p-0">
+        <table className="table">
+          <thead><tr><th>Item</th><th>Code</th><th className="text-end">On hand here</th><th className="text-end">Keep at least</th><th className="text-end">Average cost</th><th className="text-end">Value</th></tr></thead>
+          <tbody>
+            {rows.map(({ r, qty, short }) => (
+              <tr key={r.itemId}>
+                <td><Link href={`/platform/stock/${r.itemId}`} className="font-semibold text-violet-700">{r.item.name}</Link></td>
+                <td className="font-mono text-xs">{r.item.sku}</td>
+                <td className={`text-end tabular-nums ${short ? "font-semibold text-amber-700" : ""}`}>{fromMilli(qty)}</td>
+                <td className="text-end tabular-nums">{r.reorderLevel != null ? fmtQty(r.reorderLevel) : ""}</td>
+                <td className="text-end tabular-nums">{fmtBase(r.item.avgCostMinor)}</td>
+                <td className="text-end tabular-nums">{fmtBase(stockValue(qty, r.item.avgCostMinor))}</td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={6} className="text-center text-slate-500">{low ? "Nothing to top up here." : "No stock here yet. Send some with a transfer."}</td></tr>}
           </tbody>
         </table>
       </div>

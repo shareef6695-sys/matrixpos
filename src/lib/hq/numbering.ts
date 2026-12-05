@@ -3,7 +3,7 @@
 
 export const DOC_KINDS = [
   "QUOTE", "SALES_ORDER", "DELIVERY", "INVOICE", "CREDIT_NOTE",
-  "PURCHASE_REQUEST", "PURCHASE_ORDER", "GOODS_RECEIVED", "BILL",
+  "PURCHASE_REQUEST", "PURCHASE_ORDER", "GOODS_RECEIVED", "TRANSFER", "BILL",
   "EXPENSE_CLAIM", "PAYSLIP", "EMPLOYEE", "ASSET",
 ] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
@@ -29,6 +29,7 @@ export const DOC_LABEL: Record<DocKind, string> = {
   PURCHASE_REQUEST: "Purchase requests",
   PURCHASE_ORDER: "Purchase orders",
   GOODS_RECEIVED: "Goods received",
+  TRANSFER: "Stock transfers",
   BILL: "Bills and expenses",
   EXPENSE_CLAIM: "Expense claims",
   PAYSLIP: "Payslips",
@@ -56,6 +57,7 @@ export const DEFAULT_SERIES: Record<DocKind, NumberSeries> = {
   PURCHASE_REQUEST: yearly("PR"),
   PURCHASE_ORDER: yearly("PO"),
   GOODS_RECEIVED: yearly("GRN"),
+  TRANSFER: yearly("TR"),
   BILL: yearly("BILL"),
   EXPENSE_CLAIM: yearly("EXP"),
   PAYSLIP: yearly("PS"),
