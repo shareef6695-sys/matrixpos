@@ -30,11 +30,11 @@ export default async function EditBudget({ params }: { params: Promise<{ id: str
         <div className="mb-3 max-w-sm"><label className="label">Name</label><input name="name" className="input" defaultValue={b.name} maxLength={120} /></div>
         <div className="card mb-4 overflow-x-auto p-0">
           <table className="table text-xs">
-            <thead><tr><th className="sticky left-0 bg-white">Account</th><th>Year (spread)</th>{periods.map((p) => <th key={p}>{month(p)}</th>)}</tr></thead>
+            <thead><tr><th className="sticky start-0 bg-white">Account</th><th>Year (spread)</th>{periods.map((p) => <th key={p}>{month(p)}</th>)}</tr></thead>
             <tbody>
               {accounts.map((a) => (
                 <tr key={a.id}>
-                  <td className="sticky left-0 whitespace-nowrap bg-white">{a.code} {a.name}</td>
+                  <td className="sticky start-0 whitespace-nowrap bg-white">{a.code} {a.name}</td>
                   <td><input name={`a_${a.id}_year`} className="input w-24 py-1 text-xs" inputMode="decimal" /></td>
                   {periods.map((p, i) => { const v = amt.get(`${a.id}|${p}`); return <td key={p}><input name={`a_${a.id}_${i}`} className="input w-20 py-1 text-xs" inputMode="decimal" defaultValue={v ? minorToInput(v, cur) : ""} /></td>; })}
                 </tr>
