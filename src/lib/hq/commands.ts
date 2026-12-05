@@ -7,6 +7,7 @@ export const HQ_ACTIONS: (Command & { perm: HqPermission })[] = [
   { section: "Actions", label: "New quote", href: "/platform/quotes/new", perm: "quotes.edit", keywords: "create estimate proposal price" },
   { section: "Actions", label: "New sales order", href: "/platform/orders/new", perm: "orders.edit", keywords: "create order purchase order po client order mep" },
   { section: "Actions", label: "Receive goods into stock", href: "/platform/stock/receive", perm: "stock.edit", keywords: "goods received grn delivery from supplier stock in inventory" },
+  { section: "Actions", label: "Bulk upload items", href: "/platform/stock/import", perm: "catalogue.edit", keywords: "import excel csv spreadsheet item master upload many products opening stock" },
   { section: "Actions", label: "Ask to buy something", href: "/platform/purchasing/requests/new", perm: "purchasing.request", keywords: "purchase request requisition buy need approval" },
   { section: "Actions", label: "Add a fixed asset", href: "/platform/accounts/assets/new", perm: "accounts.edit", keywords: "asset equipment laptop vehicle depreciation register" },
   { section: "Pages", label: "Waiting for my approval", href: "/platform/approvals", perm: "self.service", keywords: "approve approvals inbox pending to do" },
