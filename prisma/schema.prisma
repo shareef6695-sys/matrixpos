@@ -1041,6 +1041,7 @@ model HqInvoice {
   billToVatNumber String?
   publicToken     String          @unique
   sentAt          DateTime?
+  numberIssuedAt  DateTime? // when its number came from the invoice number range: from then on it can't be deleted
   paidAt          DateTime?
   voidedAt        DateTime?
   createdById     String?
@@ -1255,6 +1256,7 @@ model HqBill {
   supplierId   String?
   payee        String // as on the bill or receipt
   reference    String? // their invoice number
+  number       String?      @unique // our own number from the BILL number range, e.g. BILL-2026-00001
   isExpense    Boolean      @default(false)
   // Saudi VAT return box: STANDARD (domestic, VAT on the lines), REVERSE_CHARGE (services bought from abroad),
   // IMPORT (goods, VAT paid at customs), ZERO (zero-rated), EXEMPT, OUT_OF_SCOPE (left out of the return).
@@ -2244,6 +2246,7 @@ model HqPayslip {
   employee   HqEmployee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   employeeId String?
   name       String
+  number     String?     @unique // given when the pay run is posted, from the PAYSLIP number range
   idNumber   String?
   iban       String?
   days       Int         @default(30) // days paid in the month (joiners and leavers)
@@ -2367,4 +2370,29 @@ model HqBudgetLine {
   amountMinor Int // income and costs both positive
 
   @@unique([budgetId, accountId, period])
+}
+
+// Document number ranges (Setup → Number ranges). One row per kind of document that has been set up; kinds
+// without a row use DEFAULT_SERIES in src/lib/hq/numbering.ts.
+model HqNumberSeries {
+  kind       String   @id // QUOTE, INVOICE, CREDIT_NOTE...
+  prefix     String
+  separator  String   @default("-")
+  yearFormat String   @default("YYYY") // YYYY, YY or NONE
+  withMonth  Boolean  @default(false)
+  digits     Int      @default(5)
+  reset      String   @default("YEARLY") // YEARLY, MONTHLY or NEVER
+  updatedAt  DateTime @updatedAt
+}
+
+// The next number for each kind and period ("2026", "2026-12", or "" for a range that never restarts).
+// Bumped with a row lock inside the transaction that creates the document, so a rolled-back document
+// gives its number back and two people never get the same one.
+model HqNumberCounter {
+  kind   String
+  period String
+  next   Int    @default(1)
+  issued Int    @default(0) // how many numbers it has given out
+
+  @@id([kind, period])
 }

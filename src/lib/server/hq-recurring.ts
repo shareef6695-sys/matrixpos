@@ -1,7 +1,8 @@
 import "server-only";
 import { chargesVatOn } from "@/lib/server/hq-vat";
 import { db } from "./db";
-import { nextInvoiceNumber, publicToken, rateFor } from "./hq";
+import { publicToken, rateFor } from "./hq";
+import { draftInvoiceNumber, nextDocNumber } from "./hq-numbers";
 import { billTo, emailHqInvoice } from "./hq-docs";
 import { postInvoice, HqLockedError } from "./hq-books";
 import { parseLines } from "@/lib/hq/lines";
@@ -30,7 +31,7 @@ export async function runRecurring(now = new Date()) {
         const inv = await db.$transaction(async (tx) => {
           const created = await tx.hqInvoice.create({
             data: {
-              number: await nextInvoiceNumber(issue), clientId: r.clientId, hqRecurringId: r.id, title: r.title, issueDate: issue,
+              number: r.autoSend ? await nextDocNumber("INVOICE", issue, tx) : await draftInvoiceNumber(tx), numberIssuedAt: r.autoSend ? new Date() : null, clientId: r.clientId, hqRecurringId: r.id, title: r.title, issueDate: issue,
               dueDate: londonDayStart(addDays(next, r.client.paymentDays)), currency: r.currency, perGbp: rate, ...parsed.totals,
               notes: r.notes, terms: r.terms, publicToken: publicToken(), createdById: r.createdById, ...billTo(r.client),
               status: r.autoSend ? "SENT" : "DRAFT", sentAt: r.autoSend ? new Date() : null,

@@ -1,27 +1,18 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { db } from "./db";
 import { postHq } from "./hq-books";
 import { hqSettings } from "./hq-vat";
-import { baseCurrency, hqTz } from "@/lib/hq/base";
+import { baseCurrency } from "@/lib/hq/base";
+import { nextDocNumber } from "./hq-numbers";
 import { approvalLimit, poStatus, priceVarianceJournal, stateOf, type PoStatus } from "@/lib/hq/purchasing";
 import { fromMilli, milli } from "@/lib/hq/stock";
 
 type Tx = Prisma.TransactionClient | PrismaClient;
 
-const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-const code = () => Array.from(randomBytes(5), (b) => ALPHABET[b % ALPHABET.length]).join("");
-const year = (at: Date) => at.toLocaleDateString("en-GB", { year: "numeric", timeZone: hqTz() });
-
-/** MPPR (purchase request) and MPPO (purchase order) numbers. */
-export async function nextPurchaseNumber(kind: "MPPR" | "MPPO", at = new Date()) {
-  for (;;) {
-    const number = `${kind}-${year(at)}-${code()}`;
-    const taken = kind === "MPPR" ? await db.hqPurchaseRequest.findUnique({ where: { number } }) : await db.hqPurchaseOrder.findUnique({ where: { number } });
-    if (!taken) return number;
-  }
-}
+/** Purchase request (MPPR) and purchase order (MPPO) numbers, from Setup → Number ranges. */
+export const nextPurchaseNumber = (kind: "MPPR" | "MPPO", at = new Date(), tx: Tx = db) =>
+  nextDocNumber(kind === "MPPR" ? "PURCHASE_REQUEST" : "PURCHASE_ORDER", at, tx);
 
 /** The approval limit and price tolerance in force. */
 export async function purchasingRules() {

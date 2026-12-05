@@ -74,7 +74,7 @@ export interface ParsedQuery {
   scope: SearchKind[] | null;
   /** The amount in pence (or cents...), when the text reads as money: "1250", "£1,250.50", "-45.99". */
   amountMinor: number | null;
-  /** Upper-case text that could be part of a document number: "MPI-2026-K7Q3M", "K7Q3". */
+  /** Upper-case text that could be part of a document number: "MPI-2026-K7Q3M", "K7Q3", "INV-2026-00042". */
   docNumber: string | null;
 }
 
@@ -95,7 +95,9 @@ export function parseQuery(raw: string, scopes: Scopes = HQ_SCOPES): ParsedQuery
     if (Number.isSafeInteger(v) && v > 0 && v < 1e13) amountMinor = money[1] || money[2] ? -v : v;
   }
   const up = text.toUpperCase().replace(/\s+/g, "");
-  const docNumber = /^(MP[IQC]-?)?(\d{4}-?)?[2-9A-HJKMNP-Z]{3,5}$/.test(up) || /^MP[IQC](-\d{0,4})?$/.test(up) ? up : null;
+  // Old random numbers (MPI-2026-K7Q3M), and numbers from the number ranges (INV-2026-00042, PO/2612/0042, E0042).
+  const docNumber = /^(MP[IQC]-?)?(\d{4}-?)?[2-9A-HJKMNP-Z]{3,5}$/.test(up) || /^MP[IQC](-\d{0,4})?$/.test(up)
+    || (up.length <= 30 && /^[A-Z0-9]+([-/][A-Z0-9]+)*[-/]?$/.test(up) && /\d/.test(up)) ? up : null;
   return { text, scope, amountMinor, docNumber };
 }
 

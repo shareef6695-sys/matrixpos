@@ -1,5 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { notFound, redirect } from "next/navigation";
 import { db } from "./db";
 import { signedInUser } from "./auth";
@@ -7,7 +8,8 @@ import { isPlatformAdmin } from "./billing";
 import { audit } from "./till";
 import { can, type HqPermission, type HqRoleName } from "@/lib/hq/roles";
 import { isCurrency } from "@/lib/hq/money";
-import { baseCurrency, hqTz } from "@/lib/hq/base";
+import { baseCurrency } from "@/lib/hq/base";
+import { nextDocNumber } from "./hq-numbers";
 
 export interface HqSession { userId: string; orgId: string; name: string; role: HqRoleName; can: (p: HqPermission) => boolean }
 
@@ -43,26 +45,8 @@ export async function requireHq(perm?: HqPermission): Promise<HqSession> {
 export const hqAudit = (h: HqSession, action: string, detail?: Record<string, string | number | boolean | null>) =>
   audit(h.orgId, h.userId, `hq.${action}`, detail ?? undefined);
 
-// Letters and digits that can't be mixed up when read out or typed (no 0/O, 1/I/L).
-const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-const code = () => Array.from(randomBytes(5), (b) => ALPHABET[b % ALPHABET.length]).join("");
-const year = (at: Date) => at.toLocaleDateString("en-GB", { year: "numeric", timeZone: hqTz() });
-
-/** MPI-2026-K7Q3M. Shared with MatrixPOS's subscription invoices, so every Matrix Infotech invoice number is unique. */
-export async function nextInvoiceNumber(at = new Date()) {
-  for (;;) {
-    const number = `MPI-${year(at)}-${code()}`;
-    const [a, b] = await Promise.all([db.subscriptionInvoice.findUnique({ where: { number } }), db.hqInvoice.findUnique({ where: { number } })]);
-    if (!a && !b) return number;
-  }
-}
-
-export async function nextQuoteNumber(at = new Date()) {
-  for (;;) {
-    const number = `MPQ-${year(at)}-${code()}`;
-    if (!(await db.hqQuote.findUnique({ where: { number } }))) return number;
-  }
-}
+/** QT-2026-00001, or as set under Setup → Number ranges. */
+export const nextQuoteNumber = (at = new Date()) => nextDocNumber("QUOTE", at);
 
 /** The secret in a client's view link. 32 random bytes, so it can't be guessed. */
 export const publicToken = () => randomBytes(32).toString("base64url");
@@ -93,9 +77,5 @@ export async function documentRate(currency: string, typed: string, at: Date): P
   return stored ?? `Add an exchange rate for ${currency} under Currencies first, or type one on the form`;
 }
 
-export async function nextCreditNumber(at = new Date()) {
-  for (;;) {
-    const number = `MPC-${year(at)}-${code()}`;
-    if (!(await db.hqCreditNote.findUnique({ where: { number } }))) return number;
-  }
-}
+/** Pass the transaction that creates the credit note, so its number is only used if it is. */
+export const nextCreditNumber = (at: Date, tx: Prisma.TransactionClient) => nextDocNumber("CREDIT_NOTE", at, tx);

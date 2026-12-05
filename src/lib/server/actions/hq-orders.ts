@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/server/db";
-import { requireHq, hqAudit, nextInvoiceNumber, publicToken, rateFor, documentRate } from "@/lib/server/hq";
+import { draftInvoiceNumber } from "@/lib/server/hq-numbers";
+import { requireHq, hqAudit, publicToken, rateFor, documentRate } from "@/lib/server/hq";
 import { billTo } from "@/lib/server/hq-docs";
 import { HqLockedError } from "@/lib/server/hq-books";
 import { readDocument, str, opt, ymd } from "@/lib/server/hq-doc-form";
@@ -122,7 +123,7 @@ export async function quoteToOrder(f: FormData) {
   const o = await db.$transaction(async (tx) => {
     const created = await tx.hqSalesOrder.create({
       data: {
-        number: await nextStockNumber("MPS", date), clientId: q.clientId, quoteId: q.id, title: q.title, orderDate: date, currency: q.currency, perGbp: rate,
+        number: await nextStockNumber("MPS", date, tx), clientId: q.clientId, quoteId: q.id, title: q.title, orderDate: date, currency: q.currency, perGbp: rate,
         subtotalMinor: q.subtotalMinor, discountMinor: q.discountMinor, taxMinor: q.taxMinor, totalMinor: q.totalMinor, notes: q.notes, terms: q.terms,
         deliveryAddress: address, createdById: h.userId,
         lines: { create: q.lines.map(({ itemId, position, description, quantity, unitMinor, discountPct, taxPct, amountMinor }) => ({ itemId, position, description, quantity, unitMinor, discountPct, taxPct, amountMinor })) },
@@ -160,7 +161,7 @@ export async function orderToInvoice(f: FormData) {
   const inv = await db.$transaction(async (tx) => {
     const created = await tx.hqInvoice.create({
       data: {
-        number: await nextInvoiceNumber(date), clientId: o.clientId, salesOrderId: o.id, title: o.title, issueDate: date,
+        number: await draftInvoiceNumber(tx), clientId: o.clientId, salesOrderId: o.id, title: o.title, issueDate: date,
         dueDate: londonDayStart(addDays(londonDate(date), o.client.paymentDays)), currency: o.currency, perGbp: rate, ...totals,
         notes: [o.clientRef ? `Your order: ${o.clientRef}` : null, `Our order: ${o.number}`, o.notes].filter(Boolean).join("\n"), terms: o.terms,
         publicToken: publicToken(), createdById: h.userId, ...billTo(o.client), lines: { create: lines },

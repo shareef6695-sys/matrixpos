@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/server/db";
-import { requireHq, hqAudit, nextInvoiceNumber, publicToken, documentRate, type HqSession } from "@/lib/server/hq";
+import { draftInvoiceNumber } from "@/lib/server/hq-numbers";
+import { requireHq, hqAudit, publicToken, documentRate, type HqSession } from "@/lib/server/hq";
 import { billTo } from "@/lib/server/hq-docs";
 import { hqPeople } from "@/lib/server/hq-people";
 import { nextTerm } from "@/lib/server/hq-contracts";
@@ -251,7 +252,7 @@ export async function invoiceTime(_: FormState, f: FormData): Promise<FormState>
   const inv = await db.$transaction(async (tx) => {
     const created = await tx.hqInvoice.create({
       data: {
-        number: await nextInvoiceNumber(issue), clientId: project.client!.id, projectId: project.id, title: project.name, issueDate: issue,
+        number: await draftInvoiceNumber(tx), clientId: project.client!.id, projectId: project.id, title: project.name, issueDate: issue,
         dueDate: londonDayStart(addDays(londonDate(), project.client!.paymentDays)), currency: project.currency, perGbp: rate, ...totals,
         publicToken: publicToken(), createdById: h.userId, ...billTo(project.client!),
         lines: { create: rows.map((r, i) => ({ ...r, amountMinor: amounts[i] })) },

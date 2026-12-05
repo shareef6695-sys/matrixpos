@@ -22,12 +22,34 @@ Every HQ page and server action checks the role on the server (`requireHq` in `s
 - **Catalogue:** everything sold. *Add the services from matrixinfo.co.uk* loads the website's services and the MatrixPOS plans once (`src/lib/hq/starter-catalogue.ts`).
 - **Clients and contacts**, with a notes timeline.
 - **Leads:** a pipeline board (New, Contacted, Qualified, Proposal sent, Won, Lost). A lead becomes a client and a quote in one click.
-- **Quotes:** numbered `MPQ-YEAR-CODE`. Emailed with a private link where the client can view, print, accept or decline. An accepted quote turns into an invoice in one click.
-- **Invoices:** numbered `MPI-YEAR-CODE`, sharing one number space with the MatrixPOS subscription invoices. Drafts until emailed or marked as sent; the bill-to details are fixed on the day it's sent. Private link for the client to view and print. Part payments, any payment method.
+- **Quotes:** numbered from the quote number range (see [Number ranges](#number-ranges)). Emailed with a private link where the client can view, print, accept or decline. An accepted quote turns into an invoice in one click.
+- **Invoices:** numbered from the invoice number range when they're sent, shared with the MatrixPOS subscription invoices. Drafts until emailed or marked as sent; the bill-to details are fixed on the day it's sent. Private link for the client to view and print. Part payments, any payment method.
 - **Currencies:** any ISO currency, GBP as the base. You type in rates (£1 = x). Each quote, invoice and payment keeps the rate it was made at, so GBP figures never change afterwards.
 - **Dashboard:** owed to you, overdue, money received per month (GBP), open pipeline and aged debts.
 
 No VAT is charged while `CHARGE_VAT` is off. Once Matrix Infotech registers for VAT, set `CHARGE_VAT=true` and `INVOICE_VAT_NUMBER`, and a VAT % column appears on quotes and invoices.
+
+## Number ranges
+
+*Setup → Number ranges* (`/platform/numbering`, Accounts access to change) sets how each kind of document is numbered:
+quotes, sales orders, delivery notes, invoices, credit notes, purchase requests and orders, goods received, bills,
+expense claims, payslips, staff numbers and fixed assets. Each has a prefix, a separator (`-`, `/` or none), the year
+(`2026`, `26` or none), optionally the month, the number of digits, when it restarts at 1 (every year, every month or
+never) and the next number. The defaults are `QT`, `SO`, `DN`, `INV`, `CN`, `PR`, `PO`, `GRN`, `BILL`, `EXP` and `PS`
+with the year and 5 digits, restarting every year (`INV-2026-00001`); staff (`E0001`) and assets (`FA-0001`) carry on as
+before. Each HQ (Matrix HQ, Horizon HQ) has its own settings. Changes apply to new documents only.
+
+- **Counters** (`HqNumberCounter`, one row per kind and period) are bumped with a row lock inside the transaction that
+  creates the document, so two people never get the same number, and a rolled-back document gives its number back.
+  A number already on a document (an old `MPI-2026-K7Q3M`, say) is passed over. Code: `src/lib/hq/numbering.ts` (pure,
+  tested in `tests/hq-numbering.test.ts`) and `src/lib/server/hq-numbers.ts`.
+- **No gaps for invoices and credit notes**, as ZATCA and HMRC expect. A draft invoice has a stand-in number
+  (`DRAFT-K7Q3M`) and takes the next invoice number when it's sent or marked as sent (before ZATCA signs it). From then
+  on it can't be deleted, only voided, even if sending failed. Credit notes are numbered as they're issued. The next
+  number can be set (where to start) only before the first one of the period is issued.
+- **The next number never goes below one already used**, for any kind.
+- Bills get their own number (the supplier's invoice number stays as the reference), and payslips get theirs the first
+  time the pay run is put in the books.
 
 ## Client links
 
@@ -41,7 +63,7 @@ A separate double-entry ledger for Matrix Infotech Ltd (`HqAccount`, `HqJournal`
 - **Income accounts.** Each catalogue item can name its income account; otherwise POS plans go to 4020, third-party apps to 4030, support plans to 4040 and the rest to 4000.
 - **Currencies.** Debtors and creditors are cleared at the document's rate; the bank gets what actually arrived at the rate on the day; the difference goes to 7900 Exchange gains and losses. A bank account can be in any currency; its lines keep the amount in that currency too.
 - **Bills and expenses.** A bill is paid later (record the payment, or match it from the bank). An expense is paid as it's saved, from the bank account chosen. Suppliers are optional.
-- **Credit notes** (`MPC-YEAR-CODE`) reduce what's left to pay on an invoice, spread over its lines. Voiding one reopens the invoice.
+- **Credit notes** (numbered from the credit note range) reduce what's left to pay on an invoice, spread over its lines. Voiding one reopens the invoice.
 - **Repeating invoices** are made by the daily cron (`/api/cron/daily`) on their date, as drafts or emailed automatically. *Make any due now* runs it by hand.
 - **Bank.** Upload a CSV statement (Lloyds' layout and any bank with Date plus Amount or Paid in / Paid out columns, `src/lib/hq/bank-csv.ts`). The same line is never imported twice. Each line can be matched to an entry already in the books (same amount within 10 days), recorded as a payment for an open invoice or bill, put straight to an account (fees, subscriptions, interest), or ignored.
 - **Manual journals** for opening balances, the director's loan, depreciation and year-end adjustments. Bank accounts in a foreign currency can't be used in a manual journal.

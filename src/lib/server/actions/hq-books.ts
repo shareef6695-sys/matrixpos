@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/server/db";
+import { nextDocNumber } from "@/lib/server/hq-numbers";
 import { requireHq, hqAudit, documentRate, nextCreditNumber, publicToken } from "@/lib/server/hq";
 import { settleInvoice } from "@/lib/server/hq-docs";
 import {
@@ -254,7 +255,7 @@ export async function saveBill(_: FormState, f: FormData): Promise<FormState> {
       await tx.hqBillLine.deleteMany({ where: { billId: id } });
       await tx.hqBill.update({ where: { id }, data: { ...data, lines: { create: parsed.lines } } });
     } else {
-      billId = (await tx.hqBill.create({ data: { ...data, createdById: h.userId, lines: { create: parsed.lines } } })).id;
+      billId = (await tx.hqBill.create({ data: { ...data, number: await nextDocNumber("BILL", date, tx), createdById: h.userId, lines: { create: parsed.lines } } })).id;
     }
     await postBill(tx, billId!, h.userId);
     if (isExpense && bankId) {
@@ -363,7 +364,7 @@ export async function createCreditNote(_: FormState, f: FormData): Promise<FormS
   const msg = await locked(() => db.$transaction(async (tx) => {
     const c = await tx.hqCreditNote.create({
       data: {
-        number: await nextCreditNumber(date), invoiceId: inv.id, date, currency: inv.currency, perGbp: inv.perGbp, reason,
+        number: await nextCreditNumber(date, tx), invoiceId: inv.id, date, currency: inv.currency, perGbp: inv.perGbp, reason,
         subtotalMinor: net, discountMinor: 0, taxMinor: tax, totalMinor: amount, publicToken: publicToken(), createdById: h.userId,
         lines: { create: lines },
       },
