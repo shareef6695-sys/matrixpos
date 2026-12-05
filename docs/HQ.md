@@ -51,6 +51,31 @@ Both HQs. Sales staff (and anyone with the leads permissions) use it from *Sales
 - Code: `src/lib/hq/crm.ts` (pure, tested in `tests/hq-crm.test.ts`), `src/lib/server/hq-crm.ts`,
   actions in `src/lib/server/actions/hq-crm.ts`.
 
+## Bank reconciliation
+
+Both HQs, under *Money → Bank* (Accounts role).
+
+- **Statements in any common format.** CSV or Excel (.xlsx) exports from UK banks (Lloyds, Barclays, HSBC, NatWest,
+  Monzo, Starling, Wise...) and Saudi banks (Al Rajhi, SNB, Riyad Bank, SAB, Alinma...), with English or Arabic
+  headings (التاريخ، البيان، مدين، دائن، الرصيد), Arabic digits, comma or semicolon files, comma decimals, Excel date
+  numbers and Windows Arabic text. SWIFT **MT940** files (:61: lines with their :86: text, closing balance from :62F:)
+  too. If a file isn't recognised, the error lists its columns and the upload form takes the column names (or
+  numbers) and the date order. Lines already uploaded are skipped. Code: `src/lib/hq/bank-csv.ts`.
+- **Auto-match** (`src/lib/hq/bank-match.ts`, tested in `tests/hq-bank.test.ts`), straight after each upload and from
+  the *Auto-match* button:
+  1. a line that is clearly an entry already in the books (same amount on that bank account, within 3 days, and the
+     only one, or the only one on the same day) is ticked off against it;
+  2. a line a **bank rule** covers goes to the rule's account. Rules (*Bank rules*) say "money out containing STC goes
+     to Telephone"; the longest matching text wins. Tick *Always do this* when adding a line to the books to make one;
+  3. with the box ticked on the button, a line that clearly pays one invoice (money in) or bill (money out) records
+     the payment: its number or reference is in the line's text and exactly what's left to pay, or, with no number,
+     the client's or supplier's name is in the text and it's the only one with that exact amount. Less certain
+     invoices and bills are picked in the line's drop-down for a person to confirm.
+  Each reconciled line shows how it was matched and can be undone.
+- **Reconciliation.** The statement's closing balance (from a balance column, MT940, or typed in), less statement
+  lines not yet in the books, plus entries in the books not yet on a statement (listed on their own page), should
+  equal the books on that day. The account page and the bank list show *Reconciled* or how much it's out by.
+
 ## Number ranges
 
 *Setup → Number ranges* (`/platform/numbering`, Accounts access to change) sets how each kind of document is numbered:

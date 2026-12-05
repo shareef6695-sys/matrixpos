@@ -51,6 +51,7 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
     ["/platform/recurring", "Repeating invoices", "recurring", "invoices.view"],
     ["/platform/bills", "Bills & expenses", "bills", "accounts.view"],
     ["/platform/bank", "Bank", "bank", "accounts.view"],
+    ["/platform/bank/rules", "Bank rules", "books", "accounts.view"],
   ] },
   { title: "Accounts", icon: "books", items: [
     ["/platform/accounts", "Overview", "books", "accounts.view"],
