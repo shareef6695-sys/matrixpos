@@ -48,8 +48,9 @@ function ClassFields({ c, accounts, defaultOf }: { c?: HqAssetClass; accounts: P
 export default async function AccountMapping() {
   const h = await requireHq("accounts.view");
   const edit = h.can("accounts.edit");
-  const [pick, keys, groups, classes, counts] = await Promise.all([
-    mappingPickerData(), hqKeyAccounts(),
+  const pick = await mappingPickerData(); // opens the books (the chart) first if they're new
+  const [keys, groups, classes, counts] = await Promise.all([
+    hqKeyAccounts(),
     db.hqItemGroup.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { items: true } } } }),
     db.hqAssetClass.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { assets: true } } } }),
     Promise.all([

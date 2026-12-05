@@ -33,7 +33,7 @@ function Fields({ i, list, books }: { i?: HqItem; list: string[]; books: Books |
         <div><label className="label">Vendor (third-party)</label><input name="vendor" className="input" defaultValue={i?.vendor ?? ""} /></div>
         <div><label className="label">Web page</label><input name="url" className="input" defaultValue={i?.url ?? ""} placeholder="https://" /></div>
         {books && d && (
-          <fieldset className="grid gap-2 rounded-lg bg-violet-50/60 p-3 sm:col-span-2 sm:grid-cols-2">
+          <fieldset className="grid gap-2 rounded-lg bg-violet-50/60 p-3 sm:col-span-2">
             <legend className="px-1 text-sm font-semibold">Accounts in the books</legend>
             <label className="block sm:col-span-2">
               <span className="label">Item group</span>
@@ -46,7 +46,7 @@ function Fields({ i, list, books }: { i?: HqItem; list: string[]; books: Books |
             <AccountPick name="purchaseAccountId" label="Purchases go to (not stock)" kind="purchase" accounts={books.accounts} value={i?.purchaseAccountId} defaultLabel={d.purchase} />
             <AccountPick name="stockAccountId" label="Inventory account (stock items)" kind="stock" accounts={books.accounts} value={i?.stockAccountId} defaultLabel={d.stock} />
             <AccountPick name="cogsAccountId" label="Cost of goods sold" kind="cogs" accounts={books.accounts} value={i?.cogsAccountId} defaultLabel={d.cogs} />
-            <p className="text-xs text-slate-500 sm:col-span-2">Leave an account on Default to use the item group&apos;s, then the company default under <a className="underline" href="/platform/accounts/mapping">Account mapping</a>.</p>
+            <p className="text-xs text-slate-500">Leave an account on Default to use the item group&apos;s, then the company default under <a className="underline" href="/platform/accounts/mapping">Account mapping</a>.</p>
           </fieldset>
         )}
         <fieldset className="rounded-lg bg-slate-50 p-3 sm:col-span-2">
