@@ -1,12 +1,14 @@
 import "server-only";
 import { LEGAL, hqName, printedRegistration } from "@/lib/legal";
-import { PDFDocument, rgb, type Color, type PDFPage } from "pdf-lib";
+import { PDFDocument, rgb, type Color, type PDFImage, type PDFPage } from "pdf-lib";
 import { clean, textKit, type TextKit } from "./pdf-text";
 import { hasArabic } from "@/lib/hq/bidi";
 import { isSaudiHq } from "@/lib/hq/base";
 import { db } from "./db";
 import { billTo } from "./hq-docs";
-import { companyDetails } from "@/lib/server/company";
+import { companyDetails, companyLogo } from "@/lib/server/company";
+import { fitLogo } from "@/lib/hq/logo";
+import { safeError } from "./redact";
 import { formatMoney } from "@/lib/hq/money";
 import { fmtDate } from "@/lib/dates";
 import { showBank, taxDoc, type DocData } from "@/components/hq/HqDocument";
@@ -92,7 +94,7 @@ class Sheet {
   page: PDFPage;
   y = A4.h - M;
   onNewPage: (() => void) | null = null;
-  constructor(readonly pdf: PDFDocument, readonly k: TextKit) { this.page = pdf.addPage([A4.w, A4.h]); }
+  constructor(readonly pdf: PDFDocument, readonly k: TextKit, readonly logo: PDFImage | null = null) { this.page = pdf.addPage([A4.w, A4.h]); }
   text(t: string, x: number, size = 9.5, b = false, color: Color = INK) { this.k.draw(this.page, t, x, this.y, size, b, color); }
   right(t: string, xr: number, size = 9.5, b = false, color: Color = INK) { this.text(t, xr - this.k.width(t, size, b), size, b, color); }
   rule(thick = 0.4, at = this.y) { this.page.drawLine({ start: { x: M, y: at }, end: { x: A4.w - M, y: at }, thickness: thick, color: RULE }); }
@@ -112,6 +114,12 @@ class Sheet {
   /** The seller on the left and the document's title, number and dates on the right. */
   header(s: Company, heading: string, arabic: string | null, number: string, meta: string[], vat = true) {
     const top = this.y;
+    if (this.logo) {
+      // The company logo above its name, at most 180 × 54 points.
+      const { width, height } = fitLogo(this.logo.width, this.logo.height, 180, 54);
+      this.page.drawImage(this.logo, { x: M, y: this.y + 12 - height, width, height });
+      this.y -= height + 6;
+    }
     this.text(s.name, M, 16, true, BRAND); this.y -= 18;
     if (isSaudiHq() && LEGAL.companyAr) { this.text(LEGAL.companyAr, M, 13, true, BRAND); this.y -= 17; }
     for (const l of [...s.address, s.email, s.phone, s.website, printedRegistration(s.companyNumber, s.country), vat && s.vatNumber ? `VAT no. ${s.vatNumber}` : ""].filter(Boolean)) { this.text(l, M, 9, false, MUTED); this.y -= 12; }
@@ -211,7 +219,19 @@ export async function newSheet(title: string) {
   pdf.setTitle(clean(title));
   pdf.setAuthor(clean(s.name));
   pdf.setCreator(hqName());
-  return { s, sheet: new Sheet(pdf, await textKit(pdf)) };
+  return { s, sheet: new Sheet(pdf, await textKit(pdf), await embedLogo(pdf)) };
+}
+
+/** The company logo in this PDF, or null. A logo that can't be read leaves the PDF without one rather than failing it. */
+async function embedLogo(pdf: PDFDocument) {
+  try {
+    const logo = await companyLogo();
+    if (!logo) return null;
+    return logo.type === "image/png" ? await pdf.embedPng(logo.bytes) : await pdf.embedJpg(logo.bytes);
+  } catch (e) {
+    console.error("PDF logo failed", safeError(e));
+    return null;
+  }
 }
 
 export const qtyText = (q: unknown) => Number(q).toLocaleString("en-GB", { maximumFractionDigits: 3 });

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CompanyLogo } from "@/components/hq/CompanyLogo";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
@@ -66,6 +67,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
       <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div>
+            <CompanyLogo url={s.logoUrl} name={s.name} />
             <div className="text-2xl font-bold tracking-tight text-violet-800">{s.name}</div>
             {saudi && LEGAL.companyAr && <div className="text-lg font-semibold text-violet-800" dir="rtl" lang="ar">{LEGAL.companyAr}</div>}
             {s.address.map((l) => <div key={l}>{l}</div>)}

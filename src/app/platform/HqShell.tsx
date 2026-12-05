@@ -47,14 +47,18 @@ function Icon({ name, className = "h-5 w-5" }: { name: keyof typeof ICONS; class
 }
 
 /** HQ's page frame: a left sidebar of modules that fold open to their sub-modules, collapsing to icons (remembered in a cookie), and a slide-out menu on phones. */
-export function HqShell({ brand = "Matrix HQ", groups, who, isOwner, initialCollapsed, search, children }: {
+export function HqShell({ brand = "Matrix HQ", logoUrl = null, groups, who, isOwner, initialCollapsed, search, children }: {
   /** The back office's name, e.g. "Matrix HQ" or "Horizon HQ". */
   brand?: string;
+  /** The company logo from Company details, shown in place of the MatrixPOS mark. */
+  logoUrl?: string | null;
   groups: NavGroup[]; who: string; isOwner: boolean; initialCollapsed: boolean; search: SearchConfig; children: React.ReactNode;
 }) {
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [open, setOpen] = useState(false);
+  // eslint-disable-next-line @next/next/no-img-element -- a small same-origin image
+  const mark = logoUrl ? <img src={logoUrl} alt={brand} className="h-8 max-w-[140px] object-contain" /> : <Logo className="text-lg" />;
   useEffect(() => setOpen(false), [path]);
   // A link to a section (#id) opens it, even when it's folded away.
   useEffect(() => { if (location.hash) revealHash(location.hash); }, [path]);
@@ -162,7 +166,7 @@ export function HqShell({ brand = "Matrix HQ", groups, who, isOwner, initialColl
       <aside className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 print:hidden lg:flex ${collapsed ? "w-[68px]" : "w-60"}`}>
         <div className={`flex items-center border-b border-slate-200 py-3 ${collapsed ? "flex-col gap-2 px-2" : "justify-between px-4"}`}>
           <Link href="/platform/home" className="flex items-center gap-2" title={brand}>
-            {collapsed ? <span className="badge bg-violet-100 text-violet-800">HQ</span> : <><Logo className="text-lg" /><span className="badge bg-violet-100 text-violet-800">HQ</span></>}
+            {collapsed ? <span className="badge bg-violet-100 text-violet-800">HQ</span> : <>{mark}<span className="badge bg-violet-100 text-violet-800">HQ</span></>}
           </Link>
           <button type="button" onClick={toggle} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label={collapsed ? "Expand menu" : "Collapse menu"} title={collapsed ? "Expand menu" : "Collapse menu"} aria-expanded={!collapsed}>
             <Icon name="collapse" className={`h-5 w-5 transition-transform ${collapsed ? "rotate-180" : ""}`} />
@@ -177,7 +181,7 @@ export function HqShell({ brand = "Matrix HQ", groups, who, isOwner, initialColl
       {/* Phone and tablet top bar */}
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 print:hidden lg:hidden">
         <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100" aria-label="Open menu" aria-expanded={open}><Icon name="menu" className="h-6 w-6" /></button>
-        <Link href="/platform/home" className="flex items-center gap-2"><Logo className="text-lg" /><span className="badge bg-violet-100 text-violet-800">HQ</span></Link>
+        <Link href="/platform/home" className="flex items-center gap-2">{mark}<span className="badge bg-violet-100 text-violet-800">HQ</span></Link>
         <button type="button" onClick={openSearch} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100" aria-label="Search"><Icon name="search" className="h-6 w-6" /></button>
       </header>
 
@@ -187,7 +191,7 @@ export function HqShell({ brand = "Matrix HQ", groups, who, isOwner, initialColl
           <div className="absolute inset-0 bg-slate-900/40" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 start-0 flex w-72 max-w-[85%] flex-col bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-              <span className="flex items-center gap-2"><Logo className="text-lg" /><span className="badge bg-violet-100 text-violet-800">HQ</span></span>
+              <span className="flex items-center gap-2">{mark}<span className="badge bg-violet-100 text-violet-800">HQ</span></span>
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Close menu"><Icon name="close" /></button>
             </div>
             {nav(false, () => setOpen(false))}

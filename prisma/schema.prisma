@@ -1208,6 +1208,11 @@ model HqSettings {
   companyWebsite String?
   companyNumber  String?
   bankDetails    String? // one line per row
+  // The company logo (Accounts → Company details), shown on printed documents, their PDFs and the HQ header.
+  // Kept in the database so it works the same on Vercel and the self-hosted Riyadh server. PNG or JPEG, up to 512 KB.
+  logo          Bytes?
+  logoType      String? // image/png or image/jpeg
+  logoUpdatedAt DateTime? // also busts the browser's cache of /api/hq/logo
 
   // Horizon HQ (Saudi): how often VAT returns are due (1 = monthly, 3 = quarterly), and ZATCA e-invoicing.
   vatPeriodMonths Int?

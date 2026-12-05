@@ -4,7 +4,9 @@ import { seller } from "@/lib/legal";
 import { isSaudiHq } from "@/lib/hq/base";
 import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
-import { saveCompanyDetails } from "@/lib/server/actions/hq-company";
+import { removeCompanyLogo, saveCompanyDetails, saveCompanyLogo } from "@/lib/server/actions/hq-company";
+import { companyDetails } from "@/lib/server/company";
+import { LogoUpload } from "./LogoUpload";
 
 export const metadata = { title: "Company details" };
 
@@ -14,6 +16,7 @@ export default async function CompanyDetails() {
   const env = seller();
   const edit = h.can("accounts.edit");
   const saudi = isSaudiHq();
+  const { logoUrl } = await companyDetails();
   const field = (name: string, label: string, value: string | null | undefined, placeholder: string, type = "text") => (
     <div>
       <label className="label" htmlFor={name}>{label}</label>
@@ -25,7 +28,13 @@ export default async function CompanyDetails() {
     : <div className="space-y-4">{children}</div>;
   return (
     <div>
-      <PageHeader title="Company details" sub="Who your quotes, invoices and credit notes are from. These show at the top of every document, its PDF and the email it goes in." />
+      <PageHeader title="Company details" sub="Who your quotes, invoices and other documents are from. These show at the top of every document, its PDF and the email it goes in." />
+      <div className="card mb-6 max-w-2xl">
+        <h2 className="font-semibold">Logo</h2>
+        <p className="mb-3 mt-1 text-sm text-slate-500">Printed at the top of quotes, invoices, credit notes, sales orders, delivery notes, purchase orders and payslips, on the page and in the PDF, and shown in the HQ menu.</p>
+        <LogoUpload current={logoUrl} save={saveCompanyLogo} remove={removeCompanyLogo} edit={edit} />
+        {!edit && <p className="mt-2 text-sm text-slate-500">Ask someone with Accounts access to change the logo.</p>}
+      </div>
       <div className="card max-w-2xl">
         <Form>
           {field("companyName", "Company name", c?.companyName, env.name)}

@@ -1,5 +1,6 @@
 import type { SubscriptionInvoice } from "@prisma/client";
 import { Logo } from "./Logo";
+import { CompanyLogo } from "./hq/CompanyLogo";
 import { COUNTRIES, formatMoney, toDecimal, type CurrencyCode } from "@/lib/region";
 import { printedRegistration, seller } from "@/lib/legal";
 import { qrPath } from "@/lib/qr";
@@ -24,7 +25,7 @@ export async function InvoiceDocument({ inv }: { inv: SubscriptionInvoice }) {
     <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div>
-          <Logo className="text-2xl" />
+          {s.logoUrl ? <CompanyLogo url={s.logoUrl} name={s.name} className="max-h-16 max-w-[240px]" /> : <Logo className="text-2xl" />}
           <div className="mt-3 font-semibold">{s.name}</div>
           {saudi && s.nameAr && <div dir="rtl" className="font-semibold">{s.nameAr}</div>}
           {s.address.map((l) => <div key={l}>{l}</div>)}
