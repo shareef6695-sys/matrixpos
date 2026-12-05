@@ -8,7 +8,8 @@ import { ActionForm } from "@/components/FormMessage";
 import { ClientFields } from "@/components/hq/ClientFields";
 import { Timeline } from "@/components/hq/Timeline";
 import { FollowUps } from "@/components/hq/FollowUps";
-import { Pill } from "@/components/hq/ui";
+import { ErrorBanner, Pill } from "@/components/hq/ui";
+import { portalAccess } from "@/lib/server/actions/hq-portal";
 import { saveClient, saveContact } from "@/lib/server/actions/hq-crm";
 import { saveCredit } from "@/lib/server/actions/hq-credit";
 import { creditPosition } from "@/lib/server/hq-credit";
@@ -21,9 +22,10 @@ import { minorToInput } from "@/lib/hq/money";
 
 export const metadata = { title: "Client" };
 
-export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }) {
   const h = await requireHq("clients.view");
   const { id } = await params;
+  const { error, ok: done } = await searchParams;
   const c = await db.hqClient.findUnique({
     where: { id },
     include: {
@@ -55,6 +57,8 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           {h.can("invoices.edit") && <Link href={`/platform/invoices/new?client=${c.id}`} className="btn-primary">New invoice</Link>}
         </>}
       />
+      <ErrorBanner error={error} />
+      {done && <p className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{done.slice(0, 200)}</p>}
       {owed.size > 0 && <p className="mb-4 text-sm">Owes you: <b>{[...owed].map(([cur, n]) => formatMoney(n, cur)).join(" + ")}</b></p>}
       <div className="grid gap-6 xl:grid-cols-[1fr_400px]">
         <div className="space-y-6">
@@ -147,7 +151,14 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
               {c.contacts.map((p) => (
                 <li key={p.id}>
                   <details>
-                    <summary className="cursor-pointer"><b>{p.name}</b>{p.isPrimary && <span className="badge ms-1 bg-violet-100 text-violet-800">Main</span>} <span className="text-slate-500">{p.jobTitle}</span><div className="text-xs text-slate-500">{[p.email, p.phone].filter(Boolean).join(" · ")}</div></summary>
+                    <summary className="cursor-pointer"><b>{p.name}</b>{p.isPrimary && <span className="badge ms-1 bg-violet-100 text-violet-800">Main</span>} <span className="text-slate-500">{p.jobTitle}</span><div className="text-xs text-slate-500">{[p.email, p.phone].filter(Boolean).join(" · ")}</div>{p.email && <div className="text-xs text-slate-500">{!p.portalEnabled ? "Portal: switched off" : p.portalLastSeenAt ? `Portal: last in ${fmtDate(p.portalLastSeenAt)}` : "Portal: not used yet"}</div>}</summary>
+                    {edit && p.email && (
+                      <form action={portalAccess} className="mt-2 flex flex-wrap gap-2">
+                        <input type="hidden" name="contactId" value={p.id} />
+                        <button name="op" value="invite" className="btn-secondary py-1 text-xs">{p.portalLastSeenAt ? "Email a portal link" : "Invite to the portal"}</button>
+                        {p.portalEnabled ? <button name="op" value="off" className="py-1 text-xs text-red-600">Switch portal off</button> : <button name="op" value="on" className="py-1 text-xs text-violet-700">Switch portal on</button>}
+                      </form>
+                    )}
                     {edit && (
                       <form action={saveContact} className="mt-2 space-y-2">
                         <input type="hidden" name="clientId" value={c.id} /><input type="hidden" name="id" value={p.id} />

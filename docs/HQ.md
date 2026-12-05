@@ -296,6 +296,27 @@ place is the default.
 - **Invoices made from a sales order** pass, as the order was checked when it was confirmed.
 - **Repeating invoices** that would go over are made as drafts instead of being sent.
 
+
+## Customer portal
+
+Clients see their own account at `/portal`, in the HQ company's name (Matrix Infotech or Horizon), not MatrixPOS.
+
+- **Signing in.** There's no password. A client contact types their email at `/portal` and gets a one-time link that
+  works for 30 minutes. From the client page, staff can also *Invite to the portal*: that link works for 3 days.
+  - The same message shows whether or not the address is known, and requests are rate limited.
+  - The link opens a page with a *Continue* button, so an email scanner that opens links doesn't use it up.
+  - A session lasts 30 days. Only hashes of links and sessions are stored.
+- **What they see:**
+  - **Overview:** what's owed and overdue, with quotes waiting for an answer.
+  - **Invoices:** every invoice and credit note, with PDFs.
+  - **Quotes:** each quote, accepted or declined on the existing quote page.
+  - **Statement:** a statement of account from any date, per currency, which they can print.
+  - **Warranty:** each serial number delivered to them, with the delivery date and cover. Set *Warranty in months*
+    on serial-numbered items in the catalogue.
+- **Paying online** shows as "coming soon". Bank details are on each invoice.
+- **Access.** Each contact shows when they last used the portal. *Switch portal off* signs them out at once and
+  stops their links working.
+
 ## Purchasing: requests, approvals, purchase orders and 3-way match (ERP cycle, phase 3)
 
 The cycle is purchase request → approval → purchase order → goods received → supplier's bill (3-way match) → payment.

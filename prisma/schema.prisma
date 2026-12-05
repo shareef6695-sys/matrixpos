@@ -838,6 +838,7 @@ model HqItem {
   reorderLevel    Decimal?   @db.Decimal(12, 3) // warn when what's free to sell falls to this
   onHand          Decimal    @default(0) @db.Decimal(12, 3)
   avgCostMinor    Int        @default(0) // weighted average cost of one unit, in the books' currency
+  warrantyMonths  Int? // shown to clients in the portal against each serial number they have
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
@@ -892,15 +893,20 @@ model HqClient {
 }
 
 model HqContact {
-  id        String   @id @default(cuid())
-  client    HqClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  clientId  String
-  name      String
-  email     String?
-  phone     String?
-  jobTitle  String?
-  isPrimary Boolean  @default(false)
-  createdAt DateTime @default(now())
+  id               String    @id @default(cuid())
+  client           HqClient  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId         String
+  name             String
+  email            String?
+  phone            String?
+  jobTitle         String?
+  isPrimary        Boolean   @default(false)
+  portalEnabled    Boolean   @default(true) // may sign in to the customer portal with a link sent to their email
+  portalLastSeenAt DateTime?
+  createdAt        DateTime  @default(now())
+
+  portalLinks    HqPortalLink[]
+  portalSessions HqPortalSession[]
 
   @@index([clientId])
 }
@@ -2603,4 +2609,37 @@ model HqTransferLine {
   serials    String[]   @default([])
 
   @@index([transferId])
+}
+
+// ---------------- HQ: customer portal ----------------
+
+/**
+ * A one-time sign-in link for the customer portal, emailed to a client contact. Only its hash is kept.
+ */
+model HqPortalLink {
+  id        String    @id @default(cuid())
+  contact   HqContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contactId String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  sentById  String? // an HQ user who sent it as an invitation; blank when the contact asked for it
+  createdAt DateTime  @default(now())
+
+  @@index([contactId])
+}
+
+/**
+ * A signed-in portal visitor. The cookie holds the raw token; only its hash is kept, so a session can be ended.
+ */
+model HqPortalSession {
+  id         String    @id @default(cuid())
+  contact    HqContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contactId  String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  lastSeenAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+
+  @@index([contactId])
 }
