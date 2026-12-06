@@ -12,6 +12,8 @@ import { shareText } from "@/lib/hq/share";
 import { companyDetails } from "@/lib/server/company";
 import { quoteAction, quoteToInvoice } from "@/lib/server/actions/hq-sales";
 import { quoteToOrder } from "@/lib/server/actions/hq-orders";
+import { salesChain, salesFromQuote } from "@/lib/server/hq-chain";
+import { SalesChain } from "@/components/hq/SalesChain";
 import { QUOTE_STATUS } from "@/lib/hq/labels";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/hq/money";
@@ -36,6 +38,10 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const edit = h.can("quotes.edit");
   const link = `${await appUrl()}/q/${q.publicToken}`;
   const to = billTo(q.client);
+  // Sales follow the accepted quote: it becomes a sales order, which is delivered and then invoiced.
+  const chainRule = await salesFromQuote();
+  const canOrder = q.status === "ACCEPTED" || (!chainRule && q.status === "SENT");
+  const chain = q.salesOrder || q.invoice ? await salesChain({ quoteId: q.id }) : null;
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -54,11 +60,11 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           {edit && q.status === "DRAFT" && <Op id={q.id} op="mark-sent" label="Mark as sent" />}
           {edit && q.status === "SENT" && <><Op id={q.id} op="accepted" label="Mark accepted" /><Op id={q.id} op="declined" label="Mark declined" /></>}
           {edit && (q.status === "ACCEPTED" || q.status === "DECLINED") && <Op id={q.id} op="reopen" label="Reopen" />}
-          {h.can("orders.edit") && (q.status === "ACCEPTED" || q.status === "SENT") && !q.invoice && !q.salesOrder && (
+          {h.can("orders.edit") && canOrder && !q.invoice && !q.salesOrder && (
             <form action={quoteToOrder}><input type="hidden" name="id" value={q.id} /><button className="btn-primary">Turn into sales order</button></form>
           )}
           {q.salesOrder && <Link href={`/platform/orders/${q.salesOrder.id}`} className="btn-secondary">Order {q.salesOrder.number}</Link>}
-          {h.can("invoices.edit") && (q.status === "ACCEPTED" || q.status === "SENT") && !q.invoice && !q.salesOrder && (
+          {h.can("invoices.edit") && !chainRule && (q.status === "ACCEPTED" || q.status === "SENT") && !q.invoice && !q.salesOrder && (
             <form action={quoteToInvoice}><input type="hidden" name="id" value={q.id} /><button className="btn-secondary">Turn into invoice</button></form>
           )}
           {q.invoice && <Link href={`/platform/invoices/${q.invoice.id}`} className="btn-secondary">Invoice {q.invoice.number}</Link>}
@@ -71,6 +77,10 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         </div>
       </div>
       <ErrorBanner error={error} />
+      {chain && <SalesChain chain={chain} here={q.id} />}
+      {chainRule && q.status === "SENT" && h.can("orders.edit") && (
+        <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 print:hidden">Once the client accepts (on their link, or mark it accepted here), turn it into a sales order. The order is delivered, then invoiced, all against this quote.</p>
+      )}
       {q.status !== "DRAFT" && (
         <div className="mb-4 rounded-lg bg-white p-3 text-sm ring-1 ring-slate-200 print:hidden">
           <label className="label">The client&apos;s link (view, print, accept or decline)</label>

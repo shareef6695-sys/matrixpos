@@ -206,6 +206,8 @@ export async function committedStock(tx: Tx = db) {
 export async function releaseInvoiceLines(tx: Tx, invoiceId: string) {
   const inv = await tx.hqInvoice.findUnique({ where: { id: invoiceId }, include: { lines: true } });
   if (!inv?.salesOrderId) return;
+  // Its delivery notes can be invoiced again.
+  await tx.hqDeliveryNote.updateMany({ where: { invoiceId }, data: { invoiceId: null } });
   for (const l of inv.lines.filter((x) => x.orderLineId)) {
     const ol = await tx.hqLine.findUnique({ where: { id: l.orderLineId! } });
     if (ol) await tx.hqLine.update({ where: { id: ol.id }, data: { invoicedQty: fromMilli(Math.max(0, milli(ol.invoicedQty) - milli(l.quantity))) } });

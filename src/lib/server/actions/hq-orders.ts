@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/server/db";
 import { quoteOutcome } from "@/lib/server/hq-crm";
+import { salesFromQuote } from "@/lib/server/hq-chain";
+import { orderFitsQuote } from "@/lib/hq/sales-chain";
 import { draftInvoiceNumber } from "@/lib/server/hq-numbers";
 import { creditBlock } from "@/lib/server/hq-credit";
 import { requireHq, hqAudit, publicToken, rateFor, documentRate } from "@/lib/server/hq";
@@ -50,16 +52,24 @@ export async function saveOrder(_: FormState, f: FormData): Promise<FormState> {
   const lines = d.lines.map(({ itemId, position, description, quantity, unitMinor, discountPct, taxPct, amountMinor }) => ({ itemId, position, description, quantity, unitMinor, discountPct, taxPct, amountMinor }));
   let orderId = id;
   if (id) {
-    const o = await db.hqSalesOrder.findUnique({ where: { id }, include: { lines: true, _count: { select: { deliveries: true, invoices: true } } } });
+    const o = await db.hqSalesOrder.findUnique({ where: { id }, include: { lines: true, quote: { include: { lines: true } }, _count: { select: { deliveries: true, invoices: true } } } });
     if (!o) return { error: "Order not found" };
     if (o.status !== "DRAFT" && o.status !== "CONFIRMED") return { error: "Only a draft or confirmed order can be changed" };
     if (o._count.deliveries || o._count.invoices) return { error: "This order has delivery notes or invoices, so its lines can't be changed. Close it and start a new order for the rest." };
+    // An order from a quote keeps to what the client accepted: the same client and currency, quoted lines at quoted prices, no more than quoted.
+    if (o.quote) {
+      if (d.client.id !== o.quote.clientId) return { error: `This order is for quote ${o.quote.number}, so its client can't change` };
+      if (d.currency !== o.quote.currency) return { error: `Quote ${o.quote.number} is in ${o.quote.currency}, so the order must be too` };
+      const wrong = orderFitsQuote(o.quote, lines);
+      if (wrong) return { error: wrong };
+    }
     await db.$transaction([
       db.hqLine.deleteMany({ where: { salesOrderId: id } }),
       db.hqSalesOrder.update({ where: { id }, data: { ...data, lines: { create: lines } } }),
     ]);
     await hqAudit(h, "order.update", { orderId: id, total: d.totals.totalMinor, currency: d.currency });
   } else {
+    if (await salesFromQuote()) return { error: "Sales orders come from an accepted quote: open the quote and choose Turn into sales order. (An owner can switch this off under Sales orders.)" };
     const o = await db.hqSalesOrder.create({ data: { ...data, number: await nextStockNumber("MPS", d.issueDate), createdById: h.userId, lines: { create: lines } } });
     orderId = o.id;
     await hqAudit(h, "order.create", { orderId, total: d.totals.totalMinor, currency: d.currency });
@@ -113,14 +123,26 @@ export async function orderAction(f: FormData) {
   revalidatePath(path);
 }
 
-/** An accepted (or sent) quote becomes a draft sales order with the same lines. */
+/** Whether sales follow the accepted quote (quote → sales order → delivery note → invoice). Owner only. */
+export async function saveSalesRules(_: FormState, f: FormData): Promise<FormState> {
+  const h = await requireHq("orders.edit");
+  if (h.role !== "OWNER") return { error: "Only the owner can change this" };
+  const salesFromQuote = f.get("salesFromQuote") === "on";
+  await db.hqSettings.upsert({ where: { id: "hq" }, create: { id: "hq", salesFromQuote }, update: { salesFromQuote } });
+  await hqAudit(h, "sales.rules", { salesFromQuote });
+  revalidatePath("/platform/orders");
+  return { ok: salesFromQuote ? "Sales follow the accepted quote" : "Orders and invoices can be made without a quote" };
+}
+
+/** An accepted quote (or, with the quote rule off, a sent one) becomes a draft sales order with the same lines. */
 export async function quoteToOrder(f: FormData) {
   const h = await requireHq("orders.edit");
   const q = await db.hqQuote.findUnique({ where: { id: str(f, "id", 40) }, include: { lines: { orderBy: { position: "asc" } }, client: true, salesOrder: true, invoice: true } });
   if (!q) return;
   if (q.salesOrder) redirect(`/platform/orders/${q.salesOrder.id}`);
   if (q.invoice) back(`/platform/quotes/${q.id}`, "This quote has already been invoiced");
-  if (q.status !== "ACCEPTED" && q.status !== "SENT") back(`/platform/quotes/${q.id}`, "Only a sent or accepted quote can become an order");
+  if (q.status !== "ACCEPTED" && (q.status !== "SENT" || await salesFromQuote()))
+    back(`/platform/quotes/${q.id}`, q.status === "SENT" ? "Mark the quote as accepted first: an order is made from the quote the client accepted" : "Only an accepted quote can become an order");
   const date = today();
   const rate = (await rateFor(q.currency, date)) ?? Number(q.perGbp);
   const address = [q.client.addressLine1, q.client.addressLine2, q.client.district, q.client.town, q.client.postcode].filter(Boolean).join(", ") || null;
@@ -168,7 +190,8 @@ export async function orderToInvoice(f: FormData) {
       data: {
         number: await draftInvoiceNumber(tx), clientId: o.clientId, salesOrderId: o.id, title: o.title, issueDate: date,
         dueDate: londonDayStart(addDays(londonDate(date), o.client.paymentDays)), currency: o.currency, perGbp: rate, ...totals,
-        notes: [o.clientRef ? `Your order: ${o.clientRef}` : null, `Our order: ${o.number}`, o.notes].filter(Boolean).join("\n"), terms: o.terms,
+        // The client's order, the quote, our order and the delivery notes are printed as references on the invoice.
+        notes: o.notes, terms: o.terms,
         publicToken: publicToken(), createdById: h.userId, ...billTo(o.client), lines: { create: lines },
       },
     });
@@ -176,10 +199,12 @@ export async function orderToInvoice(f: FormData) {
       const ol = o.lines.find((x) => x.id === l.orderLineId)!;
       await tx.hqLine.update({ where: { id: ol.id }, data: { invoicedQty: fromMilli(milli(ol.invoicedQty) + milli(l.quantity)) } });
     }
+    // The delivery notes it bills: those delivered and not yet on an invoice.
+    await tx.hqDeliveryNote.updateMany({ where: { salesOrderId: o.id, status: "DELIVERED", invoiceId: null }, data: { invoiceId: created.id } });
     await refreshOrder(tx, o.id);
     return created;
   });
-  await hqAudit(h, "invoice.fromOrder", { orderId: o.id, invoiceId: inv.id });
+  await hqAudit(h, "invoice.fromOrder", { orderId: o.id, invoiceId: inv.id, quoteId: o.quoteId });
   redirect(`/platform/invoices/${inv.id}`);
 }
 
