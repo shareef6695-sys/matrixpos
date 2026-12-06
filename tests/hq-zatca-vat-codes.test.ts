@@ -51,3 +51,35 @@ describe("ZATCA certificate expiry", () => {
     expect(certificateExpiry("bm90IGEgY2VydA==")).toBeNull();
   });
 });
+
+describe("ZATCA sandbox findings", () => {
+  it("keeps a zone-less IssueDate+IssueTime stamp as it is in the QR (KSA-25)", async () => {
+    const { zatcaTime } = await import("@/lib/zatca/qr");
+    expect(zatcaTime("2026-12-06T06:25:32")).toBe("2026-12-06T06:25:32");
+    expect(zatcaTime("2026-12-06T06:25:32.120Z")).toBe("2026-12-06T06:25:32Z");
+  });
+
+  it("gives one zero-rated breakdown for exports of goods and services together (BR-Z-08)", async () => {
+    const { zatcaTotals } = await import("@/lib/zatca/invoice");
+    const t = zatcaTotals({
+      totalHalalas: 300000,
+      lines: [
+        { name: "a", quantity: 10.5, unit: "PCE", grossHalalas: 0, netHalalas: 200000, category: "Z", rateBp: 0, exemption: ["VATEX-SA-33", "Export of services"] },
+        { name: "b", quantity: 2, unit: "PCE", grossHalalas: 0, netHalalas: 100000, category: "Z", rateBp: 0, exemption: ["VATEX-SA-32", "Export of goods"] },
+      ],
+    });
+    expect(t.categories).toHaveLength(1);
+    expect(t.categories[0].taxable).toBe(300000);
+  });
+
+  it("identifies a client abroad without a VAT number by its company number (BR-KSA-81)", async () => {
+    const { hqZatcaInput } = await import("@/lib/hq/zatca-doc");
+    const inv = hqZatcaInput({
+      kind: "INVOICE", number: "HQ-1", uuid: "u", issuedAt: new Date(), icv: 1, pih: "p",
+      seller: { name: "S", vatNumber: "399999999900003", crn: "1", address: { street: "s", building: "1234", district: "d", city: "c", postalCode: "12345" } },
+      client: { name: "UK Ltd", isCompany: true, companyNo: "01234567", country: "United Kingdom", addressLine1: "1 High St", town: "London" },
+      currency: "SAR", sarRate: 1, totalMinor: 100, lines: [{ description: "x", quantity: 1, amountMinor: 100, taxPct: 0 }],
+    });
+    expect(inv.buyer?.id).toEqual({ scheme: "OTH", value: "01234567" });
+  });
+});

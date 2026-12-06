@@ -137,7 +137,11 @@ export function hqZatcaInput(d: HqZatcaDocInput): ZatcaInvoiceInput {
     buyer: profile === "STANDARD" || d.client.name
       ? {
         name: d.client.nameAr || d.client.name, vatNumber: d.client.vatNumber?.trim() || null, address: profile === "STANDARD" ? buyerAddress(d.client) : null,
-        id: !d.client.vatNumber?.trim() && d.client.companyNo?.trim() ? { scheme: "CRN", value: d.client.companyNo.trim() } : null,
+        // Without a VAT number, ZATCA wants another buyer ID (BR-KSA-81): the Saudi CR number, or for a client abroad
+        // its own company number.
+        id: !d.client.vatNumber?.trim() && d.client.companyNo?.trim()
+          ? { scheme: countryCode(d.client.country) === "SA" || !countryCode(d.client.country) ? "CRN" : "OTH", value: d.client.companyNo.trim() }
+          : null,
       }
       : null,
     billingReference: d.kind === "INVOICE" ? null : d.billingReference ?? null,

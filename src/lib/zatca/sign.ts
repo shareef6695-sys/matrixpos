@@ -146,7 +146,7 @@ export function signInvoice(inv: ZatcaInvoiceInput, csid: Csid, signedAt = new D
   const propsHash = sha256hex64(signedPropertiesForDigest(at, cert));
   const { date, time } = issueParts(inv.issuedAt);
   const qr = zatcaQr({
-    sellerName: inv.seller.name, vatNumber: inv.seller.vatNumber, timestamp: `${date}T${time}Z`,
+    sellerName: inv.seller.name, vatNumber: inv.seller.vatNumber, timestamp: `${date}T${time}`,
     total: money(doc.totals.taxInclusive), vat: money(doc.totals.vat),
     extra: [
       { tag: 6, value: Buffer.from(doc.hash) },

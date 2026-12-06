@@ -34,7 +34,7 @@ const saudiCo: HqZatcaClient = {
   name: "Gulf Projects Co", nameAr: "شركة مشاريع الخليج", isCompany: true, vatNumber: "300000000000003", country: "Saudi Arabia",
   addressLine1: "Prince Sultan Street", buildingNo: "2322", district: "Al-Murabba", town: "Riyadh", postcode: "23333",
 };
-const ukCo: HqZatcaClient = { name: "Matrix Infotech Ltd", isCompany: true, country: "United Kingdom", addressLine1: "1 High Street", town: "London", postcode: "SW1A 1AA" };
+const ukCo: HqZatcaClient = { name: "Matrix Infotech Ltd", isCompany: true, companyNo: "01234567", country: "United Kingdom", addressLine1: "1 High Street", town: "London", postcode: "SW1A 1AA" };
 const person: HqZatcaClient = { name: "Ahmed Ali", country: "Saudi Arabia" };
 
 type Doc = { name: string; input: (icv: number, pih: string) => ZatcaInvoiceInput };
@@ -43,7 +43,7 @@ const shop = (profile: "STANDARD" | "SIMPLIFIED", kind: ZatcaInvoiceInput["kind"
   name: `shop ${profile.toLowerCase()} ${kind.toLowerCase().replace("_", " ")}`,
   input: (icv, pih) => ({
     profile, kind, number: `POS-${icv}`, uuid: randomUUID(), issuedAt: new Date(), icv, pih, seller,
-    buyer: profile === "STANDARD" ? { name: "Sample Buyer Co", vatNumber: "399999999900003", address: { street: "Prince Sultan", building: "2322", district: "Al-Murabba", city: "Riyadh", postalCode: "23333" } } : null,
+    buyer: profile === "STANDARD" ? { name: "Sample Buyer Co", vatNumber: "300000000000003", address: { street: "Prince Sultan", building: "2322", district: "Al-Murabba", city: "Riyadh", postalCode: "23333" } } : null,
     billingReference: kind === "INVOICE" ? null : "POS-1", reason: kind === "INVOICE" ? null : kind === "CREDIT_NOTE" ? "Goods returned" : "Price corrected",
     paymentMeans: "10", totalHalalas: 115_00,
     lines: [{ name: "Sample item", quantity: 1, unit: "PCE", grossHalalas: 115_00, category: "S", rateBp: 1500 }],
