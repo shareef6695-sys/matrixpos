@@ -56,7 +56,7 @@ export const MAPPING: MappingSection[] = [
   ] },
   { title: "Bank and cash", rows: [
     r("BANK", "Main bank account", AST, { bank: true, help: "Money in and out when no bank account is chosen" }),
-    r("PAYMENTS", "Card and payment gateway balance", AST, { bank: true, help: "MatrixPOS plans paid by card" }),
+    r("PAYMENTS", "Card and payment gateway balance", AST, { bank: true, help: "MatrixPOS plans paid by card, and invoices paid online with their payment link" }),
     r("FX", "Exchange rate gains and losses", ["EXPENSE", "INCOME"]),
     r("SUSPENSE", "Suspense", ["ASSET", "LIABILITY"]),
   ] },

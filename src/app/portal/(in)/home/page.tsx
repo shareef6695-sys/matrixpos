@@ -3,6 +3,7 @@ import { db } from "@/lib/server/db";
 import { requirePortal } from "@/lib/server/hq-portal";
 import { formatMoney } from "@/lib/hq/money";
 import { fmtDate } from "@/lib/dates";
+import { onlinePay } from "@/lib/server/hq-online-pay";
 
 export const metadata = { title: "Your account" };
 
@@ -13,6 +14,7 @@ export default async function PortalHome() {
     db.hqQuote.findMany({ where: { clientId: client.id, status: "SENT" }, orderBy: { issueDate: "desc" }, select: { id: true, number: true, title: true, totalMinor: true, currency: true, expiryDate: true, publicToken: true } }),
   ]);
   const now = new Date();
+  const payOn = (await onlinePay()).on;
   const owed = new Map<string, { all: number; late: number }>();
   for (const i of open) {
     const o = owed.get(i.currency) ?? { all: 0, late: 0 };
@@ -39,12 +41,12 @@ export default async function PortalHome() {
                   <td><a href={`/i/${i.publicToken}`} className="font-mono font-semibold text-teal-700">{i.number}</a></td>
                   <td className={i.dueDate < now ? "font-semibold text-red-700" : ""}>{fmtDate(i.dueDate)}{i.dueDate < now ? " (overdue)" : ""}</td>
                   <td className="text-end tabular-nums">{formatMoney(i.totalMinor - i.paidMinor, i.currency)}</td>
-                  <td className="text-end"><span className="badge bg-slate-100 text-xs text-slate-500" title="Card payments online are coming soon">Pay online: coming soon</span></td>
+                  <td className="text-end">{payOn && <a href={`/pay/${i.publicToken}`} className="btn-primary px-3 py-1 text-xs">Pay now</a>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="border-t border-slate-100 p-4 text-xs text-slate-500">Paying by bank transfer? Our bank details are on each invoice. Please put the invoice number as the reference.</p>
+          <p className="border-t border-slate-100 p-4 text-xs text-slate-500">{payOn && "Pay now opens a secure card payment page. "}Paying by bank transfer? Our bank details are on each invoice. Please put the invoice number as the reference.</p>
         </div>
       )}
       {quotes.length > 0 && (

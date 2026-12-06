@@ -37,6 +37,17 @@ export async function saveCompanyDetails(_: FormState, f: FormData): Promise<For
   return { ok: "Saved. New quotes, invoices and emails use these details." };
 }
 
+/** Online payments: whether invoices carry a payment link, and whether clients may pay part of an invoice with it. */
+export async function saveOnlinePayments(_: FormState, f: FormData): Promise<FormState> {
+  const h = await requireHq("accounts.edit");
+  const data = { payOnline: f.get("payOnline") === "on", payOnlinePart: f.get("payOnlinePart") === "on" };
+  await db.hqSettings.upsert({ where: { id: "hq" }, create: { id: "hq", ...data }, update: data });
+  await hqAudit(h, "company.online-payments", data);
+  revalidateDocs();
+  revalidatePath("/portal", "layout");
+  return { ok: data.payOnline ? "Saved. Unpaid invoices now carry a payment link." : "Saved. Invoices no longer carry a payment link." };
+}
+
 /** Saves the company logo: a PNG or JPEG the browser has already scaled down (see LogoUpload). */
 export async function saveCompanyLogo(_: FormState, f: FormData): Promise<FormState> {
   const h = await requireHq("accounts.edit");

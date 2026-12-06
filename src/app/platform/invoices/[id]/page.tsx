@@ -22,6 +22,7 @@ import { fmtDate, fmtDateTime, londonDate } from "@/lib/dates";
 import { fmtBase, baseCurrency, oneBase } from "@/lib/hq/base";
 import { ZatcaPanel } from "@/components/hq/ZatcaPanel";
 import { docZatca, zatcaLocked } from "@/lib/server/hq-zatca";
+import { onlinePay, payUrlFor } from "@/lib/server/hq-online-pay";
 import { invoiceRefs, salesChain } from "@/lib/server/hq-chain";
 import { SalesChain } from "@/components/hq/SalesChain";
 
@@ -53,6 +54,8 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const to = inv.status === "DRAFT" ? billTo(inv.client) : inv;
   // Once ZATCA has it, it can only be credited.
   const einvoiced = await zatcaLocked("INVOICE", inv.id);
+  const online = await onlinePay();
+  const payUrl = await payUrlFor(inv);
   const chain = inv.quoteId || inv.salesOrderId ? await salesChain({ quoteId: inv.quoteId, orderId: inv.salesOrderId }) : null;
   return (
     <div>
@@ -71,10 +74,11 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {edit && inv.status === "DRAFT" && !inv.payments.length && !einvoiced && !inv.salesOrderId && <Link href={`/platform/invoices/${inv.id}/edit`} className="btn-secondary">Edit</Link>}
           {edit && inv.status !== "VOID" && <Op id={inv.id} op="send" label={inv.status === "DRAFT" ? `Email to ${to.billToEmail ?? "client"}` : inv.status === "PAID" ? "Email receipt" : "Email again"} primary />}
           {edit && inv.status === "DRAFT" && <Op id={inv.id} op="mark-sent" label="Mark as sent" />}
+          {edit && payUrl && <Op id={inv.id} op="pay-link" label="Email payment link" />}
           <DocActions pdf={`/api/hq/pdf/invoice/${inv.id}`} whatsapp={inv.status === "DRAFT" || inv.status === "VOID" ? null : {
             phone: phoneOf(inv.client),
             country: inv.client.country,
-            text: shareText({ kind: "invoice", number: inv.number, to: to.billToName ?? inv.client.name, amount: formatMoney(inv.status === "PAID" ? inv.totalMinor : left, inv.currency), date: fmtDate(inv.dueDate), paid: inv.status === "PAID", from: (await companyDetails()).name, link }),
+            text: shareText({ kind: "invoice", number: inv.number, to: to.billToName ?? inv.client.name, amount: formatMoney(inv.status === "PAID" ? inv.totalMinor : left, inv.currency), date: fmtDate(inv.dueDate), paid: inv.status === "PAID", from: (await companyDetails()).name, link, payLink: payUrl }),
           }} />
           {edit && inv.status !== "VOID" && inv.status !== "DRAFT" && !inv.payments.length && !einvoiced && <Op id={inv.id} op="void" label="Void" danger />}
           {edit && inv.status === "DRAFT" && !inv.numberIssuedAt && <Op id={inv.id} op="delete" label="Delete draft" danger />}
@@ -88,6 +92,12 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         <div className="mb-4 rounded-lg bg-white p-3 text-sm ring-1 ring-slate-200 print:hidden">
           <label className="label">The client&apos;s link (view, print or save as PDF)</label>
           <input className="input font-mono text-xs" readOnly value={link} />
+          {payUrl && <>
+            <label className="label mt-3">Payment link (the client pays by card{online.part ? ", all or part" : ""}{online.gateway?.mode === "test" ? ", test mode" : ""})</label>
+            <input className="input font-mono text-xs" readOnly value={payUrl} />
+            <p className="mt-1 text-xs text-slate-500">It is also on the invoice, its PDF and its email. It always charges what&apos;s left to pay, and the payment is recorded here by itself.</p>
+          </>}
+          {!payUrl && online.wanted && !online.gateway && (inv.status === "SENT" || inv.status === "PARTIAL") && <p className="mt-2 text-xs text-amber-700">Online payments are on, but no payment gateway is set up, so there is no payment link yet.</p>}
         </div>
       )}
       <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
@@ -95,7 +105,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           kind: "invoice", number: inv.number, title: inv.title, status: inv.status, currency: inv.currency, issueDate: inv.issueDate, endDate: inv.dueDate,
           subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, taxMinor: inv.taxMinor, totalMinor: inv.totalMinor, paidMinor: inv.paidMinor,
           notes: inv.notes, terms: inv.terms, billToName: to.billToName ?? inv.client.name, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: inv.lines,
-          refs: await invoiceRefs(inv), zatca: await docZatca("INVOICE", inv.id),
+          refs: await invoiceRefs(inv), zatca: await docZatca("INVOICE", inv.id), payUrl,
         }} />
         <div className="space-y-4 print:hidden">
           <div className="card text-sm">

@@ -26,6 +26,8 @@ export interface DocData {
   lines: DocLine[];
   /** Horizon HQ: the signed e-invoice's QR code and whether it went as a simplified invoice. */
   zatca?: { qr: string; simplified: boolean } | null;
+  /** An invoice that can be paid online: its payment link. */
+  payUrl?: string | null;
 }
 
 const decimal = (minor: number) => `${minor < 0 ? "-" : ""}${Math.floor(Math.abs(minor) / 100)}.${String(Math.abs(minor) % 100).padStart(2, "0")}`;
@@ -143,6 +145,12 @@ export async function HqDocument({ d }: { d: DocData }) {
 
       {!d.taxMinor && !s.chargeVat && <p className="mt-6 text-xs text-slate-500">{s.name} is not registered for VAT, so no VAT is charged.</p>}
       {d.notes && <div className="mt-6 whitespace-pre-line">{d.notes}</div>}
+      {d.payUrl && (
+        <div className="mt-8 rounded-lg bg-violet-50 p-4 print:border print:border-slate-300">
+          <div className="font-semibold">Pay online by card</div>
+          <p className="mt-1"><a href={d.payUrl} className="break-all font-semibold text-violet-700 underline print:text-black print:no-underline">{d.payUrl}</a></p>
+        </div>
+      )}
       {showBank(d, due) && s.bank.length > 0 && (
         <div className="mt-8 rounded-lg bg-slate-50 p-4 print:border print:border-slate-300">
           <div className="font-semibold">{d.kind === "quote" ? "Bank details" : "How to pay"}</div>

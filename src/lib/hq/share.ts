@@ -47,10 +47,11 @@ export const waLink = (phone: string | null | undefined, text: string, country?:
 };
 
 /** The WhatsApp message for a document, with its link. */
-export function shareText(p: { kind: "quote" | "invoice" | "credit"; number: string; to: string; amount: string; date?: string | null; paid?: boolean; from: string; link: string }) {
+export function shareText(p: { kind: "quote" | "invoice" | "credit"; number: string; to: string; amount: string; date?: string | null; paid?: boolean; from: string; link: string; payLink?: string | null }) {
   const what = p.kind === "quote" ? `our quote ${p.number} for ${p.amount}${p.date ? `, valid until ${p.date}` : ""}`
     : p.kind === "credit" ? `credit note ${p.number} for ${p.amount}`
     : p.paid ? `your receipt for invoice ${p.number} (${p.amount}, paid in full)`
     : `invoice ${p.number} for ${p.amount}${p.date ? `, due by ${p.date}` : ""}`;
-  return `Hello ${p.to}, here is ${what}. View or download it here: ${p.link}\n\nThank you, ${p.from}`;
+  const pay = p.payLink && p.kind === "invoice" && !p.paid ? `\n\nPay online by card: ${p.payLink}` : "";
+  return `Hello ${p.to}, here is ${what}. View or download it here: ${p.link}${pay}\n\nThank you, ${p.from}`;
 }

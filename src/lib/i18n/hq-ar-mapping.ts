@@ -66,7 +66,7 @@ export const HQ_AR_MAPPING: Record<string, string> = {
   "Expense claims start on this account": "تبدأ مطالبات المصروفات على هذا الحساب",
   "Stock items with no inventory account of their own, their group's or their warehouse's": "الأصناف المخزنية التي ليس لها حساب مخزون خاص بها أو بمجموعتها أو بمستودعها",
   "Money in and out when no bank account is chosen": "المقبوضات والمدفوعات عند عدم اختيار حساب بنكي",
-  "MatrixPOS plans paid by card": "باقات MatrixPOS المدفوعة بالبطاقة",
+  "MatrixPOS plans paid by card, and invoices paid online with their payment link": "باقات MatrixPOS المدفوعة بالبطاقة، والفواتير المدفوعة إلكترونياً عبر رابط الدفع",
   "Asset classes with no depreciation account of their own": "فئات الأصول التي ليس لها حساب إهلاك خاص",
   // Side panel
   "Accounts of their own": "حسابات خاصة",

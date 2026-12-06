@@ -2,6 +2,8 @@ import { db } from "@/lib/server/db";
 import { requirePortal } from "@/lib/server/hq-portal";
 import { formatMoney } from "@/lib/hq/money";
 import { fmtDate } from "@/lib/dates";
+import { onlinePay } from "@/lib/server/hq-online-pay";
+import { payable } from "@/lib/hq/online-pay";
 
 export const metadata = { title: "Invoices" };
 
@@ -14,6 +16,7 @@ export default async function PortalInvoices() {
     db.hqCreditNote.findMany({ where: { invoice: { clientId: client.id }, status: { not: "VOID" } }, orderBy: { date: "desc" }, take: 200, select: { id: true, number: true, date: true, totalMinor: true, currency: true, publicToken: true, invoice: { select: { number: true } } } }),
   ]);
   const now = new Date();
+  const payOn = (await onlinePay()).on;
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Invoices</h1>
@@ -32,7 +35,7 @@ export default async function PortalInvoices() {
                   <td><span className={`badge ${late ? "bg-red-100 text-red-800" : cls}`}>{late ? "Overdue" : label}</span></td>
                   <td className="text-end tabular-nums">{formatMoney(i.totalMinor, i.currency)}</td>
                   <td className="text-end tabular-nums">{i.status === "VOID" ? "" : formatMoney(i.totalMinor - i.paidMinor, i.currency)}</td>
-                  <td className="text-end"><a href={`/api/doc/invoice/${i.publicToken}?download=1`} className="text-xs text-teal-700">PDF</a></td>
+                  <td className="whitespace-nowrap text-end">{payOn && payable(i.status, i.totalMinor, i.paidMinor) && <a href={`/pay/${i.publicToken}`} className="btn-primary me-3 px-3 py-1 text-xs">Pay now</a>}<a href={`/api/doc/invoice/${i.publicToken}?download=1`} className="text-xs text-teal-700">PDF</a></td>
                 </tr>
               );
             })}
