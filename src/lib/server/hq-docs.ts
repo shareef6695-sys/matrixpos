@@ -50,7 +50,8 @@ export async function emailQuote(id: string) {
   return ok ? null : "The email couldn't be sent. Check the email settings, or copy the link and send it yourself.";
 }
 
-export async function emailHqInvoice(id: string) {
+/** Emails the invoice with its PDF. With payLink, the email is a short request to pay online, leading with the link. */
+export async function emailHqInvoice(id: string, opts: { payLink?: boolean } = {}) {
   let inv = await db.hqInvoice.findUniqueOrThrow({ where: { id }, include: { client: { include: { contacts: true } } } });
   if (!inv.billToEmail) {
     // An email added to the client after the invoice went out: send to it, and keep it on the invoice.
@@ -62,16 +63,24 @@ export async function emailHqInvoice(id: string) {
   const link = `${await appUrl()}/i/${inv.publicToken}`;
   const due = inv.totalMinor - inv.paidMinor;
   const paid = inv.status === "PAID";
-  const lines = [
+  const payUrl = await (await import("./hq-online-pay")).payUrlFor(inv);
+  if (opts.payLink && !payUrl) return "This invoice can't be paid online: it is paid, cancelled, or online payments are off under Company details.";
+  const lines = opts.payLink && payUrl ? [
+    `Hello ${inv.billToName},`, "",
+    `You can pay invoice ${inv.number} (${formatMoney(due, inv.currency)}, due by ${fmtDate(inv.dueDate)}) online by card here:`, payUrl, "",
+    "The invoice is attached as a PDF.",
+  ] : [
     `Hello ${inv.billToName},`, "",
     paid
       ? `Thank you for your payment. Invoice ${inv.number} for ${formatMoney(inv.totalMinor, inv.currency)} is now paid in full.`
       : `Here is invoice ${inv.number} for ${formatMoney(due, inv.currency)}, due by ${fmtDate(inv.dueDate)}.`,
     "", "It is attached as a PDF. You can also view or print it here:", link,
   ];
-  if (!paid && s.bank.length) lines.push("", "Please pay by bank transfer, using the invoice number as the reference:", ...s.bank);
+  if (payUrl && !opts.payLink) lines.push("", "Pay online by card:", payUrl);
+  if (!paid && s.bank.length) lines.push("", `${payUrl ? "Or pay" : "Please pay"} by bank transfer, using the invoice number as the reference:`, ...s.bank);
   lines.push("", "Thank you,", s.name);
-  const ok = await sendEmail({ to: inv.billToEmail!, attachments: await pdfFor("invoice", id), subject: `${paid ? "Receipt" : "Invoice"} ${inv.number} from ${s.name}`, text: lines.join("\n") });
+  const subject = opts.payLink && payUrl ? `Pay invoice ${inv.number} from ${s.name}` : `${paid ? "Receipt" : "Invoice"} ${inv.number} from ${s.name}`;
+  const ok = await sendEmail({ to: inv.billToEmail!, attachments: await pdfFor("invoice", id), subject, text: lines.join("\n") });
   return ok ? null : "The email couldn't be sent. Check the email settings, or copy the link and send it yourself.";
 }
 

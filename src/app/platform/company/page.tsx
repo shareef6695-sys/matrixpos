@@ -4,7 +4,8 @@ import { seller } from "@/lib/legal";
 import { isSaudiHq } from "@/lib/hq/base";
 import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
-import { removeCompanyLogo, saveCompanyDetails, saveCompanyLogo } from "@/lib/server/actions/hq-company";
+import { removeCompanyLogo, saveCompanyDetails, saveCompanyLogo, saveOnlinePayments } from "@/lib/server/actions/hq-company";
+import { payGateway } from "@/lib/server/pay-gateway";
 import { companyDetails } from "@/lib/server/company";
 import { LogoUpload } from "./LogoUpload";
 
@@ -17,6 +18,7 @@ export default async function CompanyDetails() {
   const edit = h.can("accounts.edit");
   const saudi = isSaudiHq();
   const { logoUrl } = await companyDetails();
+  const gateway = payGateway();
   const field = (name: string, label: string, value: string | null | undefined, placeholder: string, type = "text") => (
     <div>
       <label className="label" htmlFor={name}>{label}</label>
@@ -57,6 +59,19 @@ export default async function CompanyDetails() {
           <p className="text-xs text-slate-500">A field left blank keeps the current value shown in grey. The contact email here is only what customers see: it doesn&apos;t change anyone&apos;s login. The VAT number is set with your VAT settings.{saudi && " The CR number is not printed on documents: it is only sent to ZATCA with e-invoices."}</p>
           {!edit && <p className="text-sm text-slate-500">Ask someone with Accounts access to change these.</p>}
         </Form>
+      </div>
+      <div className="card mt-6 max-w-2xl">
+        <h2 className="font-semibold">Online payments</h2>
+        <p className="mb-3 mt-1 text-sm text-slate-500">Unpaid invoices get a payment link: a &quot;Pay now&quot; button on the invoice page and in the client portal, and the link on the PDF, in the invoice email and in WhatsApp messages. The client pays by card on {gateway?.name ?? "the gateway"}&apos;s secure page, and the payment is recorded on the invoice and posted to the books (into &quot;Card and payment gateway balance&quot; under Account mapping) by itself.</p>
+        <p className={`mb-3 text-sm ${gateway ? "text-emerald-700" : "text-amber-700"}`}>
+          {gateway ? `Gateway: ${gateway.name}, ${gateway.mode === "test" ? "test mode (no real money is taken)" : "live"}.` : "No payment gateway is set up yet. Add the Stripe keys to the server's settings (see docs/HQ.md, Online payments), then switch this on."}
+        </p>
+        {edit ? (
+          <ActionForm action={saveOnlinePayments} className="space-y-3" submit="Save online payments">
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="payOnline" defaultChecked={c?.payOnline ?? false} className="mt-1" /> <span>Let clients pay invoices online by card</span></label>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="payOnlinePart" defaultChecked={c?.payOnlinePart ?? false} className="mt-1" /> <span>Let them pay part of an invoice (they type the amount; the link then charges the rest next time)</span></label>
+          </ActionForm>
+        ) : <p className="text-sm text-slate-500">{c?.payOnline ? "On." : "Off."} Ask someone with Accounts access to change this.</p>}
       </div>
     </div>
   );

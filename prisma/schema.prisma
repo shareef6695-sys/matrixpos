@@ -1184,6 +1184,9 @@ model HqPayment {
   bankAccountId String? // which bank account it went into (blank = the main bank account)
   creditNote    HqCreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
   creditNoteId  String?       @unique // set when this "payment" is a credit note applied to the invoice
+  // Paid online through a payment link: the gateway's id for the payment (Stripe's payment intent), so a webhook
+  // delivered twice records it once.
+  gatewayRef    String?       @unique
   reference     String?
   notes         String?
   userId        String?
@@ -1304,6 +1307,11 @@ model HqSettings {
   billTwoPeople Boolean @default(true)
   // Staff (not the owner) must use two-step sign-in to open HQ in these roles.
   require2fa    Boolean @default(true)
+
+  // Online payments: invoices carry a payment link (on the page, the PDF and the email) when this is on and a
+  // payment gateway is set up (see src/lib/server/pay-gateway.ts). With payOnlinePart the client may pay part of it.
+  payOnline     Boolean @default(false)
+  payOnlinePart Boolean @default(false)
 
   updatedAt DateTime @updatedAt
 }

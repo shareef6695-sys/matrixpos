@@ -172,7 +172,11 @@ export async function invoiceAction(f: FormData) {
   const inv = await db.hqInvoice.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, _count: { select: { payments: true } } } });
   if (!inv) return;
   let msg: string | null = null;
-  if (op === "send" || op === "mark-sent") {
+  if (op === "pay-link") {
+    // A sent, unpaid invoice: a short email asking the client to pay it online, with the link.
+    if (inv.status !== "SENT" && inv.status !== "PARTIAL") return;
+    msg = await emailHqInvoice(id, { payLink: true });
+  } else if (op === "send" || op === "mark-sent") {
     if (inv.status === "VOID") return;
     // The bill-to details are fixed as they are on the day it goes out.
     if (inv.status === "DRAFT") {

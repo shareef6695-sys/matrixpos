@@ -3,8 +3,17 @@ import { stripe, syncSubscription } from "@/lib/server/stripe-billing";
 import { audit } from "@/lib/server/till";
 import { saveStripeInvoice } from "@/lib/server/invoices";
 import { apiRoute } from "@/lib/server/errors";
+import { recordOnlinePayment } from "@/lib/server/hq-online-pay";
 
-/** Stripe tells us about subscription payments here. Add this URL as a webhook endpoint in Stripe. */
+/** A client paid an HQ invoice from its payment link: record the payment once Stripe says the money is in. */
+async function invoicePaid(cs: Stripe.Checkout.Session, at: number) {
+  const invoiceId = cs.metadata?.hqInvoiceId;
+  if (cs.mode !== "payment" || !invoiceId || cs.payment_status !== "paid" || !cs.amount_total || !cs.currency) return;
+  const ref = typeof cs.payment_intent === "string" ? cs.payment_intent : cs.payment_intent?.id ?? cs.id;
+  await recordOnlinePayment({ invoiceId, amountMinor: cs.amount_total, currency: cs.currency.toUpperCase(), ref, paidAt: new Date(at * 1000), method: "STRIPE" });
+}
+
+/** Stripe tells us about subscription payments, and invoices paid from their payment link, here. Add this URL as a webhook endpoint in Stripe. */
 export const POST = apiRoute("POST /api/stripe/webhook", async (req: Request) => {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret || !process.env.STRIPE_BILLING_SECRET_KEY) return new Response("Stripe billing is not set up", { status: 503 });
@@ -26,8 +35,13 @@ export const POST = apiRoute("POST /api/stripe/webhook", async (req: Request) =>
         const id = await syncSubscription(sub, orgId);
         if (id) await audit(id, null, "billing.card.subscribed", { subscription: sub.id });
       }
+      await invoicePaid(cs, event.created);
       break;
     }
+    // A bank payment method (not cards) confirms after the checkout ends.
+    case "checkout.session.async_payment_succeeded":
+      await invoicePaid(event.data.object, event.created);
+      break;
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {

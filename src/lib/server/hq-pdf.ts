@@ -14,6 +14,7 @@ import { formatMoney } from "@/lib/hq/money";
 import { fmtDate } from "@/lib/dates";
 import { showBank, taxDoc, type DocData } from "@/components/hq/HqDocument";
 import { docZatca } from "./hq-zatca";
+import { payUrlFor } from "./hq-online-pay";
 import { qrPath } from "@/lib/qr";
 
 export type DocKind = "quote" | "invoice" | "credit" | "order";
@@ -35,6 +36,7 @@ export async function loadDoc(kind: DocKind, where: { id: string } | { publicTok
         subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, taxMinor: inv.taxMinor, totalMinor: inv.totalMinor, paidMinor: inv.paidMinor,
         notes: inv.notes, terms: inv.terms, billToName: to.billToName ?? inv.client.name, billToNameAr: inv.client.nameAr, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: inv.lines,
         zatca: await docZatca("INVOICE", inv.id),
+        payUrl: await payUrlFor(inv),
       },
     };
   }
@@ -276,6 +278,10 @@ export async function docPdf(d: DocData): Promise<Uint8Array> {
   for (const c of reasons) sheet.para(`No VAT on ${c!.category === "Z" ? "zero-rated" : c!.category === "E" ? "exempt" : "out of scope"} items: ${c!.text} (${c!.code}).`, 8.5, false, MUTED);
   if (!d.taxMinor && !s.chargeVat) sheet.para(`${s.name} is not registered for VAT, so no VAT is charged.`, 8.5, false, MUTED);
   if (d.notes) sheet.para(d.notes);
+  if (d.payUrl) {
+    sheet.para("Pay online by card", 10, true);
+    sheet.para(d.payUrl);
+  }
   if (showBank(d, due) && s.bank.length) {
     sheet.para(d.kind === "quote" ? "Bank details" : "How to pay", 10, true);
     sheet.para(`By bank transfer, using ${d.number} as the reference.`);
