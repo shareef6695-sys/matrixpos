@@ -15,6 +15,8 @@ import { fmtQty } from "@/lib/hq/stock";
 import { fmtDate, fmtDateTime, londonDate } from "@/lib/dates";
 import { isSaudiHq } from "@/lib/hq/base";
 import { LEGAL } from "@/lib/legal";
+import { salesChain } from "@/lib/server/hq-chain";
+import { SalesChain } from "@/components/hq/SalesChain";
 
 export const metadata = { title: "Delivery note" };
 
@@ -24,7 +26,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
   const { error, sent } = await searchParams;
   const d = await db.hqDeliveryNote.findUnique({
     where: { id },
-    include: { warehouse: { select: { name: true, kind: true } }, lines: { orderBy: { position: "asc" } }, salesOrder: { include: { client: { include: { contacts: true } } } } },
+    include: { warehouse: { select: { name: true, kind: true } }, lines: { orderBy: { position: "asc" } }, salesOrder: { include: { client: { include: { contacts: true } }, quote: { select: { number: true } } } }, invoice: { select: { id: true, number: true } } },
   });
   if (!d) notFound();
   const edit = h.can("orders.edit");
@@ -39,6 +41,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
           <h1 className="text-2xl font-bold tracking-tight">Delivery note {d.number} <Pill s={d.status} map={DELIVERY_STATUS} /></h1>
           <p className="text-sm text-slate-500">
             For <Link href={`/platform/clients/${c.id}`} className="font-semibold text-violet-700">{c.name}</Link>
+            {d.invoice && <> · invoiced on <Link href={`/platform/invoices/${d.invoice.id}`} className="font-mono text-violet-700">{d.invoice.number}</Link></>}
             {d.deliveredAt && ` · delivered ${fmtDateTime(d.deliveredAt)}`}{d.cancelledAt && ` · cancelled ${fmtDateTime(d.cancelledAt)}`}
           </p>
         </div>
@@ -63,6 +66,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
       </div>
       <ErrorBanner error={error} />
       <SentBanner sent={sent} />
+      <SalesChain chain={await salesChain({ orderId: d.salesOrderId })} here={d.id} />
 
       <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
         <div className="flex flex-wrap items-start justify-between gap-6">
@@ -80,6 +84,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
             <div className="mt-3">Date: {fmtDate(d.date)}</div>
             <div>Our order: <span className="font-mono">{d.salesOrder.number}</span></div>
             {d.salesOrder.clientRef && <div>Your order: <span className="font-mono">{d.salesOrder.clientRef}</span></div>}
+            {d.salesOrder.quote && <div>Quote: <span className="font-mono">{d.salesOrder.quote.number}</span></div>}
           </div>
         </div>
         <div className="mt-8 grid gap-6 sm:grid-cols-2">

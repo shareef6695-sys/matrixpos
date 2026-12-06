@@ -32,6 +32,8 @@ import { toBase, baseCurrency } from "@/lib/hq/base";
 
 import { readDocument, str, opt, ymd } from "@/lib/server/hq-doc-form";
 import { quoteOutcome } from "@/lib/server/hq-crm";
+import { salesFromQuote } from "@/lib/server/hq-chain";
+import { goodsOnInvoice } from "@/lib/hq/sales-chain";
 
 // ---------------- Quotes ----------------
 
@@ -101,6 +103,8 @@ export async function quoteToInvoice(f: FormData) {
   if (q.invoice) redirect(`/platform/invoices/${q.invoice.id}`);
   if (q.status === "ORDERED") redirect(`/platform/quotes/${q.id}?error=${encodeURIComponent("This quote is now a sales order. Invoice it from the order.")}`);
   if (q.status === "DECLINED") redirect(`/platform/quotes/${q.id}?error=${encodeURIComponent("A declined quote can't be invoiced. Reopen it first.")}`);
+  // Sales follow the accepted quote: it becomes a sales order, which is delivered and then invoiced.
+  if (await salesFromQuote()) redirect(`/platform/quotes/${q.id}?error=${encodeURIComponent("Invoices come from the sales order: turn the accepted quote into a sales order, deliver it, then invoice the order.")}`);
   const today = londonDayStart(londonDate());
   const rate = (await rateFor(q.currency, today)) ?? Number(q.perGbp);
   const inv = await db.$transaction(async (tx) => {
@@ -132,6 +136,13 @@ export async function saveInvoice(_: FormState, f: FormData): Promise<FormState>
   const projectId = opt(f, "projectId", 40);
   const project = projectId ? await db.hqProject.findUnique({ where: { id: projectId } }) : null;
   if (projectId && (!project || (project.clientId && project.clientId !== d.client.id))) return { error: "That project belongs to another client" };
+  // Sales follow the accepted quote: goods are invoiced from their sales order once delivered, never on a typed invoice.
+  if (await salesFromQuote()) {
+    const ids = d.lines.map((l) => l.itemId).filter((x): x is string => !!x);
+    const goods = new Set((await db.hqItem.findMany({ where: { id: { in: ids }, OR: [{ trackStock: true }, { kind: "PRODUCT" }] }, select: { id: true } })).map((i) => i.id));
+    const wrong = goodsOnInvoice(d.lines, goods);
+    if (wrong) return { error: wrong };
+  }
   const data = {
     projectId: project?.id ?? null,
     clientId: d.client.id, title: d.title, issueDate: d.issueDate, dueDate: d.end ?? d.issueDate, currency: d.currency, perGbp: d.rate,

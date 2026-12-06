@@ -22,6 +22,8 @@ import { fmtDate, fmtDateTime, londonDate } from "@/lib/dates";
 import { fmtBase, baseCurrency, oneBase } from "@/lib/hq/base";
 import { ZatcaPanel } from "@/components/hq/ZatcaPanel";
 import { docZatca, zatcaLocked } from "@/lib/server/hq-zatca";
+import { invoiceRefs, salesChain } from "@/lib/server/hq-chain";
+import { SalesChain } from "@/components/hq/SalesChain";
 
 export const metadata = { title: "Invoice" };
 
@@ -51,6 +53,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const to = inv.status === "DRAFT" ? billTo(inv.client) : inv;
   // Once ZATCA has it, it can only be credited.
   const einvoiced = await zatcaLocked("INVOICE", inv.id);
+  const chain = inv.quoteId || inv.salesOrderId ? await salesChain({ quoteId: inv.quoteId, orderId: inv.salesOrderId }) : null;
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -79,6 +82,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       </div>
       <ErrorBanner error={error} />
       <CreditPanel kind="invoice" id={inv.id} credit={credit} canApprove={h.can("credit.manage")} approvedBy={creditBy} approvedAt={inv.creditOkAt} note={inv.creditOkNote} />
+      {chain && <SalesChain chain={chain} here={inv.id} />}
       <ZatcaPanel kind="INVOICE" id={inv.id} draft={inv.status === "DRAFT"} back={`/platform/invoices/${inv.id}`} canEdit={edit} />
       {inv.status !== "DRAFT" && (
         <div className="mb-4 rounded-lg bg-white p-3 text-sm ring-1 ring-slate-200 print:hidden">
@@ -91,7 +95,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           kind: "invoice", number: inv.number, title: inv.title, status: inv.status, currency: inv.currency, issueDate: inv.issueDate, endDate: inv.dueDate,
           subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, taxMinor: inv.taxMinor, totalMinor: inv.totalMinor, paidMinor: inv.paidMinor,
           notes: inv.notes, terms: inv.terms, billToName: to.billToName ?? inv.client.name, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: inv.lines,
-          zatca: await docZatca("INVOICE", inv.id),
+          refs: await invoiceRefs(inv), zatca: await docZatca("INVOICE", inv.id),
         }} />
         <div className="space-y-4 print:hidden">
           <div className="card text-sm">

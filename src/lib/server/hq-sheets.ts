@@ -66,13 +66,14 @@ export async function sheetPdf(kind: SheetKind, id: string): Promise<SheetOut | 
 }
 
 async function deliveryPdf(id: string): Promise<SheetOut | null> {
-  const d = await db.hqDeliveryNote.findUnique({ where: { id }, include: { lines: { orderBy: { position: "asc" } }, salesOrder: { include: { client: { include: { contacts: true } } } } } });
+  const d = await db.hqDeliveryNote.findUnique({ where: { id }, include: { lines: { orderBy: { position: "asc" } }, salesOrder: { include: { client: { include: { contacts: true } }, quote: { select: { number: true } } } } } });
   if (!d) return null;
   const c = d.salesOrder.client;
   const title = `Delivery note ${d.number}`;
   const { s, sheet } = await newSheet(title);
   sheet.header(s, "Delivery note", isSaudiHq() ? "إشعار تسليم" : null, d.number, [
     `Date: ${fmtDate(d.date)}`, `Our order: ${d.salesOrder.number}`, d.salesOrder.clientRef ? `Your order: ${d.salesOrder.clientRef}` : "",
+    d.salesOrder.quote ? `Quote: ${d.salesOrder.quote.number}` : "",
   ].filter(Boolean), false);
   sheet.parties([
     { label: "Customer", lines: [c.name, c.nameAr ?? "", c.phone ?? ""] },
