@@ -18,7 +18,11 @@ export interface HqSession { userId: string; orgId: string; name: string; role: 
  * HQ staff need an active account, a confirmed email (set when they choose a password from their invite)
  * and an HqMember row. Read from the database on every request, so removing someone takes effect at once.
  */
-export async function hqSession(): Promise<HqSession | null> {
+/** Roles that see money and personal data: they must use two-step sign-in when the owner requires it. */
+export const TWO_STEP_ROLES: readonly HqRoleName[] = ["OWNER", "MANAGER", "ACCOUNTS"];
+
+/** The signed-in HQ user, and whether they still have to turn on two-step sign-in before using HQ. */
+async function hqSessionState(): Promise<{ h: HqSession; needs2fa: boolean } | null> {
   const u = await signedInUser();
   if (!u) return null;
   let role: HqRoleName | null = null;
@@ -26,18 +30,42 @@ export async function hqSession(): Promise<HqSession | null> {
   else if (await isPlatformAdmin()) role = "OWNER";
   if (!role) return null;
   const r = role;
-  return { userId: u.session.userId, orgId: u.session.orgId, name: u.session.name, role: r, can: (p) => can(r, p) };
+  const h: HqSession = { userId: u.session.userId, orgId: u.session.orgId, name: u.session.name, role: r, can: (p) => can(r, p) };
+  let needs2fa = false;
+  if (TWO_STEP_ROLES.includes(r)) {
+    const [me, settings] = await Promise.all([
+      db.user.findUnique({ where: { id: h.userId }, select: { totpEnabledAt: true, email: true } }),
+      db.hqSettings.findUnique({ where: { id: "hq" }, select: { require2fa: true } }),
+    ]);
+    // The demo accounts can't turn it on, so they are let through.
+    needs2fa = (settings?.require2fa ?? true) && !me?.totpEnabledAt && !me?.email?.endsWith("@demo.matrixpos.uk");
+  }
+  return { h, needs2fa };
+}
+
+/**
+ * The signed-in HQ user, or null. The platform owner (a confirmed PLATFORM_ADMIN_EMAILS owner) is OWNER;
+ * HQ staff need an active account, a confirmed email (set when they choose a password from their invite)
+ * and an HqMember row. Read from the database on every request, so removing someone takes effect at once.
+ * Someone who must turn on two-step sign-in first gets null here (so APIs refuse them) until they have.
+ */
+export async function hqSession(): Promise<HqSession | null> {
+  const s = await hqSessionState();
+  return s && !s.needs2fa ? s.h : null;
 }
 
 /**
  * For every HQ page and server action. Anyone who isn't HQ gets a 404, so HQ can't be discovered;
- * HQ staff without the permission are sent back to the HQ home page.
+ * HQ staff without the permission are sent back to the HQ home page. Owners, managers and accounts staff without
+ * two-step sign-in (when required) are sent to My account to turn it on; `setup` is for that page and the layout.
  */
-export async function requireHq(perm?: HqPermission): Promise<HqSession> {
+export async function requireHq(perm?: HqPermission, opts: { setup?: boolean } = {}): Promise<HqSession> {
   const u = await signedInUser();
   if (!u) redirect("/login?next=/platform/home");
-  const h = await hqSession();
-  if (!h) notFound();
+  const s = await hqSessionState();
+  if (!s) notFound();
+  if (s.needs2fa && !opts.setup) redirect("/platform/account?setup=1");
+  const h = s.h;
   if (perm && !h.can(perm)) redirect("/platform/home?denied=1");
   return h;
 }

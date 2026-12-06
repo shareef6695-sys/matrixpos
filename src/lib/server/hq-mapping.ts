@@ -161,3 +161,30 @@ export async function partyBooks(can: boolean) {
   const pick = await mappingPickerData();
   return { accounts: pick.all, debtors: pick.defaultOf("DEBTORS"), creditors: pick.defaultOf("CREDITORS"), purchases: pick.defaultOf("PURCHASES") };
 }
+
+/**
+ * Accounts a journal typed by hand can't touch (except the owner, with a reason): each one is the total of a list
+ * kept elsewhere (clients' and suppliers' balances, stock on hand, goods received not billed, VAT), so a hand entry
+ * would make the books disagree with that list, the aged debtors and creditors, the stock page or the VAT return.
+ * Returns each such account id with what keeps it.
+ */
+export async function journalProtectedAccounts(tx: Tx = db): Promise<Map<string, string>> {
+  const [keys, control, items, groups, places] = await Promise.all([
+    hqKeyAccounts(tx),
+    controlAccountIds(tx),
+    tx.hqItem.findMany({ where: { stockAccountId: { not: null } }, select: { stockAccountId: true }, distinct: ["stockAccountId"] }),
+    tx.hqItemGroup.findMany({ where: { stockAccountId: { not: null } }, select: { stockAccountId: true }, distinct: ["stockAccountId"] }),
+    tx.hqWarehouse.findMany({ where: { stockAccountId: { not: null } }, select: { stockAccountId: true }, distinct: ["stockAccountId"] }),
+  ]);
+  const out = new Map<string, string>();
+  const add = (id: string | null | undefined, why: string) => { if (id && !out.has(id)) out.set(id, why); };
+  for (const id of control.receivable) add(id, "clients' balances (invoices and payments)");
+  for (const id of control.payable) add(id, "suppliers' balances (bills and payments)");
+  add(keys.get("STOCK"), "stock on hand (goods received, deliveries and stock counts)");
+  for (const r of [...items, ...groups, ...places]) add(r.stockAccountId, "stock on hand (goods received, deliveries and stock counts)");
+  add(keys.get("GRNI"), "goods received and the supplier bills that match them");
+  add(keys.get("VAT_OUTPUT"), "the VAT on invoices and credit notes");
+  add(keys.get("VAT_INPUT"), "the VAT on bills and expense claims");
+  add(keys.get("VAT_CONTROL"), "filed VAT returns");
+  return out;
+}

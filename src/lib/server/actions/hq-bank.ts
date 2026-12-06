@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { billPayBlock } from "@/lib/hq/purchasing";
+import { purchasingRules } from "@/lib/server/hq-purchasing";
 import { redirect } from "next/navigation";
 import type { HqAccount, HqBankTxn, HqBill, HqInvoice } from "@prisma/client";
 import { db } from "@/lib/server/db";
@@ -80,9 +82,11 @@ async function receiveInto(t: Txn, i: HqInvoice, userId: string, matchedBy = "US
 }
 
 /** Money out is paying a supplier's bill: records the payment and matches it. */
-async function payBill(t: Txn, bill: HqBill, userId: string, matchedBy = "USER"): Promise<string | null> {
+async function payBill(t: Txn, bill: HqBill, who: { userId: string; owner: boolean }, matchedBy = "USER"): Promise<string | null> {
+  const userId = who.userId;
   if (bill.status !== "OPEN" && bill.status !== "PARTIAL") return "Choose an unpaid bill";
-  if (bill.matchStatus === "HELD") return "That bill is on hold: it doesn't match its purchase order. The owner has to release it first.";
+  const block = billPayBlock(bill, who, (await purchasingRules()).billTwoPeople);
+  if (block) return block;
   const a = await docAmount(t, bill.currency, bill.totalMinor - bill.paidMinor);
   if (typeof a === "string") return a;
   return locked(() => db.$transaction(async (tx) => {
@@ -101,7 +105,8 @@ async function payBill(t: Txn, bill: HqBill, userId: string, matchedBy = "USER")
  * a bank rule covers. With `payments`, also lines that clearly pay one invoice or bill (its number in the text and
  * exactly what's left to pay, or the client's or supplier's name and that exact amount).
  */
-async function autoMatch(accountId: string, userId: string, payments: boolean, onlyIds?: string[]) {
+async function autoMatch(accountId: string, who: { userId: string; owner: boolean }, payments: boolean, onlyIds?: string[]) {
+  const userId = who.userId;
   const txns = await db.hqBankTxn.findMany({ where: { accountId, status: "UNMATCHED", ...(onlyIds ? { id: { in: onlyIds } } : {}) }, include: { account: true }, orderBy: { date: "asc" }, take: 2000 });
   const out = { entries: 0, rules: 0, payments: 0 };
   if (!txns.length) return out;
@@ -135,7 +140,7 @@ async function autoMatch(accountId: string, userId: string, payments: boolean, o
     if (!s?.confident) continue;
     const msg = t.amountMinor > 0
       ? await receiveInto(t, await db.hqInvoice.findUniqueOrThrow({ where: { id: s.id } }), userId, "SUGGESTED")
-      : await payBill(t, await db.hqBill.findUniqueOrThrow({ where: { id: s.id } }), userId, "SUGGESTED");
+      : await payBill(t, await db.hqBill.findUniqueOrThrow({ where: { id: s.id } }), who, "SUGGESTED");
     if (msg) continue;
     out.payments++;
     const d = docs.find((x) => x.id === s.id);
@@ -178,7 +183,7 @@ export async function importStatement(_: FormState, f: FormData): Promise<FormSt
     skipDuplicates: true,
   });
   const newIds = (await db.hqBankTxn.findMany({ where: { statementId: statement.id, importKey: { notIn: [...before] } }, select: { id: true } })).map((x) => x.id);
-  const auto = await autoMatch(account.id, h.userId, false, newIds);
+  const auto = await autoMatch(account.id, { userId: h.userId, owner: h.role === "OWNER" }, false, newIds);
   const matched = auto.entries + auto.rules;
   await db.hqBankStatement.update({ where: { id: statement.id }, data: { added: res.count, autoMatched: matched } });
   const dupes = parsed.lines.length - res.count;
@@ -196,7 +201,7 @@ export async function runAutoMatch(f: FormData) {
   const account = await db.hqAccount.findFirst({ where: { id: str(f, "accountId", 40), isBank: true } });
   if (!account) return;
   const payments = f.get("payments") === "on" && h.can("payments.edit");
-  const r = await autoMatch(account.id, h.userId, payments);
+  const r = await autoMatch(account.id, { userId: h.userId, owner: h.role === "OWNER" }, payments);
   await hqAudit(h, "bank.automatch", { accountId: account.id, ...r });
   revalidatePath(bankPath({ accountId: account.id }));
   redirect(`${bankPath({ accountId: account.id })}?done=${encodeURIComponent(said(r) || "Nothing more could be matched automatically")}`);
@@ -269,7 +274,7 @@ export async function payFromTxn(f: FormData) {
   const t = await txnFor(f);
   if (!t || t.amountMinor >= 0) return;
   const b = await db.hqBill.findUnique({ where: { id: str(f, "billId", 40) } });
-  const msg = b ? await payBill(t, b, h.userId) : "Choose an unpaid bill";
+  const msg = b ? await payBill(t, b, { userId: h.userId, owner: h.role === "OWNER" }) : "Choose an unpaid bill";
   if (msg) back(bankPath(t), msg);
   await hqAudit(h, "bank.pay", { txnId: t.id, billId: b!.id });
   revalidatePath(bankPath(t));

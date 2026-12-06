@@ -101,7 +101,7 @@ export async function openDocs(direction: "IN" | "OUT"): Promise<OpenDoc[]> {
     const rows = await db.hqInvoice.findMany({ where: { status: { in: ["SENT", "PARTIAL"] } }, select: { id: true, number: true, billToName: true, currency: true, totalMinor: true, paidMinor: true, client: { select: { name: true, nameAr: true } } }, take: 1000 });
     return rows.map((r) => ({ id: r.id, refs: [r.number], name: r.client.name || r.billToName || "", leftMinor: r.totalMinor - r.paidMinor, currency: r.currency }));
   }
-  const rows = await db.hqBill.findMany({ where: { status: { in: ["OPEN", "PARTIAL"] }, matchStatus: { not: "HELD" } }, select: { id: true, number: true, reference: true, payee: true, currency: true, totalMinor: true, paidMinor: true }, take: 1000 });
+  const rows = await db.hqBill.findMany({ where: { status: { in: ["OPEN", "PARTIAL"] }, OR: [{ matchStatus: null }, { matchStatus: { notIn: ["HELD", "APPROVAL"] } }] }, select: { id: true, number: true, reference: true, payee: true, currency: true, totalMinor: true, paidMinor: true }, take: 1000 });
   return rows.map((r) => ({ id: r.id, refs: [r.number, r.reference], name: r.payee ?? "", leftMinor: r.totalMinor - r.paidMinor, currency: r.currency }));
 }
 

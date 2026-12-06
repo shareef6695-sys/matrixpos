@@ -57,6 +57,7 @@ export const PO_STATUS: Record<string, { label: string; cls: string }> = {
 export const MATCH_STATUS: Record<string, { label: string; cls: string }> = {
   MATCHED: { label: "Matches the order", cls: "bg-emerald-100 text-emerald-800" },
   HELD: { label: "On hold: doesn't match", cls: "bg-red-100 text-red-800" },
+  APPROVAL: { label: "Waiting for the owner's approval", cls: "bg-amber-100 text-amber-800" },
   RELEASED: { label: "Released by the owner", cls: "bg-sky-100 text-sky-800" },
 };
 
@@ -112,7 +113,7 @@ export const ASSET_STATUS: Record<string, { label: string; cls: string }> = {
 
 export const SOURCE_LABEL: Record<string, string> = {
   INVOICE: "Invoice", INVOICE_VOID: "Invoice voided", PAYMENT: "Payment received", CREDIT_NOTE: "Credit note", BILL: "Bill",
-  BILL_VOID: "Bill voided", BILL_PAYMENT: "Bill paid", BANK: "Bank line", MANUAL: "Journal",
+  BILL_VOID: "Bill voided", BILL_PAYMENT: "Bill paid", BANK: "Bank line", MANUAL: "Journal", MANUAL_REVERSAL: "Journal reversed",
   POS_INVOICE: "MatrixPOS invoice", POS_INVOICE_VOID: "MatrixPOS invoice cancelled", POS_PAYMENT: "MatrixPOS payment",
   VAT_RETURN: "VAT return", CT_ACCRUAL: "Corporation Tax", YEAR_END: "Year end",
   BILL_PPV: "Price difference", BILL_PPV_VOID: "Price difference reversed",

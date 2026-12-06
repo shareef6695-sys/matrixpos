@@ -17,6 +17,10 @@ Matrix HQ (`/platform`) is where Matrix Infotech Ltd. runs its own business, alo
 
 Every HQ page and server action checks the role on the server (`requireHq` in `src/lib/server/hq.ts`, permissions in `src/lib/hq/roles.ts`). Anyone who isn't HQ gets a 404. HQ staff are users in the owner's account marked with an `HqMember` row: they can never open a shop's back office, sign in at a till (they have no usable PIN), appear on a shop's staff page, or count towards its plan's staff limit. Switching someone off signs them out everywhere at once.
 
+**Two-step sign-in** is required by default for the owner, managers and accounts staff (*HQ staff → Two-step sign-in* switches the rule off). Until they turn it on under *My account* (in the menu footer), HQ sends them there and its APIs refuse them. The demo accounts are let through, since they can't turn it on.
+
+**Audit log** (*Setup → Audit log*, owner and managers): every change made in HQ, with who, when and the details: journals with their lines and any owner override, bills with their payee, reference and total, approvals, reversals and settings. Entries can't be changed or removed.
+
 ## Modules (phase 1)
 
 - **Catalogue:** everything sold. *Add the services from matrixinfo.co.uk* loads the website's services and the MatrixPOS plans once (`src/lib/hq/starter-catalogue.ts`).
@@ -106,14 +110,14 @@ before. Each HQ (Matrix HQ, Horizon HQ) has its own settings. Changes apply to n
 
 A separate double-entry ledger for Matrix Infotech Ltd (`HqAccount`, `HqJournal`, `HqJournalLine`), in GBP pence, never mixed with any shop's books. The pure maths is in `src/lib/hq/books.ts` (unit tested); posting is in `src/lib/server/hq-books.ts`.
 
-- **Automatic posting.** Sending an invoice posts it (Dr debtors, Cr income per line); voiding posts a reversal on the void date. Payments, credit notes, bills, bill payments and bank lines post as they're saved. Each document posts once (`@@unique([source, sourceId])`). Changing a sent invoice or deleting a payment removes and re-posts its entry. Opening *Books* brings in anything not yet posted, so invoices and payments from before phase 2 are included.
+- **Automatic posting.** Sending an invoice posts it (Dr debtors, Cr income per line); voiding posts a reversal on the void date. Payments, credit notes, bills, bill payments and bank lines post as they're saved. Each document posts once (`@@unique([source, sourceId])`). A sent invoice can't be changed (correct it with a credit note and a new invoice, or void it). Deleting a payment removes its entry. Opening *Books* brings in anything not yet posted, so invoices and payments from before phase 2 are included.
 - **Income accounts.** Each catalogue item can name its income account; otherwise POS plans go to 4020, third-party apps to 4030, support plans to 4040 and the rest to 4000.
 - **Currencies.** Debtors and creditors are cleared at the document's rate; the bank gets what actually arrived at the rate on the day; the difference goes to 7900 Exchange gains and losses. A bank account can be in any currency; its lines keep the amount in that currency too.
 - **Bills and expenses.** A bill is paid later (record the payment, or match it from the bank). An expense is paid as it's saved, from the bank account chosen. Suppliers are optional.
 - **Credit notes** (numbered from the credit note range) reduce what's left to pay on an invoice, spread over its lines. Voiding one reopens the invoice.
 - **Repeating invoices** are made by the daily cron (`/api/cron/daily`) on their date, as drafts or emailed automatically. *Make any due now* runs it by hand.
 - **Bank.** Upload a CSV statement (Lloyds' layout and any bank with Date plus Amount or Paid in / Paid out columns, `src/lib/hq/bank-csv.ts`). The same line is never imported twice. Each line can be matched to an entry already in the books (same amount within 10 days), recorded as a payment for an open invoice or bill, put straight to an account (fees, subscriptions, interest), or ignored.
-- **Manual journals** for opening balances, the director's loan, depreciation and year-end adjustments. Bank accounts in a foreign currency can't be used in a manual journal.
+- **Manual journals** for opening balances, the director's loan, depreciation and year-end adjustments. Bank accounts in a foreign currency can't be used in a manual journal. Accounts kept by documents (trade debtors and creditors and any client's or supplier's own account, inventory accounts, goods received not billed, and the VAT accounts) can only be posted to by hand by the owner, with a reason under *Owner override*, which goes on the journal and in the audit log. A hand journal is never deleted: *Reverse* posts the mirror entry, dated today or on the journal's own date, and both stay in the books.
 - **Reports:** profit and loss (cost of sales and overheads), balance sheet, cash flow, trial balance, aged debtors and aged creditors. All printable.
 - **Lock date.** Nothing dated on or before it can be added, changed or removed. Only the owner can unlock or move it back.
 
@@ -381,6 +385,13 @@ It is found under **Buying** in the menu, together with suppliers.
 - **Approval limit.** Anything over the limit, measured with VAT in the books' currency, needs the owner. The default
   limit is £1,000 for Matrix HQ and SAR 5,000 for Horizon HQ. The owner can change it, and the price tolerance, on
   the requests page. Below the limit, and anything the owner submits, is approved straight away.
+- **Bills and expenses without an order** follow the same limit. A bill over it, entered by anyone but the owner,
+  waits for the owner's approval (*Approve for payment*, also on *Approvals*) and can't be paid until then; changing
+  it to more than was approved sends it back. An expense is paid as it's saved, so over the limit it has to go in as
+  a bill. The same supplier reference (or payee and reference) can't be entered twice unless the first is void.
+- **Two people for bills** (on by default, set with the approval limit): whoever entered a bill can't record paying
+  it, by hand or from a bank line; someone else (or the owner) does. Untick it if one person does all the accounts.
+  The bank's own two-person approval of payments in online banking is the control on money actually leaving.
 - **Purchase orders** (MPPO-). Raise one from an approved request or from scratch. Each line goes either to stock
   (a stock item) or to an expense account. The same approval rule applies. An approved order can be printed, marked
   as sent, received in parts, closed when nothing more is coming, or cancelled while nothing has been received.

@@ -155,6 +155,7 @@ export function HqShell({ brand = "Matrix HQ", logoUrl = null, groups, who, isOw
     <div className={`border-t border-slate-200 p-3 text-sm ${compact ? "space-y-2 text-center" : "space-y-2"}`}>
       {!compact && <div className="truncate px-1 text-xs text-slate-500">{who}</div>}
       <div className="lg:hidden"><LangSwitch className="px-1 text-xs font-semibold text-slate-600 hover:text-slate-900" /></div>
+      <Link href="/platform/account" title="My account" className={`block rounded-lg px-1 py-1 text-slate-600 hover:text-slate-900 ${compact ? "text-xs" : ""}`}>{compact ? "Me" : "My account"}</Link>
       {isOwner && <Link href="/admin" title="My shop" className={`block rounded-lg px-1 py-1 font-semibold text-slate-700 hover:text-slate-900 ${compact ? "text-xs" : ""}`}>{compact ? "Shop" : "My shop"}</Link>}
       <form action={logout}>
         {compact

@@ -3,7 +3,7 @@ import { LEGAL } from "@/lib/legal";
 import { requireHq } from "@/lib/server/hq";
 import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
-import { inviteHqStaff, updateHqStaff } from "@/lib/server/actions/hq-team";
+import { inviteHqStaff, saveHqSecurity, updateHqStaff } from "@/lib/server/actions/hq-team";
 import { ROLE_LABEL, STAFF_ROLES } from "@/lib/hq/roles";
 import { fmtDate } from "@/lib/dates";
 
@@ -11,6 +11,7 @@ export const metadata = { title: "HQ staff" };
 
 export default async function Team() {
   await requireHq("team.manage");
+  const settings = await db.hqSettings.findUnique({ where: { id: "hq" }, select: { require2fa: true } });
   const members = await db.hqMember.findMany({ include: { user: { select: { name: true, email: true, active: true, emailVerifiedAt: true, totpEnabledAt: true } } }, orderBy: { createdAt: "asc" } });
   return (
     <div>
@@ -52,6 +53,12 @@ export default async function Team() {
               <input name="email" type="email" className="input" placeholder="Work email" required />
               <select name="role" className="input" defaultValue="SALES">{STAFF_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r].name}</option>)}</select>
               <p className="text-xs text-slate-500">They get an email to choose a password. The link works for 2 days.</p>
+            </ActionForm>
+          </div>
+          <div className="card h-fit text-sm">
+            <h2 className="mb-2 font-semibold">Two-step sign-in</h2>
+            <ActionForm action={saveHqSecurity} className="space-y-2" submit="Save">
+              <label className="flex items-start gap-2"><input type="checkbox" name="require2fa" defaultChecked={settings?.require2fa ?? true} className="mt-1" /> <span>Required for owners, managers and accounts staff, who see the money and staff records. They are asked to turn it on (under My account) before they can carry on.</span></label>
             </ActionForm>
           </div>
           <div className="card h-fit text-sm">

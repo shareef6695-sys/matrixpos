@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/server/db";
-import { compare, hash, getAdmin, passwordProblem, requireAdmin } from "@/lib/server/auth";
+import { compare, hash, getAdmin, passwordProblem, requireAdmin, signedInUser } from "@/lib/server/auth";
 import { audit } from "@/lib/server/till";
 import { consumeToken } from "@/lib/server/tokens";
 import { CLOSURE_DAYS, RESET_TOKEN_MINUTES, cancelCardSubscription, deleteOrganization, sendPasswordResetEmail, sendVerificationEmail } from "@/lib/server/account";
@@ -67,7 +67,7 @@ export async function resetPassword(_: FormState, f: FormData): Promise<FormStat
 }
 
 export async function changePassword(_: FormState, f: FormData): Promise<FormState> {
-  const s = await requireAdmin("MANAGER", { allowLocked: true });
+  const s = await self();
   const user = await db.user.findUniqueOrThrow({ where: { id: s.userId } });
   if (isDemo(user.email)) return { error: DEMO };
   if (await isLimited(`pwcheck:${user.id}`, 5, 15)) return { error: PW_LIMIT };
@@ -84,20 +84,30 @@ export async function changePassword(_: FormState, f: FormData): Promise<FormSta
   return { ok: "Password changed." };
 }
 
+
+/** Who is changing their own sign-in: shop managers and owners, or HQ staff (who have no shop back office). */
+async function self() {
+  const u = await signedInUser();
+  if (u?.hqRole) return u.session;
+  return requireAdmin("MANAGER", { allowLocked: true });
+}
+
+const refresh = () => { refresh(); revalidatePath("/platform/account"); };
+
 // ---------------- Two-step sign-in ----------------
 
 export async function startTotp(): Promise<FormState & { secret?: string }> {
-  const s = await requireAdmin("MANAGER", { allowLocked: true });
+  const s = await self();
   const me = await db.user.findUniqueOrThrow({ where: { id: s.userId }, select: { email: true } });
   if (isDemo(me.email)) return { error: DEMO };
   const secret = newSecret();
   await db.user.update({ where: { id: s.userId }, data: { totpSecret: sealSecret(secret), totpEnabledAt: null } });
-  revalidatePath("/admin/account");
+  refresh();
   return { secret };
 }
 
 export async function enableTotp(_: FormState, f: FormData): Promise<FormState> {
-  const s = await requireAdmin("MANAGER", { allowLocked: true });
+  const s = await self();
   const user = await db.user.findUniqueOrThrow({ where: { id: s.userId } });
   if (isDemo(user.email)) return { error: DEMO };
   if (!user.totpSecret) return { error: "Start again" };
@@ -108,18 +118,18 @@ export async function enableTotp(_: FormState, f: FormData): Promise<FormState> 
   }
   await db.user.update({ where: { id: s.userId }, data: { totpEnabledAt: new Date() } });
   await audit(s.orgId, s.userId, "mfa.enable");
-  revalidatePath("/admin/account");
+  refresh();
   return { ok: "Two-step sign-in is on." };
 }
 
 export async function disableTotp(_: FormState, f: FormData): Promise<FormState> {
-  const s = await requireAdmin("MANAGER", { allowLocked: true });
+  const s = await self();
   const user = await db.user.findUniqueOrThrow({ where: { id: s.userId } });
   if (await isLimited(`pwcheck:${user.id}`, 5, 15)) return { error: PW_LIMIT };
   if (!user.passwordHash || !(await compare(String(f.get("password") ?? ""), user.passwordHash))) { await recordAttempt([`pwcheck:${user.id}`], false); return { error: "Password isn't right" }; }
   await db.user.update({ where: { id: s.userId }, data: { totpSecret: null, totpEnabledAt: null } });
   await audit(s.orgId, s.userId, "mfa.disable");
-  revalidatePath("/admin/account");
+  refresh();
   return { ok: "Two-step sign-in is off." };
 }
 

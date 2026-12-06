@@ -15,7 +15,7 @@ import { nextStockNumber } from "@/lib/server/hq-stock";
 import { str, opt, ymd } from "@/lib/server/hq-doc-form";
 import { grniToClear, matchLine, needsApproval, parsePurchaseLines, stateOf, toBill, toReceive } from "@/lib/hq/purchasing";
 import { fromMilli, milli, parseSerials, serialProblem } from "@/lib/hq/stock";
-import { lineTotals, parseMoney } from "@/lib/hq/money";
+import { formatMoney, lineTotals, parseMoney } from "@/lib/hq/money";
 import { baseCurrency, isSaudiHq, toBase } from "@/lib/hq/base";
 import { isBillVatTreatment, linesCarryVat } from "@/lib/hq/saudi-vat";
 import { allocate } from "@/lib/pos/money";
@@ -377,10 +377,10 @@ export async function releaseBill(f: FormData) {
   const h = await requireHq("accounts.view");
   const id = str(f, "id", 40);
   const b = await db.hqBill.findUnique({ where: { id } });
-  if (!b || b.matchStatus !== "HELD") return;
-  if (!isOwner(h)) back(`/platform/bills/${id}`, "Only the owner can release a bill that doesn't match its order");
+  if (!b || (b.matchStatus !== "HELD" && b.matchStatus !== "APPROVAL")) return;
+  if (!isOwner(h)) back(`/platform/bills/${id}`, b.matchStatus === "APPROVAL" ? "Only the owner can approve a bill over the approval limit" : "Only the owner can release a bill that doesn't match its order");
   await db.hqBill.update({ where: { id }, data: { matchStatus: "RELEASED", releasedById: h.userId, releasedAt: new Date() } });
-  await hqAudit(h, "bill.release", { billId: id });
+  await hqAudit(h, b.matchStatus === "APPROVAL" ? "bill.approve" : "bill.release", { billId: id, bill: b.number ?? b.reference ?? "", total: formatMoney(b.totalMinor, b.currency) });
   revalidatePath(`/platform/bills/${id}`);
   revalidatePath("/platform/approvals");
 }
@@ -393,8 +393,9 @@ export async function savePurchasingRules(_: FormState, f: FormData): Promise<Fo
   if (str(f, "limit") && (limit === null || limit < 0)) return { error: "Enter the limit as an amount" };
   const tol = str(f, "tolerance") ? Number(str(f, "tolerance", 10)) : null;
   if (tol !== null && (!Number.isFinite(tol) || tol < 0 || tol > 50)) return { error: "The price tolerance must be 0 to 50%" };
-  await db.hqSettings.upsert({ where: { id: "hq" }, create: { id: "hq", approvalLimitMinor: limit, priceTolerancePct: tol }, update: { approvalLimitMinor: limit, priceTolerancePct: tol } });
-  await hqAudit(h, "purchasing.rules", { limit, tolerance: tol });
+  const billTwoPeople = f.get("billTwoPeople") === "on";
+  await db.hqSettings.upsert({ where: { id: "hq" }, create: { id: "hq", approvalLimitMinor: limit, priceTolerancePct: tol, billTwoPeople }, update: { approvalLimitMinor: limit, priceTolerancePct: tol, billTwoPeople } });
+  await hqAudit(h, "purchasing.rules", { limit, tolerance: tol, billTwoPeople });
   revalidatePath("/platform/purchasing/requests");
   revalidatePath("/platform/approvals");
   return { ok: "Saved" };
