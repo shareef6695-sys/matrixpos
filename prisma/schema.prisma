@@ -1132,6 +1132,7 @@ model HqInvoice {
   timeEntries   HqTimeEntry[]
   salesOrder    HqSalesOrder?  @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
   salesOrderId  String? // raised from a sales order: its lines carry orderLineId
+  deliveries    HqDeliveryNote[] // the delivery notes it bills
 
   @@index([status, dueDate])
   @@index([issueDate])
@@ -1307,6 +1308,10 @@ model HqSettings {
   billTwoPeople Boolean @default(true)
   // Staff (not the owner) must use two-step sign-in to open HQ in these roles.
   require2fa    Boolean @default(true)
+  // Sales follow the chain: quote (accepted) → sales order → delivery note → invoice. On: orders only come from an
+  // accepted quote and keep to its lines and prices, quotes aren't invoiced directly, and goods are only invoiced
+  // from their order.
+  salesFromQuote Boolean @default(true)
 
   // Online payments: invoices carry a payment link (on the page, the PDF and the email) when this is on and a
   // payment gateway is set up (see src/lib/server/pay-gateway.ts). With payOnlinePart the client may pay part of it.
@@ -1961,10 +1966,13 @@ model HqDeliveryNote {
   createdAt    DateTime         @default(now())
   warehouse    HqWarehouse?     @relation(fields: [warehouseId], references: [id])
   warehouseId  String? // where the goods go out from
+  invoice      HqInvoice?       @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  invoiceId    String? // the invoice that billed it (cleared if that invoice is voided or deleted)
 
   lines HqDeliveryLine[]
 
   @@index([salesOrderId])
+  @@index([invoiceId])
   @@index([status, date])
 }
 

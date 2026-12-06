@@ -15,6 +15,7 @@ import { fmtDate } from "@/lib/dates";
 import { showBank, taxDoc, type DocData } from "@/components/hq/HqDocument";
 import { docZatca } from "./hq-zatca";
 import { payUrlFor } from "./hq-online-pay";
+import { invoiceRefs } from "./hq-chain";
 import { qrPath } from "@/lib/qr";
 
 export type DocKind = "quote" | "invoice" | "credit" | "order";
@@ -35,6 +36,7 @@ export async function loadDoc(kind: DocKind, where: { id: string } | { publicTok
         kind: "invoice", number: inv.number, title: inv.title, status: inv.status, currency: inv.currency, issueDate: inv.issueDate, endDate: inv.dueDate,
         subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, taxMinor: inv.taxMinor, totalMinor: inv.totalMinor, paidMinor: inv.paidMinor,
         notes: inv.notes, terms: inv.terms, billToName: to.billToName ?? inv.client.name, billToNameAr: inv.client.nameAr, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: inv.lines,
+        refs: await invoiceRefs(inv),
         zatca: await docZatca("INVOICE", inv.id),
         payUrl: await payUrlFor(inv),
       },
@@ -54,13 +56,14 @@ export async function loadDoc(kind: DocKind, where: { id: string } | { publicTok
     };
   }
   if (kind === "order") {
-    const o = await db.hqSalesOrder.findUnique({ where: { id: (where as { id: string }).id ?? "" }, include: { lines, client: { include: { contacts: true } } } });
+    const o = await db.hqSalesOrder.findUnique({ where: { id: (where as { id: string }).id ?? "" }, include: { lines, client: { include: { contacts: true } }, quote: { select: { number: true } } } });
     if (!o) return null;
     const to = billTo(o.client);
     return {
       token: "", clientId: o.clientId, phone: phoneOf(o.client), draft: o.status === "DRAFT",
       d: {
         kind: "order", number: o.number, title: o.title, status: o.status, currency: o.currency, issueDate: o.orderDate, endDate: o.deliveryDate, clientRef: o.clientRef,
+        refs: o.quote ? [["Quote", o.quote.number]] : undefined,
         subtotalMinor: o.subtotalMinor, discountMinor: o.discountMinor, taxMinor: o.taxMinor, totalMinor: o.totalMinor, notes: o.notes, terms: o.terms,
         billToName: to.billToName, billToNameAr: o.client.nameAr, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: o.lines,
       },
@@ -250,6 +253,7 @@ export async function docPdf(d: DocData): Promise<Uint8Array> {
     `Date: ${fmtDate(d.issueDate)}`,
     d.against ? `Against invoice: ${d.against}` : "",
     d.clientRef ? `Your order: ${d.clientRef}` : "",
+    ...(d.refs ?? []).map(([k, v]) => `${k}: ${v}`),
     d.endDate ? `${d.kind === "quote" ? "Valid until" : d.kind === "order" ? "Deliver by" : "Due"}: ${fmtDate(d.endDate)}` : "",
   ].filter(Boolean));
   sheet.parties([{

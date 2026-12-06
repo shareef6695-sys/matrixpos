@@ -37,7 +37,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
     include: {
       client: { include: { contacts: true } }, quote: { select: { id: true, number: true } },
       lines: { orderBy: { position: "asc" }, include: { item: { select: { id: true, name: true, trackStock: true, kind: true, onHand: true, serialized: true, vatCode: true } } } },
-      deliveries: { orderBy: { createdAt: "asc" }, include: { _count: { select: { lines: true } } } },
+      deliveries: { orderBy: { createdAt: "asc" }, include: { _count: { select: { lines: true } }, invoice: { select: { id: true, number: true } } } },
       invoices: { orderBy: { createdAt: "asc" }, select: { id: true, number: true, status: true, totalMinor: true, currency: true, issueDate: true } },
     },
   });
@@ -121,6 +121,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
               <div key={d.id} className="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 text-sm last:border-0">
                 <Link href={`/platform/deliveries/${d.id}`} className="font-mono text-xs font-semibold text-violet-700">{d.number}</Link>
                 <span>{fmtDate(d.date)}</span><Pill s={d.status} map={DELIVERY_STATUS} />
+                {d.invoice ? <Link href={`/platform/invoices/${d.invoice.id}`} className="text-xs text-violet-700">invoiced on {d.invoice.number}</Link> : d.status === "DELIVERED" ? <span className="text-xs text-amber-700">not invoiced yet</span> : <span />}
               </div>
             ))}
             {!o.deliveries.length && <p className="text-sm text-slate-500">None yet.</p>}
@@ -141,6 +142,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
 
       <HqDocument d={{
         kind: "order", number: o.number, title: o.title, status: o.status, currency: o.currency, issueDate: o.orderDate, endDate: o.deliveryDate, clientRef: o.clientRef,
+        refs: o.quote ? [["Quote", o.quote.number]] : undefined,
         subtotalMinor: o.subtotalMinor, discountMinor: o.discountMinor, taxMinor: o.taxMinor, totalMinor: o.totalMinor, notes: o.notes, terms: o.terms,
         billToName: to.billToName, billToAddress: to.billToAddress, billToEmail: to.billToEmail, billToVatNumber: to.billToVatNumber, lines: o.lines,
       }} />

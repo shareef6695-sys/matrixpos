@@ -16,6 +16,8 @@ export interface DocData {
   clientRef?: string | null;
   /** A credit note: the invoice it is against. */
   against?: string;
+  /** The documents it comes from, printed under the date: the quote, our order, the delivery notes. */
+  refs?: [string, string][];
   number: string; title: string | null; status: string; currency: string;
   issueDate: Date; endDate: Date | null;
   subtotalMinor: number; discountMinor: number; taxMinor: number; totalMinor: number; paidMinor?: number;
@@ -84,6 +86,7 @@ export async function HqDocument({ d }: { d: DocData }) {
           <div className="mt-3">Date: {fmtDate(d.issueDate)}</div>
           {d.against && <div>Against invoice: <span className="font-mono">{d.against}</span></div>}
           {d.clientRef && <div>Your order: <span className="font-mono">{d.clientRef}</span></div>}
+          {d.refs?.map(([k, v]) => <div key={k}>{k}: <span className="font-mono">{v}</span></div>)}
           {d.endDate && <div>{d.kind === "quote" ? "Valid until" : d.kind === "order" ? "Deliver by" : "Due"}: {fmtDate(d.endDate)}</div>}
         </div>
       </div>
