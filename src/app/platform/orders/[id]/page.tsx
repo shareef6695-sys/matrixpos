@@ -36,7 +36,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
     where: { id },
     include: {
       client: { include: { contacts: true } }, quote: { select: { id: true, number: true } },
-      lines: { orderBy: { position: "asc" }, include: { item: { select: { id: true, name: true, trackStock: true, kind: true, onHand: true, serialized: true } } } },
+      lines: { orderBy: { position: "asc" }, include: { item: { select: { id: true, name: true, trackStock: true, kind: true, onHand: true, serialized: true, vatCode: true } } } },
       deliveries: { orderBy: { createdAt: "asc" }, include: { _count: { select: { lines: true } } } },
       invoices: { orderBy: { createdAt: "asc" }, select: { id: true, number: true, status: true, totalMinor: true, currency: true, issueDate: true } },
     },

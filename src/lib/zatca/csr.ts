@@ -3,7 +3,7 @@
  * signing request ZATCA's Fatoora portal expects, with the EGS details in the subject alternative name.
  * Follows "E-Invoicing Detailed Guidelines" and the "Security Features Implementation Standards".
  */
-import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
+import { X509Certificate, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { bits, ctx, int, octets, oid, printable, seq, set, utf8, type Der } from "./der";
 
 export type ZatcaEnv = "SANDBOX" | "SIMULATION" | "PRODUCTION";
@@ -67,4 +67,13 @@ export function buildCsr(env: ZatcaEnv, egs: EgsDetails, privateKeyPem: string):
   const csr = seq(info, seq(oid("1.2.840.10045.4.3.2")), bits(signature));
   const b64 = csr.toString("base64").replace(/.{64}/g, "$&\n").trim();
   return `-----BEGIN CERTIFICATE REQUEST-----\n${b64}\n-----END CERTIFICATE REQUEST-----\n`;
+}
+
+/** When a ZATCA certificate (base64 DER) stops being valid, or null if it can't be read. */
+export function certificateExpiry(certBase64: string): Date | null {
+  try {
+    return new Date(new X509Certificate(Buffer.from(certBase64, "base64")).validTo);
+  } catch {
+    return null;
+  }
 }

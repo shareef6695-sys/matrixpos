@@ -11,7 +11,7 @@ import { londonDate } from "@/lib/dates";
 export async function documentFormData(alsoProject?: string | null) {
   const [clients, items, rates, projects] = await Promise.all([
     db.hqClient.findMany({ where: { archived: false }, select: { id: true, name: true, currency: true, paymentDays: true }, orderBy: { name: "asc" } }),
-    db.hqItem.findMany({ where: { active: true }, select: { id: true, name: true, description: true, currency: true, priceMinor: true, unit: true, trackStock: true, onHand: true }, orderBy: { name: "asc" } }),
+    db.hqItem.findMany({ where: { active: true }, select: { id: true, name: true, description: true, currency: true, priceMinor: true, unit: true, trackStock: true, onHand: true, vatCode: true }, orderBy: { name: "asc" } }),
     latestRates(),
     db.hqProject.findMany({ where: { OR: [{ status: { in: ["PLANNED", "ACTIVE", "ON_HOLD"] } }, ...(alsoProject ? [{ id: alsoProject }] : [])] }, select: { id: true, name: true, clientId: true }, orderBy: { name: "asc" } }),
   ]);

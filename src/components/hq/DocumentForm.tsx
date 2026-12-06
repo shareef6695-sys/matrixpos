@@ -5,7 +5,7 @@ import { documentTotals, formatMoney, minorToInput, parseMoney } from "@/lib/hq/
 import { Picker } from "./Picker";
 import { VatSelect } from "./VatSelect";
 
-export interface FormItem { id: string; name: string; description: string | null; currency: string; priceMinor: number; unit: string; trackStock?: boolean; onHand?: unknown }
+export interface FormItem { id: string; name: string; description: string | null; currency: string; priceMinor: number; unit: string; trackStock?: boolean; onHand?: unknown; vatCode?: string | null }
 export interface FormClient { id: string; name: string; currency: string; paymentDays: number }
 interface Row { key: number; itemId: string | null; description: string; quantity: string; unit: string; discountPct: string; taxPct: string }
 
@@ -48,7 +48,8 @@ export function DocumentForm({ kind, action, clients, items, currencies, rates, 
     // Prices in another currency are converted with the latest rate, as a starting point to edit.
     const price = it.currency === currency ? it.priceMinor : rates[it.currency] && rates[currency]
       ? Math.round(((it.priceMinor / 100) / rates[it.currency]) * rates[currency] * 100) : it.priceMinor;
-    update(key, { itemId: it.id, description: it.description ? `${it.name}\n${it.description}` : it.name, unit: minorToInput(price, currency) });
+    // Zero-rated, exempt and out of scope items carry no VAT (the server enforces it too).
+    update(key, { itemId: it.id, description: it.description ? `${it.name}\n${it.description}` : it.name, unit: minorToInput(price, currency), ...(it.vatCode ? { taxPct: "0" } : {}) });
   };
 
   const totals = useMemo(() => {

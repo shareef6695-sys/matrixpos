@@ -9,7 +9,7 @@
  *   not subject to VAT (O).
  */
 import type { ZatcaAddress, ZatcaDocKind, ZatcaInvoiceInput, ZatcaLine, ZatcaProfile } from "@/lib/zatca/invoice";
-import { isSaudi } from "./saudi-vat";
+import { isSaudi, salesVatCode } from "./saudi-vat";
 
 export interface HqZatcaClient {
   name: string;
@@ -27,7 +27,11 @@ export interface HqZatcaClient {
   postcode?: string | null;
 }
 
-export interface HqZatcaLine { description: string; quantity: number; amountMinor: number; taxPct: number; goods?: boolean }
+export interface HqZatcaLine {
+  description: string; quantity: number; amountMinor: number; taxPct: number; goods?: boolean;
+  /** The catalogue item's VATEX code: why the line carries no VAT (zero-rated, exempt or not subject to VAT). */
+  vatCode?: string | null;
+}
 
 let regionCodes: Map<string, string> | null = null;
 /** "Saudi Arabia" → "SA", "United Arab Emirates" → "AE", "UK" → "GB". Null if it can't be told. */
@@ -83,9 +87,14 @@ function buyerAddress(c: HqZatcaClient): ZatcaAddress | null {
   };
 }
 
-/** A line's ZATCA category: S with VAT; Z (export) for a client abroad; O (not subject to VAT) otherwise. */
+/**
+ * A line's ZATCA category: S with VAT; the item's own VATEX code (zero-rated, exempt or out of scope) when it has
+ * one; otherwise Z (export) for a client abroad and O (not subject to VAT) for a Saudi client.
+ */
 export function lineCategory(l: HqZatcaLine, clientCountry: string | null | undefined): Pick<ZatcaLine, "category" | "rateBp" | "exemption"> {
   if (l.taxPct > 0) return { category: "S", rateBp: Math.round(l.taxPct * 100) };
+  const coded = salesVatCode(l.vatCode);
+  if (coded) return { category: coded.category, rateBp: 0, exemption: [coded.code, coded.text] };
   const code = countryCode(clientCountry);
   if (code && code !== "SA") return { category: "Z", rateBp: 0, exemption: l.goods ? ["VATEX-SA-32", "Export of goods"] : ["VATEX-SA-33", "Export of services"] };
   return { category: "O", rateBp: 0, exemption: ["VATEX-SA-OOS", "Not subject to VAT"] };

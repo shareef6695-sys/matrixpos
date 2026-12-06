@@ -1,4 +1,5 @@
 import { fmtDate } from "@/lib/dates";
+import { salesVatCode } from "@/lib/hq/saudi-vat";
 import { CompanyLogo } from "@/components/hq/CompanyLogo";
 import { printedRegistration } from "@/lib/legal";
 import { companyDetails } from "@/lib/server/company";
@@ -8,7 +9,7 @@ import { LEGAL } from "@/lib/legal";
 import { qrPath } from "@/lib/qr";
 import { zatcaQr } from "@/lib/zatca/qr";
 
-export interface DocLine { id: string; description: string; quantity: unknown; unitMinor: number; discountPct: unknown; taxPct: unknown; amountMinor: number }
+export interface DocLine { id: string; description: string; quantity: unknown; unitMinor: number; discountPct: unknown; taxPct: unknown; amountMinor: number; item?: { vatCode?: string | null } | null }
 export interface DocData {
   kind: "quote" | "invoice" | "credit" | "order";
   /** A sales order: the client's own order number. */
@@ -56,6 +57,9 @@ export async function HqDocument({ d }: { d: DocData }) {
   const due = d.totalMinor - (d.paidMinor ?? 0);
   const anyDiscount = d.lines.some((l) => Number(l.discountPct) > 0);
   const anyTax = d.lines.some((l) => Number(l.taxPct) > 0);
+  // Zero-rated, exempt and out of scope lines: the tax invoice gives the reason (VAT Regulations, Article 53).
+  const noVatReasons = [...new Map(d.lines.map((l) => salesVatCode(l.item?.vatCode)).filter((c): c is NonNullable<typeof c> => !!c).map((c) => [c.code, c])).values()];
+  const noVatMark = (code: string | null | undefined) => noVatReasons.findIndex((c) => c.code === code) + 1;
   const { saudi, qrText, arabic, heading } = taxDoc(d, s.name, s.vatNumber, paid);
   const qr = qrText ? qrPath(qrText) : null;
   const registration = printedRegistration(s.companyNumber, s.country);
@@ -108,12 +112,17 @@ export async function HqDocument({ d }: { d: DocData }) {
               <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{qty(l.quantity)}</td>
               <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{formatMoney(l.unitMinor, d.currency)}</td>
               {anyDiscount && <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{Number(l.discountPct) ? `${Number(l.discountPct)}%` : ""}</td>}
-              {anyTax && <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{Number(l.taxPct)}%</td>}
+              {anyTax && <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{Number(l.taxPct)}%{salesVatCode(l.item?.vatCode) ? <sup>{noVatMark(l.item?.vatCode)}</sup> : null}</td>}
               <td className="whitespace-nowrap py-3 ps-4 text-end tabular-nums">{formatMoney(l.amountMinor, d.currency)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      {noVatReasons.length > 0 && (
+        <ul className="mt-2 text-xs text-slate-600">
+          {noVatReasons.map((c, i) => <li key={c.code}><sup>{i + 1}</sup> {c.text} ({c.code}{c.category === "Z" ? ", zero-rated" : c.category === "E" ? ", exempt" : ""}) / {c.category === "Z" ? "خاضع لنسبة الصفر" : c.category === "E" ? "معفى من الضريبة" : "غير خاضع للضريبة"}</li>)}
+        </ul>
+      )}
       <table className="ms-auto mt-3 tabular-nums">
         <tbody>
           {d.discountMinor > 0 && <>

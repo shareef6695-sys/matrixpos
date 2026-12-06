@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function PublicInvoice({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) notFound();
-  const inv = await db.hqInvoice.findUnique({ where: { publicToken: token }, include: { lines: { orderBy: { position: "asc" } } } });
+  const inv = await db.hqInvoice.findUnique({ where: { publicToken: token }, include: { lines: { orderBy: { position: "asc" }, include: { item: { select: { vatCode: true } } } } } });
   if (!inv || inv.status === "DRAFT") notFound();
   return (
     <main className="min-h-screen bg-slate-100 px-4 py-6 print:bg-white print:p-0">

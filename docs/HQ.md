@@ -243,8 +243,22 @@ Once on:
   Phase 1 fields before), on the page, the client's link and the PDF. The PDF's standard fonts can't draw Arabic, so
   the Arabic title is on the page only.
 
-Not yet: Stripe card invoices aren't e-invoiced; foreign-currency e-invoices should be checked in the ZATCA sandbox
-first; returns of the SAR 5,000+ kind need a correction filed with ZATCA directly.
+- **Zero-rated, exempt and out of scope items.** An item in the catalogue can carry ZATCA's reason for no VAT (a
+  VATEX code: exports, international transport, medicines, qualifying metals, private education or healthcare to
+  citizens, military goods, financial services, life insurance, real estate, or not subject to VAT). Its lines never
+  carry VAT, the e-invoice gives the code and reason, quotes, invoices and PDFs print the reason, and the VAT return
+  puts it in its box (2, 3, 4 or 5; out of scope stays off). Items without a code work as before.
+- **Card invoices** (Stripe) for MatrixPOS subscriptions are e-invoiced as they're saved, like bank transfer ones.
+- **Certificate expiry.** The ZATCA page shows when Horizon's certificate runs out and warns from 30 days before.
+  Registering again with a new OTP renews it and carries on the invoice chain.
+- **Testing against ZATCA.** `npx tsx scripts/zatca-sandbox.ts` runs the whole flow against ZATCA's servers
+  without touching the database: CSR, compliance CSID (sandbox OTP 123345), the compliance checks on 13 documents
+  (shop and HQ, standard and simplified, invoices, credit and debit notes, exempt and out of scope lines, US
+  dollars, exports, weighed goods), then the production CSID, a clearance and a report. With
+  `--env SIMULATION --otp <code> --vat <VAT number> --crn <CR number>` it rehearses production on ZATCA's
+  simulation portal. Run it from a machine that can reach gw-fatoora.zatca.gov.sa (the Riyadh server).
+
+Not yet: HQ debit notes (charge more with a new invoice for now); returns of the SAR 5,000+ kind need a correction filed with ZATCA directly.
 
 ## Sales orders, delivery notes and stock (ERP cycle, phase 2)
 

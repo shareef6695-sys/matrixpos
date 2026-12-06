@@ -9,7 +9,8 @@ import { incomeKeyFor } from "@/lib/hq/books";
 import { currenciesFrom, formatMoney, minorToInput } from "@/lib/hq/money";
 import { ITEM_KIND_LABEL } from "@/lib/hq/labels";
 import type { HqItem, HqItemGroup } from "@prisma/client";
-import { baseCurrency } from "@/lib/hq/base";
+import { baseCurrency, isSaudiHq } from "@/lib/hq/base";
+import { SALES_VAT_CODES } from "@/lib/hq/saudi-vat";
 
 export const metadata = { title: "Items and services" };
 
@@ -32,6 +33,16 @@ function Fields({ i, list, books }: { i?: HqItem; list: string[]; books: Books |
         <div><label className="label">Your cost (optional)</label><input name="cost" className="input" inputMode="decimal" defaultValue={i?.costMinor != null ? minorToInput(i.costMinor, i.currency) : ""} /></div>
         <div><label className="label">Vendor (third-party)</label><input name="vendor" className="input" defaultValue={i?.vendor ?? ""} /></div>
         <div><label className="label">Web page</label><input name="url" className="input" defaultValue={i?.url ?? ""} placeholder="https://" /></div>
+        {isSaudiHq() && (
+          <div className="sm:col-span-2">
+            <label className="label">VAT</label>
+            <select name="vatCode" className="input" defaultValue={i?.vatCode ?? ""}>
+              <option value="">Standard rated (15%), or no VAT worked out from the client</option>
+              {SALES_VAT_CODES.map((c) => <option key={c.code} value={c.code}>{c.label} ({c.code})</option>)}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">Zero-rated, exempt or out of scope items carry no VAT on quotes and invoices, show ZATCA&apos;s reason on e-invoices and go in their own box of the VAT return.</p>
+          </div>
+        )}
         {books && d && (
           <fieldset className="grid gap-2 rounded-lg bg-violet-50/60 p-3 sm:col-span-2">
             <legend className="px-1 text-sm font-semibold">Accounts in the books</legend>

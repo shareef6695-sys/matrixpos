@@ -1,4 +1,5 @@
 import "server-only";
+import { salesVatCode } from "@/lib/hq/saudi-vat";
 import { LEGAL, hqName, printedRegistration } from "@/lib/legal";
 import { PDFDocument, rgb, type Color, type PDFImage, type PDFPage } from "pdf-lib";
 import { clean, textKit, type TextKit } from "./pdf-text";
@@ -20,7 +21,7 @@ export type DocKind = "quote" | "invoice" | "credit" | "order";
 /** A quote, invoice, credit note or sales order ready to render, with what's needed to send it. */
 export interface LoadedDoc { d: DocData; token: string; clientId: string | null; phone: string | null; draft: boolean }
 
-const lines = { orderBy: { position: "asc" as const } };
+const lines = { orderBy: { position: "asc" as const }, include: { item: { select: { vatCode: true } } } };
 
 export async function loadDoc(kind: DocKind, where: { id: string } | { publicToken: string }): Promise<LoadedDoc | null> {
   if (kind === "invoice") {
@@ -270,6 +271,9 @@ export async function docPdf(d: DocData): Promise<Uint8Array> {
     ...(d.kind === "invoice" && (d.paidMinor ?? 0) > 0 ? [["Paid", `-${money(d.paidMinor!)}`], ["Left to pay", money(due), true]] as [string, string, boolean?][] : []),
   ]);
 
+  // Zero-rated, exempt and out of scope lines: the reason, as a tax invoice must give it.
+  const reasons = [...new Set(d.lines.map((l) => salesVatCode(l.item?.vatCode)).filter((c) => !!c))];
+  for (const c of reasons) sheet.para(`No VAT on ${c!.category === "Z" ? "zero-rated" : c!.category === "E" ? "exempt" : "out of scope"} items: ${c!.text} (${c!.code}).`, 8.5, false, MUTED);
   if (!d.taxMinor && !s.chargeVat) sheet.para(`${s.name} is not registered for VAT, so no VAT is charged.`, 8.5, false, MUTED);
   if (d.notes) sheet.para(d.notes);
   if (showBank(d, due) && s.bank.length) {
