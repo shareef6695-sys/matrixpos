@@ -92,7 +92,7 @@ async function self() {
   return requireAdmin("MANAGER", { allowLocked: true });
 }
 
-const refresh = () => { refresh(); revalidatePath("/platform/account"); };
+const refresh = () => { revalidatePath("/admin/account"); revalidatePath("/platform/account"); };
 
 // ---------------- Two-step sign-in ----------------
 
