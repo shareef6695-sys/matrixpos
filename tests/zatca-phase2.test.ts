@@ -115,7 +115,7 @@ describe("ZATCA signing", () => {
     expect(r.xml).toContain("<ds:X509IssuerName>CN=TSZEINVOICE-SubCA-1, DC=extgazt, DC=gov, DC=local</ds:X509IssuerName>");
     expect(r.xml).toContain(`<ds:X509SerialNumber>${0x1234567}</ds:X509SerialNumber>`);
     const q = readZatcaQr(r.qr);
-    expect([q[1], q[2], q[3], q[4], q[5], q[6], q[7]]).toEqual([seller.name, seller.vatNumber, "2026-12-02T09:30:12Z", "17.95", "2.08", r.hash, r.signature]);
+    expect([q[1], q[2], q[3], q[4], q[5], q[6], q[7]]).toEqual([seller.name, seller.vatNumber, "2026-12-02T09:30:12", "17.95", "2.08", r.hash, r.signature]);
     expect(Object.keys(q).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 

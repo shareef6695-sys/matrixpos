@@ -44,9 +44,39 @@ export interface SaVatEntry {
   vat: number;
 }
 
-/** Which sales box a line goes in: VAT charged → 1; no VAT → 3 for a Saudi customer, 4 for one abroad. */
-export function salesBox(taxPct: number, customerCountry: string | null | undefined): SaSalesBox {
+/**
+ * Why a sale carries no VAT, as ZATCA's VATEX codes: each is zero-rated (Z), exempt (E) or not subject to VAT (O),
+ * and lands in its own box of the VAT return. Set on catalogue items; ZATCA e-invoices carry the code and text.
+ */
+export const SALES_VAT_CODES = [
+  { code: "VATEX-SA-32", category: "Z", box: 4, label: "Zero-rated: export of goods", text: "Export of goods" },
+  { code: "VATEX-SA-33", category: "Z", box: 4, label: "Zero-rated: export of services", text: "Export of services" },
+  { code: "VATEX-SA-34-1", category: "Z", box: 3, label: "Zero-rated: international transport of goods", text: "The international transport of Goods" },
+  { code: "VATEX-SA-34-2", category: "Z", box: 3, label: "Zero-rated: international transport of passengers", text: "International transport of passengers" },
+  { code: "VATEX-SA-34-3", category: "Z", box: 3, label: "Zero-rated: services tied to international transport", text: "Services directly connected and incidental to a Supply of international passenger transport" },
+  { code: "VATEX-SA-34-4", category: "Z", box: 3, label: "Zero-rated: supply of a qualifying means of transport", text: "Supply of a qualifying means of transport" },
+  { code: "VATEX-SA-34-5", category: "Z", box: 3, label: "Zero-rated: services relating to goods or passenger transport", text: "Any services relating to Goods or passenger transportation, as defined in article twenty five of these Regulations" },
+  { code: "VATEX-SA-35", category: "Z", box: 3, label: "Zero-rated: medicines and medical equipment", text: "Medicines and medical equipment" },
+  { code: "VATEX-SA-36", category: "Z", box: 3, label: "Zero-rated: qualifying metals", text: "Qualifying metals" },
+  { code: "VATEX-SA-EDU", category: "Z", box: 2, label: "Zero-rated: private education to citizens", text: "Private education to citizen" },
+  { code: "VATEX-SA-HEA", category: "Z", box: 2, label: "Zero-rated: private healthcare to citizens", text: "Private healthcare to citizen" },
+  { code: "VATEX-SA-MLTRY", category: "Z", box: 3, label: "Zero-rated: qualified military goods", text: "Supply of qualified military goods" },
+  { code: "VATEX-SA-29", category: "E", box: 5, label: "Exempt: financial services", text: "Financial services mentioned in Article 29 of the VAT Regulations" },
+  { code: "VATEX-SA-29-7", category: "E", box: 5, label: "Exempt: life insurance", text: "Life insurance services mentioned in Article 29 of the VAT Regulations" },
+  { code: "VATEX-SA-30", category: "E", box: 5, label: "Exempt: real estate", text: "Real estate transactions mentioned in Article 30 of the VAT Regulations" },
+  { code: "VATEX-SA-OOS", category: "O", box: null, label: "Not subject to VAT (out of scope)", text: "Not subject to VAT" },
+] as const satisfies readonly { code: string; category: "Z" | "E" | "O"; box: SaSalesBox | null; label: string; text: string }[];
+export type SalesVatCode = (typeof SALES_VAT_CODES)[number];
+export const salesVatCode = (code: string | null | undefined): SalesVatCode | null => SALES_VAT_CODES.find((c) => c.code === code) ?? null;
+
+/**
+ * Which sales box a line goes in, or null when it stays off the return (out of scope). VAT charged → 1. With a
+ * VATEX code, that code's box. Otherwise no VAT → 3 for a Saudi customer, 4 for one abroad.
+ */
+export function salesBox(taxPct: number, customerCountry: string | null | undefined, vatCode?: string | null): SaSalesBox | null {
   if (taxPct > 0) return 1;
+  const c = salesVatCode(vatCode);
+  if (c) return c.box;
   return isSaudi(customerCountry) ? 3 : 4;
 }
 

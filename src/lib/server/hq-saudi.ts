@@ -30,23 +30,23 @@ function split<T>(lines: T[], amount: (l: T) => number, pct: (l: T) => number, b
 export async function saudiVatEntries(start: string, end: string): Promise<SaVatEntry[]> {
   const r = range(start, end);
   const [invoices, voided, credits, pos, bills, billVoids] = await Promise.all([
-    db.hqInvoice.findMany({ where: { status: { not: "DRAFT" }, issueDate: r }, include: { lines: true, client: { select: { country: true } } } }),
-    db.hqInvoice.findMany({ where: { status: "VOID", voidedAt: r }, include: { lines: true, client: { select: { country: true } } } }),
-    db.hqCreditNote.findMany({ where: { status: "ISSUED", date: r }, include: { lines: true, invoice: { select: { client: { select: { country: true } } } } } }),
+    db.hqInvoice.findMany({ where: { status: { not: "DRAFT" }, issueDate: r }, include: { lines: { include: { item: { select: { vatCode: true } } } }, client: { select: { country: true } } } }),
+    db.hqInvoice.findMany({ where: { status: "VOID", voidedAt: r }, include: { lines: { include: { item: { select: { vatCode: true } } } }, client: { select: { country: true } } } }),
+    db.hqCreditNote.findMany({ where: { status: "ISSUED", date: r }, include: { lines: { include: { item: { select: { vatCode: true } } } }, invoice: { select: { client: { select: { country: true } } } } } }),
     db.subscriptionInvoice.findMany({ where: { status: { not: "VOID" }, issuedAt: r }, include: { organization: { select: { country: true } } } }),
     db.hqBill.findMany({ where: { date: r }, include: { lines: true } }),
     db.hqBill.findMany({ where: { status: "VOID", voidedAt: r }, include: { lines: true } }),
   ]);
   const out: SaVatEntry[] = [];
-  const sale = (doc: { currency: string; perGbp: unknown; totalMinor: number; taxMinor: number; lines: { amountMinor: number; taxPct: unknown }[] }, country: string | null | undefined, sign: 1 | -1) =>
-    out.push(...split(doc.lines, (l) => l.amountMinor, (l) => Number(l.taxPct), (l) => salesBox(Number(l.taxPct), country),
+  const sale = (doc: { currency: string; perGbp: unknown; totalMinor: number; taxMinor: number; lines: { amountMinor: number; taxPct: unknown; item?: { vatCode: string | null } | null }[] }, country: string | null | undefined, sign: 1 | -1) =>
+    out.push(...split(doc.lines, (l) => l.amountMinor, (l) => Number(l.taxPct), (l) => salesBox(Number(l.taxPct), country, l.item?.vatCode),
       { currency: doc.currency, perGbp: Number(doc.perGbp), net: doc.totalMinor - doc.taxMinor, tax: doc.taxMinor }, "SALE", sign));
   for (const i of invoices) sale(i, i.client.country, 1);
   for (const i of voided) sale(i, i.client.country, -1);
   for (const c of credits) sale(c, c.invoice.client.country, -1);
   for (const p of pos) {
     const perBase = p.currency === baseCurrency() ? 1 : Number((await db.hqFxRate.findFirst({ where: { currency: p.currency, date: { lte: p.issuedAt } }, orderBy: { date: "desc" } }))?.perGbp ?? 0) || 1;
-    out.push({ side: "SALE", box: p.vatPence > 0 ? 1 : salesBox(0, p.organization?.country ?? null), net: toBaseMinor(p.netPence, p.currency, perBase, baseCurrency()), vat: toBaseMinor(p.vatPence, p.currency, perBase, baseCurrency()) });
+    out.push({ side: "SALE", box: p.vatPence > 0 ? 1 : salesBox(0, p.organization?.country ?? null) ?? 3, net: toBaseMinor(p.netPence, p.currency, perBase, baseCurrency()), vat: toBaseMinor(p.vatPence, p.currency, perBase, baseCurrency()) });
   }
   const purchase = (b: (typeof bills)[number], sign: 1 | -1) => {
     const entries = split(b.lines, (l) => l.netMinor, (l) => Number(l.taxPct), (l) => purchaseBox(b.vatTreatment, Number(l.taxPct)),

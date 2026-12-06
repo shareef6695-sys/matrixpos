@@ -20,7 +20,7 @@ export default async function CreditNote({ params, searchParams }: { params: Pro
   const h = await requireHq("invoices.view");
   const { id } = await params;
   const { error, sent } = await searchParams;
-  const c = await db.hqCreditNote.findUnique({ where: { id }, include: { lines: { orderBy: { position: "asc" } }, invoice: { include: { client: { include: { contacts: true } } } } } });
+  const c = await db.hqCreditNote.findUnique({ where: { id }, include: { lines: { orderBy: { position: "asc" }, include: { item: { select: { vatCode: true } } } }, invoice: { include: { client: { include: { contacts: true } } } } } });
   if (!c) notFound();
   const inv = c.invoice;
   return (

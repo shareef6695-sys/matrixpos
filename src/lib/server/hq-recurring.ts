@@ -6,6 +6,7 @@ import { draftInvoiceNumber, nextDocNumber } from "./hq-numbers";
 import { billTo, emailHqInvoice } from "./hq-docs";
 import { postInvoice, HqLockedError } from "./hq-books";
 import { parseLines } from "@/lib/hq/lines";
+import { noVatItems } from "./hq-doc-form";
 import { addPeriod } from "@/lib/hq/bill-lines";
 import { creditPosition } from "./hq-credit";
 import { creditCheck } from "@/lib/hq/credit";
@@ -26,7 +27,7 @@ export async function runRecurring(now = new Date()) {
     for (let guard = 0; guard < 24 && next <= today; guard++) {
       if (r.endDate && londonDayStart(next) > r.endDate) break;
       const rate = await rateFor(r.currency, londonDayStart(next));
-      const parsed = parseLines(JSON.stringify(r.lines), r.currency, await chargesVatOn(londonDayStart(next)));
+      const parsed = parseLines(JSON.stringify(r.lines), r.currency, await chargesVatOn(londonDayStart(next)), await noVatItems());
       if ("error" in parsed) { out.problems.push(`${r.client.name}: ${parsed.error}`); break; }
       if (rate === null) { out.problems.push(`${r.client.name}: no exchange rate for ${r.currency}`); break; }
       const issue = londonDayStart(next);

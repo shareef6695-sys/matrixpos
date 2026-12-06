@@ -1,4 +1,5 @@
 "use server";
+import { salesVatCode } from "@/lib/hq/saudi-vat";
 import { readAccountField, readItemAccounts } from "@/lib/server/hq-mapping";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -330,7 +331,11 @@ export async function saveItem(_: FormState, f: FormData): Promise<FormState> {
       if (before !== after) return { error: `There are ${Number(was.onHand)} on hand, held in its inventory account. Bring the stock to 0 before changing its inventory account or group, or post a journal to move the value.` };
     }
   }
+  // Horizon HQ: why it carries no VAT (a ZATCA VATEX code), or blank for standard rated.
+  const vatCodeText = f.has("vatCode") ? str(f, "vatCode", 20) : undefined;
+  if (vatCodeText && !salesVatCode(vatCodeText)) return { error: "Choose the VAT treatment from the list" };
   const data = {
+    ...(vatCodeText !== undefined ? { vatCode: vatCodeText || null } : {}),
     trackStock, serialized, reorderLevel: trackStock ? reorderLevel : null, warrantyMonths: serialized ? warrantyMonths : null,
     ...books,
     name, nameAr: opt(f, "nameAr", 160), sku, kind: kind.data, description: opt(f, "description", 2000), unit: str(f, "unit", 20) || "each", currency, priceMinor: price, costMinor: cost,

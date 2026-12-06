@@ -31,7 +31,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const h = await requireHq("quotes.view");
   const { id } = await params;
   const { error } = await searchParams;
-  const q = await db.hqQuote.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" } }, invoice: { select: { id: true, number: true } }, salesOrder: { select: { id: true, number: true } }, lead: { select: { id: true, title: true } } } });
+  const q = await db.hqQuote.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" }, include: { item: { select: { vatCode: true } } } }, invoice: { select: { id: true, number: true } }, salesOrder: { select: { id: true, number: true } }, lead: { select: { id: true, title: true } } } });
   if (!q) notFound();
   const edit = h.can("quotes.edit");
   const link = `${await appUrl()}/q/${q.publicToken}`;

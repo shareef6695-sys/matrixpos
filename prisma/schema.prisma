@@ -852,6 +852,9 @@ model HqItem {
   onHand          Decimal    @default(0) @db.Decimal(12, 3)
   avgCostMinor    Int        @default(0) // weighted average cost of one unit, in the books' currency
   warrantyMonths  Int? // shown to clients in the portal against each serial number they have
+  // Horizon HQ (Saudi): a supply with no VAT and why, as a ZATCA VATEX code (zero-rated, exempt or not subject to
+  // VAT). Blank = standard rated (or worked out from the client's country when a line has no VAT).
+  vatCode         String?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 

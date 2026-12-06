@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function PublicQuote({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) notFound();
-  const q = await db.hqQuote.findUnique({ where: { publicToken: token }, include: { lines: { orderBy: { position: "asc" } }, client: { include: { contacts: true } } } });
+  const q = await db.hqQuote.findUnique({ where: { publicToken: token }, include: { lines: { orderBy: { position: "asc" }, include: { item: { select: { vatCode: true } } } }, client: { include: { contacts: true } } } });
   if (!q || q.status === "DRAFT") notFound();
   const to = billTo(q.client);
   const expired = !!q.expiryDate && q.expiryDate.getTime() + 86_400_000 < Date.now();

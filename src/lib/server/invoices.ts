@@ -113,6 +113,8 @@ export async function saveStripeInvoice(inv: Stripe.Invoice, orgId: string) {
     stripeInvoiceId: inv.id, stripePdfUrl: inv.invoice_pdf ?? null,
   };
   const saved = await db.subscriptionInvoice.upsert({ where: { stripeInvoiceId: inv.id }, create: data, update: data });
+  // Horizon HQ with ZATCA on: a card invoice is a tax invoice too, so it's e-invoiced once (does nothing otherwise).
+  if (saved.status !== "VOID") await einvoiceSubscription(saved.id);
   if (paid && !saved.emailedAt) await emailInvoice(saved.id);
   return saved;
 }

@@ -141,7 +141,9 @@ export function zatcaTotals(inv: Pick<ZatcaInvoiceInput, "lines" | "totalHalalas
   });
   const cats = new Map<string, ZatcaTotals["categories"][number]>();
   inv.lines.forEach((l, i) => {
-    const key = `${l.category}:${l.rateBp}:${l.exemption?.[0] ?? ""}`;
+    // One breakdown per category and rate (ZATCA's BR-Z-08, BR-E-08 and BR-O-08 add up every line of the category).
+    // If lines give different reasons, the first line's reason goes on the breakdown.
+    const key = `${l.category}:${l.rateBp}`;
     const c = cats.get(key) ?? { category: l.category, rateBp: l.rateBp, taxable: 0, vat: 0, ...(l.exemption ? { exemption: l.exemption } : {}) };
     c.taxable += lines[i].net;
     cats.set(key, c);

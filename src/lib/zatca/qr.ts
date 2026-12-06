@@ -39,8 +39,13 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-/** ISO 8601 in UTC without milliseconds, e.g. 2026-12-02T08:52:00Z. */
-export const zatcaTime = (d: Date | string) => new Date(d).toISOString().replace(/\.\d{3}Z$/, "Z");
+/**
+ * ISO 8601 in UTC without milliseconds, e.g. 2026-12-02T08:52:00Z. A string already in the invoice's own
+ * IssueDate + IssueTime form (no zone, e.g. 2026-12-02T08:52:00) is kept as it is: ZATCA checks that a
+ * Phase 2 QR's time stamp matches those two fields exactly (KSA-25).
+ */
+export const zatcaTime = (d: Date | string) =>
+  typeof d === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(d) ? d : new Date(d).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 export function zatcaQr(f: ZatcaQrFields): string {
   const parts = [

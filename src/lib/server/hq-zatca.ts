@@ -119,20 +119,20 @@ const toClient = (c: { name: string; nameAr: string | null; isCompany: boolean; 
 /** The document, as ZATCA input (without the chain fields), or a reason it can't be e-invoiced. */
 async function loadDoc(kind: HqZatcaKind, id: string): Promise<Omit<HqZatcaDocInput, "uuid" | "icv" | "pih" | "seller"> | string> {
   if (kind === "INVOICE") {
-    const i = await db.hqInvoice.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" }, include: { item: { select: { kind: true } } } }, client: true } });
+    const i = await db.hqInvoice.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" }, include: { item: { select: { kind: true, vatCode: true } } } }, client: true } });
     const sarRate = i.currency === "SAR" ? 1 : 1 / Number(i.perGbp);
     return {
       kind: "INVOICE", number: i.number, issuedAt: new Date(), client: toClient(i.client), currency: i.currency, sarRate, totalMinor: i.totalMinor,
-      lines: i.lines.map((l) => ({ description: l.description, quantity: Number(l.quantity), amountMinor: l.amountMinor, taxPct: Number(l.taxPct), goods: l.item?.kind === "PRODUCT" })),
+      lines: i.lines.map((l) => ({ description: l.description, quantity: Number(l.quantity), amountMinor: l.amountMinor, taxPct: Number(l.taxPct), goods: l.item?.kind === "PRODUCT", vatCode: l.item?.vatCode })),
     };
   }
   if (kind === "CREDIT_NOTE") {
-    const c = await db.hqCreditNote.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" } }, invoice: { include: { client: true } } } });
+    const c = await db.hqCreditNote.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" }, include: { item: { select: { kind: true, vatCode: true } } } }, invoice: { include: { client: true } } } });
     const sarRate = c.currency === "SAR" ? 1 : 1 / Number(c.perGbp);
     return {
       kind: "CREDIT_NOTE", number: c.number, issuedAt: new Date(), client: toClient(c.invoice.client), currency: c.currency, sarRate, totalMinor: c.totalMinor,
       billingReference: c.invoice.number, reason: c.reason || "Credit against the invoice",
-      lines: c.lines.map((l) => ({ description: l.description, quantity: Number(l.quantity), amountMinor: l.amountMinor, taxPct: Number(l.taxPct) })),
+      lines: c.lines.map((l) => ({ description: l.description, quantity: Number(l.quantity), amountMinor: l.amountMinor, taxPct: Number(l.taxPct), goods: l.item?.kind === "PRODUCT", vatCode: l.item?.vatCode })),
     };
   }
   const p = await db.subscriptionInvoice.findUniqueOrThrow({ where: { id }, include: { organization: { include: { stores: { orderBy: { createdAt: "asc" }, take: 1 } } } } });

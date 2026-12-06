@@ -38,7 +38,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const h = await requireHq("invoices.view");
   const { id } = await params;
   const { error } = await searchParams;
-  const inv = await db.hqInvoice.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" } }, payments: { orderBy: { date: "asc" } }, creditNotes: { orderBy: { date: "asc" } }, quote: { select: { id: true, number: true } }, salesOrder: { select: { id: true, number: true } } } });
+  const inv = await db.hqInvoice.findUnique({ where: { id }, include: { client: { include: { contacts: true } }, lines: { orderBy: { position: "asc" }, include: { item: { select: { vatCode: true } } } }, payments: { orderBy: { date: "asc" } }, creditNotes: { orderBy: { date: "asc" } }, quote: { select: { id: true, number: true } }, salesOrder: { select: { id: true, number: true } } } });
   if (!inv) notFound();
   const credit = inv.status === "DRAFT" ? await docCredit("invoice", inv.id) : null;
   const creditBy = inv.creditOkById ? (await db.user.findUnique({ where: { id: inv.creditOkById }, select: { name: true } }))?.name : null;

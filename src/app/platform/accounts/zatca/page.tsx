@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { certificateExpiry } from "@/lib/zatca/csr";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/server/db";
 import { requireHq } from "@/lib/server/hq";
@@ -9,7 +10,7 @@ import { BooksNav } from "@/components/hq/BooksNav";
 import { ActionForm } from "@/components/FormMessage";
 import { HqZatcaOnboard } from "@/components/hq/ZatcaForms";
 import { isSaudiHq } from "@/lib/hq/base";
-import { fmtDateTime } from "@/lib/dates";
+import { fmtDate, fmtDateTime } from "@/lib/dates";
 
 export const metadata = { title: "ZATCA e-invoicing" };
 
@@ -24,12 +25,14 @@ export default async function HqZatca() {
   if (!isSaudiHq()) notFound();
   const [s, device, problems, docs, counts] = await Promise.all([
     db.hqSettings.findUnique({ where: { id: "hq" } }),
-    db.hqZatcaDevice.findUnique({ where: { id: "hq" }, select: { env: true, icv: true, activatedAt: true } }),
+    db.hqZatcaDevice.findUnique({ where: { id: "hq" }, select: { env: true, icv: true, activatedAt: true, certificate: true } }),
     hqSellerProblems(),
     db.hqZatcaDoc.findMany({ orderBy: { icv: "desc" }, take: 50 }),
     db.hqZatcaDoc.groupBy({ by: ["status"], _count: true }),
   ]);
   const edit = h.can("accounts.edit");
+  const expires = device ? certificateExpiry(device.certificate) : null;
+  const daysLeft = expires ? Math.floor((expires.getTime() - Date.now()) / 86_400_000) : null;
   const owner = h.role === "OWNER";
   return (
     <div>
@@ -61,6 +64,11 @@ export default async function HqZatca() {
           {device
             ? <p className="mb-3 text-sm">Registered{device.env !== "PRODUCTION" ? ` for testing (${device.env.toLowerCase()})` : ""}{device.activatedAt ? ` on ${fmtDateTime(device.activatedAt)}` : ""}. {device.icv} document{device.icv === 1 ? "" : "s"} signed so far. {s?.zatcaEnabled ? <span className="font-semibold text-emerald-700">E-invoicing is on.</span> : <span className="font-semibold text-amber-700">E-invoicing is off.</span>}</p>
             : <p className="mb-3 text-sm text-slate-600">Not registered yet.</p>}
+          {expires && (
+            <p className={`mb-3 text-sm ${daysLeft! <= 30 ? "rounded-lg bg-red-50 p-2 font-semibold text-red-800" : "text-slate-600"}`}>
+              ZATCA certificate valid until {fmtDate(expires)}{daysLeft! <= 30 ? `: ${daysLeft! <= 0 ? "it has expired" : `${daysLeft} days left`}. Register again with a new OTP to renew it; the invoice chain carries on.` : "."}
+            </p>
+          )}
           {problems.length > 0 ? (
             <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><p className="font-semibold">Before registering:</p><ul className="ms-5 list-disc">{problems.map((p) => <li key={p}>{p}</li>)}</ul></div>
           ) : owner ? (
