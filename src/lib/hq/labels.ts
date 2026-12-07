@@ -112,7 +112,7 @@ export const ASSET_STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 export const SOURCE_LABEL: Record<string, string> = {
-  INVOICE: "Invoice", INVOICE_VOID: "Invoice voided", PAYMENT: "Payment received", CREDIT_NOTE: "Credit note", BILL: "Bill",
+  INVOICE: "Invoice", INVOICE_VOID: "Invoice voided", PAYMENT: "Payment received", PAYMENT_FEE: "Card fee", CREDIT_NOTE: "Credit note", BILL: "Bill",
   BILL_VOID: "Bill voided", BILL_PAYMENT: "Bill paid", BANK: "Bank line", MANUAL: "Journal", MANUAL_REVERSAL: "Journal reversed",
   POS_INVOICE: "MatrixPOS invoice", POS_INVOICE_VOID: "MatrixPOS invoice cancelled", POS_PAYMENT: "MatrixPOS payment",
   VAT_RETURN: "VAT return", CT_ACCRUAL: "Corporation Tax", YEAR_END: "Year end",
@@ -133,7 +133,7 @@ export function sourceLink(source: string, sourceId: string | null, ref?: { invo
   if (source === "ASSET_DISPOSAL") return `/platform/accounts/assets/${sourceId}`;
   if (source === "PAYRUN" || source === "PAYRUN_PAID") return `/platform/people/payroll/${sourceId}`;
   if (source === "CLAIM" || source === "CLAIM_PAID") return `/platform/people/expenses/${sourceId}`;
-  if (source === "PAYMENT" && ref?.invoiceId) return `/platform/invoices/${ref.invoiceId}`;
+  if ((source === "PAYMENT" || source === "PAYMENT_FEE") && ref?.invoiceId) return `/platform/invoices/${ref.invoiceId}`;
   if (source === "BILL_PAYMENT" && ref?.billId) return `/platform/bills/${ref.billId}`;
   if (source === "BANK" && ref?.accountId) return `/platform/bank/${ref.accountId}`;
   return null;

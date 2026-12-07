@@ -4,7 +4,7 @@ import { seller } from "@/lib/legal";
 import { isSaudiHq } from "@/lib/hq/base";
 import { PageHeader } from "@/components/admin";
 import { ActionForm } from "@/components/FormMessage";
-import { removeCompanyLogo, saveCompanyDetails, saveCompanyLogo, saveOnlinePayments } from "@/lib/server/actions/hq-company";
+import { removeCompanyLogo, saveCompanyDetails, saveCompanyLogo, saveOnlinePayments, bookCardFees } from "@/lib/server/actions/hq-company";
 import { payGateway } from "@/lib/server/pay-gateway";
 import { companyDetails } from "@/lib/server/company";
 import { LogoUpload } from "./LogoUpload";
@@ -62,7 +62,7 @@ export default async function CompanyDetails() {
       </div>
       <div className="card mt-6 max-w-2xl">
         <h2 className="font-semibold">Online payments</h2>
-        <p className="mb-3 mt-1 text-sm text-slate-500">Unpaid invoices get a payment link: a &quot;Pay now&quot; button on the invoice page and in the client portal, and the link on the PDF, in the invoice email and in WhatsApp messages. The client pays by card on {gateway?.name ?? "the gateway"}&apos;s secure page, and the payment is recorded on the invoice and posted to the books (into &quot;Card and payment gateway balance&quot; under Account mapping) by itself.</p>
+        <p className="mb-3 mt-1 text-sm text-slate-500">Unpaid invoices get a payment link: a &quot;Pay now&quot; button on the invoice page and in the client portal, and the link on the PDF, in the invoice email and in WhatsApp messages. The client pays by card on {gateway?.name ?? "the gateway"}&apos;s secure page, and the payment is recorded on the invoice and posted to the books (into &quot;Card and payment gateway balance&quot; under Account mapping) by itself. {gateway?.name ?? "The gateway"}&apos;s fee on each payment is booked too, to &quot;Bank and payment fees&quot;, at the amount {gateway?.name ?? "the gateway"} actually kept, so the gateway balance matches what is paid out to the bank.</p>
         <p className={`mb-3 text-sm ${gateway ? "text-emerald-700" : "text-amber-700"}`}>
           {gateway ? `Gateway: ${gateway.name}, ${gateway.mode === "test" ? "test mode (no real money is taken)" : "live"}.` : "No payment gateway is set up yet. Add the Stripe keys to the server's settings (see docs/HQ.md, Online payments), then switch this on."}
         </p>
@@ -72,6 +72,11 @@ export default async function CompanyDetails() {
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="payOnlinePart" defaultChecked={c?.payOnlinePart ?? false} className="mt-1" /> <span>Let them pay part of an invoice (they type the amount; the link then charges the rest next time)</span></label>
           </ActionForm>
         ) : <p className="text-sm text-slate-500">{c?.payOnline ? "On." : "Off."} Ask someone with Accounts access to change this.</p>}
+        {edit && gateway && (
+          <ActionForm action={bookCardFees} className="mt-4 border-t border-slate-100 pt-4" submit="Book missing card fees" pendingLabel="Booking…">
+            <p className="text-sm text-slate-500">Fees are booked as each payment comes in. This books any that are missing, such as payments taken before this was added.</p>
+          </ActionForm>
+        )}
       </div>
     </div>
   );

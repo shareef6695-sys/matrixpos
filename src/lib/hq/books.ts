@@ -9,7 +9,7 @@ export type HqKey =
   | "BANK" | "DEBTORS" | "CREDITORS" | "VAT_OUTPUT" | "VAT_INPUT" | "CAPITAL" | "RETAINED"
   | "SALES" | "SALES_WEB" | "SALES_POS" | "SALES_RESALE" | "SALES_SUPPORT" | "SALES_IT" | "OTHER_INCOME"
   | "GENERAL_EXPENSES" | "FX" | "SUSPENSE"
-  | "VAT_CONTROL" | "CT_OWED" | "CT_EXPENSE" | "PAYMENTS"
+  | "VAT_CONTROL" | "CT_OWED" | "CT_EXPENSE" | "PAYMENTS" | "BANK_FEES"
   | "STOCK" | "GRNI" | "COGS" | "STOCK_ADJ" | "PRICE_VAR"
   // Payroll and expense claims (ERP phase 4)
   | "WAGES" | "ALLOWANCES" | "EMPLOYER_SS" | "PENSION_EXP" | "EOSB_EXP"
@@ -75,7 +75,7 @@ export const HQ_CHART: HqChartAccount[] = [
   { code: "6500", name: "Travel and subsistence", type: "EXPENSE" },
   { code: "6600", name: "Accountancy and legal fees", type: "EXPENSE" },
   { code: "6700", name: "Insurance", type: "EXPENSE" },
-  { code: "6800", name: "Bank and payment fees", type: "EXPENSE" },
+  { code: "6800", name: "Bank and payment fees", type: "EXPENSE", key: "BANK_FEES" },
   { code: "6850", name: "Training and books", type: "EXPENSE" },
   { code: "6900", name: "Depreciation", type: "EXPENSE", key: "DEPRECIATION" },
   { code: "7000", name: "General expenses", type: "EXPENSE", key: "GENERAL_EXPENSES" },
@@ -153,7 +153,7 @@ export const HQ_CHART_SA: HqChartAccount[] = [
   { code: "6500", name: "Travel", type: "EXPENSE" },
   { code: "6600", name: "Professional and legal fees", type: "EXPENSE" },
   { code: "6700", name: "Insurance", type: "EXPENSE" },
-  { code: "6800", name: "Bank and payment fees", type: "EXPENSE" },
+  { code: "6800", name: "Bank and payment fees", type: "EXPENSE", key: "BANK_FEES" },
   { code: "6850", name: "Training", type: "EXPENSE" },
   { code: "6900", name: "Depreciation", type: "EXPENSE", key: "DEPRECIATION" },
   { code: "7000", name: "General expenses", type: "EXPENSE", key: "GENERAL_EXPENSES" },
@@ -254,6 +254,16 @@ export function supplierPaymentJournal(p: { amountMinor: number; currency: strin
     signed(p.bank, -p.gbpPence, "Money out", -p.bankForeignMinor),
     signed({ key: "FX" }, p.gbpPence - cleared, "Exchange difference"),
   ]);
+}
+
+/**
+ * The card gateway's fee on a payment it took (Stripe keeps it before paying out): Dr bank and payment fees /
+ * Cr the gateway balance the payment went into. The payment itself stays at the full amount, so the invoice stays
+ * paid, and the gateway balance is left holding what the gateway will actually pay out.
+ */
+export function gatewayFeeJournal(p: { feePence: number; bank: HqLineDraft["account"]; bankForeignMinor: number; fees?: HqLineDraft["account"] }): HqLineDraft[] {
+  if (p.feePence <= 0) return [];
+  return nonZero([signed(p.fees ?? { key: "BANK_FEES" }, p.feePence, "Card processing fee"), signed(p.bank, -p.feePence, "Card processing fee", -p.bankForeignMinor)]);
 }
 
 /** A bank statement line put straight to an account: money in credits it, money out debits it. */
