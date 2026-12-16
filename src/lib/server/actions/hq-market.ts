@@ -8,9 +8,11 @@ import { londonDayStart } from "@/lib/dates";
 import { baseCurrency } from "@/lib/hq/base";
 import { leadCompanyFor, MARKET_STAGES, MARKET_STATUSES, parseValueText } from "@/lib/hq/market";
 import { MARKET_STARTER } from "@/lib/hq/market-starter";
+import { MARKET_STARTER_CONTACTS } from "@/lib/hq/market-starter-contacts";
 import type { FormState } from "./auth";
 
-// The project tracker uses the Leads permissions: whoever works leads finds and follows up projects.
+// The project tracker has its own permissions (market.*), so staff can be given the tracker alone. Making a lead
+// from a project also needs leads.edit.
 const str = (f: FormData, k: string, max = 500) => String(f.get(k) ?? "").trim().slice(0, max);
 const opt = (f: FormData, k: string, max = 500) => str(f, k, max) || null;
 const ymd = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? londonDayStart(s) : null);
@@ -31,7 +33,7 @@ const httpsUrl = (s: string | null) => {
 };
 
 export async function saveMarketProject(_: FormState, f: FormData): Promise<FormState> {
-  const h = await requireHq("leads.edit");
+  const h = await requireHq("market.edit");
   const id = opt(f, "id", 40);
   const name = str(f, "name", 200);
   if (!name) return { error: "Enter the project's name" };
@@ -64,7 +66,7 @@ export async function saveMarketProject(_: FormState, f: FormData): Promise<Form
 
 /** Changes a project's follow-up status straight from the list. */
 export async function setMarketStatus(f: FormData) {
-  const h = await requireHq("leads.edit");
+  const h = await requireHq("market.edit");
   const id = str(f, "id", 40);
   const status = z.enum(MARKET_STATUSES).safeParse(str(f, "status"));
   if (!status.success) return;
@@ -77,7 +79,7 @@ export async function setMarketStatus(f: FormData) {
 
 /** A note, call or meeting on a project's timeline. */
 export async function addMarketNote(f: FormData) {
-  const h = await requireHq("leads.edit");
+  const h = await requireHq("market.edit");
   const id = str(f, "marketProjectId", 40);
   const body = str(f, "body", 4000);
   const kind = ["NOTE", "CALL", "EMAIL", "MEETING"].includes(str(f, "kind")) ? str(f, "kind") : "NOTE";
@@ -93,22 +95,30 @@ export async function addMarketNote(f: FormData) {
  */
 export async function leadFromMarket(f: FormData) {
   const h = await requireHq("leads.edit");
+  if (!h.can("market.view")) return;
   const id = str(f, "id", 40);
-  const p = await db.hqMarketProject.findUnique({ where: { id } });
+  const p = await db.hqMarketProject.findUnique({ where: { id }, include: { contacts: true } });
   if (!p) return;
   if (p.leadId) redirect(`/platform/leads/${p.leadId}`);
-  const company = opt(f, "company", 160) ?? leadCompanyFor(p);
+  // "contact:<id>" picks one of the project's contacts (its phone and email go on the lead); "company:<name>" a name.
+  const pick = str(f, "pick", 200);
+  const contact = pick.startsWith("contact:") ? p.contacts.find((c) => c.id === pick.slice(8)) : undefined;
+  const company = (contact?.company ?? (pick.startsWith("company:") ? pick.slice(8).trim() : "") ?? "").slice(0, 160) || leadCompanyFor(p);
+  const assignee = p.assignedToId && (await db.hqMember.findUnique({ where: { userId: p.assignedToId }, select: { role: true } }));
   const lead = await db.$transaction(async (tx) => {
     const l = await tx.hqLead.create({
       data: {
         title: `Supply for ${p.name}`.slice(0, 200), company, source: "Project tracker", stage: "NEW", currency: baseCurrency(), valueMinor: 0,
-        ownerId: p.assignedToId ?? h.userId,
+        email: contact?.email ?? null, phone: contact?.phone ?? null,
+        // The person looking after the project keeps the lead, unless their role can't open Leads.
+        ownerId: p.assignedToId && !(assignee && !["MANAGER", "SALES"].includes(assignee.role)) ? p.assignedToId : h.userId,
         notes: [
           `Project: ${p.name}${p.city ? `, ${p.city}` : ""}`,
           p.owner ? `Owner: ${p.owner}` : null, p.mainContractor ? `Main contractor: ${p.mainContractor}` : null,
           p.mepContractor ? `MEP contractor: ${p.mepContractor}` : null, p.consultant ? `Consultant: ${p.consultant}` : null,
           p.valueText ? `Project value: ${p.valueText}` : null, p.products.length ? `Products: ${p.products.join(", ")}` : null,
           p.sourceUrl ? `Source: ${p.sourceUrl}` : null,
+          contact?.website ? `Website: ${contact.website}` : null, contact?.vendorUrl ? `Supplier registration: ${contact.vendorUrl}` : null,
         ].filter(Boolean).join("\n").slice(0, 4000),
       },
     });
@@ -127,7 +137,7 @@ export async function leadFromMarket(f: FormData) {
 
 /** Removes a project and its notes. A lead made from it stays. Owners and managers only. */
 export async function deleteMarketProject(f: FormData) {
-  const h = await requireHq("leads.edit");
+  const h = await requireHq("market.edit");
   if (h.role !== "OWNER" && h.role !== "MANAGER") return;
   const id = str(f, "id", 40);
   const p = await db.hqMarketProject.findUnique({ where: { id }, select: { id: true, name: true } });
@@ -143,9 +153,24 @@ export async function deleteMarketProject(f: FormData) {
  * twice adds nothing. Owners and managers only. Nothing goes into Leads or Clients.
  */
 export async function loadMarketStarter() {
-  const h = await requireHq("leads.edit");
+  const h = await requireHq("market.edit");
   if (h.role !== "OWNER" && h.role !== "MANAGER") return;
   const have = new Set((await db.hqMarketProject.findMany({ where: { ref: { not: null } }, select: { ref: true } })).map((p) => p.ref));
+  const added = await loadStarterProjects(h.userId, have);
+  const contacts = await loadStarterContacts();
+  await hqAudit(h, "market.starter", { added, contacts });
+  revalidatePath("/platform/market");
+}
+
+/** Adds the researched public contacts to starter projects that have none yet (so it never doubles them up). */
+async function loadStarterContacts() {
+  const projects = await db.hqMarketProject.findMany({ where: { ref: { in: Object.keys(MARKET_STARTER_CONTACTS) }, contacts: { none: {} } }, select: { id: true, ref: true } });
+  const data = projects.flatMap((p) => (MARKET_STARTER_CONTACTS[p.ref!] ?? []).map((c) => contactData(p.id, c)).filter((c): c is NonNullable<typeof c> => !!c));
+  if (data.length) await db.hqMarketContact.createMany({ data });
+  return data.length;
+}
+
+async function loadStarterProjects(userId: string, have: Set<string | null>) {
   const add = MARKET_STARTER.filter((p) => !have.has(p.ref));
   if (add.length) {
     await db.hqMarketProject.createMany({
@@ -155,12 +180,55 @@ export async function loadMarketStarter() {
         return {
           ref, name, city: blank(city), region: blank(region), sector: blank(sector), stage, owner: blank(owner), mainContractor: blank(mainContractor),
           mepContractor: blank(mepContractor), consultant: blank(consultant), valueText: blank(valueText), currency: v.currency, valueMinor: BigInt(v.minor),
-          keyDate: blank(keyDate), scope: blank(scope), sourceUrl: httpsUrl(blank(sourceUrl)) ?? null, products, createdById: h.userId,
+          keyDate: blank(keyDate), scope: blank(scope), sourceUrl: httpsUrl(blank(sourceUrl)) ?? null, products, createdById: userId,
         };
       }),
       skipDuplicates: true,
     });
   }
-  await hqAudit(h, "market.starter", { added: add.length });
-  revalidatePath("/platform/market");
+  return add.length;
+}
+
+// ---------------- Contacts ----------------
+
+const CONTACT_ROLES = ["MEP", "MAIN", "OWNER", "CONSULTANT", "OTHER"];
+
+/** A contact checked and trimmed, or null if it has nothing to reach the company by. Links must be web links. */
+function contactData(projectId: string, c: { company: string; role?: string; phone?: string; email?: string; website?: string; vendorUrl?: string; sourceUrl?: string }) {
+  const company = (c.company ?? "").trim().slice(0, 160);
+  const t = (s?: string, max = 200) => (s ?? "").trim().slice(0, max) || null;
+  const email = t(c.email)?.toLowerCase() ?? null;
+  const link = (s?: string) => httpsUrl(t(s, 500)) ?? null;
+  const row = {
+    projectId, company, role: CONTACT_ROLES.includes(c.role ?? "") ? c.role! : "OTHER", phone: t(c.phone, 60),
+    email: email && /^\S+@\S+\.\S+$/.test(email) ? email : null, website: link(c.website), vendorUrl: link(c.vendorUrl), sourceUrl: link(c.sourceUrl),
+  };
+  return company && (row.phone || row.email || row.website) ? row : null;
+}
+
+export async function addMarketContact(_: FormState, f: FormData): Promise<FormState> {
+  const h = await requireHq("market.edit");
+  const projectId = str(f, "projectId", 40);
+  if (!(await db.hqMarketProject.findUnique({ where: { id: projectId }, select: { id: true } }))) return { error: "Project not found" };
+  const company = str(f, "company", 160);
+  if (!company) return { error: "Enter the company's name" };
+  for (const k of ["website", "vendorUrl", "sourceUrl"]) if (httpsUrl(opt(f, k, 500)) === undefined) return { error: "Links must be web links starting with https://" };
+  const email = opt(f, "email", 200);
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) return { error: "Enter a valid email" };
+  const row = contactData(projectId, { company, role: str(f, "role", 20), phone: str(f, "phone", 60), email: email ?? "", website: str(f, "website", 500), vendorUrl: str(f, "vendorUrl", 500), sourceUrl: str(f, "sourceUrl", 500) });
+  if (!row) return { error: "Add a phone, email or website" };
+  await db.hqMarketContact.create({ data: row });
+  await hqAudit(h, "market.contact", { marketProjectId: projectId, company });
+  paths(projectId);
+  return { ok: "Contact added" };
+}
+
+export async function deleteMarketContact(f: FormData) {
+  const h = await requireHq("market.edit");
+  const id = str(f, "id", 40);
+  const c = await db.hqMarketContact.findUnique({ where: { id }, select: { projectId: true, company: true } });
+  if (!c) return;
+  await db.hqMarketContact.delete({ where: { id } });
+  await hqAudit(h, "market.contact.delete", { marketProjectId: c.projectId, company: c.company });
+  paths(c.projectId);
 }

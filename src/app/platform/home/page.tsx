@@ -29,6 +29,7 @@ export default async function HqHome({ searchParams }: { searchParams: Promise<{
       <div>
         <PageHeader title={`Welcome, ${h.name}`} sub={`Use the menu for the parts of ${hqName()} you have access to.`} />
         {h.can("time.log") && <p className="mb-4 text-sm"><Link href="/platform/time" className="btn-primary">My time and tasks</Link></p>}
+        {h.can("market.view") && <p className="mb-4 text-sm"><Link href="/platform/market" className="btn-primary">Project tracker</Link></p>}
         {denied && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Your role doesn&apos;t include that page. Ask the owner if you need it.</p>}
       </div>
     );

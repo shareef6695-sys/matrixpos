@@ -798,6 +798,7 @@ enum HqRole {
   SALES // clients, leads, quotes
   ACCOUNTS // clients, invoices, payments, catalogue, exchange rates
   PROJECTS // reads clients and the catalogue (projects arrive in phase 3)
+  TRACKER // the project tracker only
   VIEWER // reads everything, changes nothing
 }
 
@@ -1024,10 +1025,31 @@ model HqMarketProject {
   updatedAt      DateTime       @updatedAt
 
   notesLog HqNote[]
+  contacts HqMarketContact[]
 
   @@index([stage])
   @@index([status])
   @@index([leadId])
+}
+
+/**
+ * A company's public contact on a tracked project: switchboard, general or sales email, website and supplier
+ * registration page, as published (with where it was found). Company-level only, not people's own numbers.
+ */
+model HqMarketContact {
+  id        String          @id @default(cuid())
+  project   HqMarketProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+  company   String
+  role      String          @default("OTHER") // MEP, MAIN, OWNER, CONSULTANT or OTHER
+  phone     String?
+  email     String?
+  website   String?
+  vendorUrl String? // the company's supplier or vendor registration page
+  sourceUrl String? // where the contact was found
+  createdAt DateTime        @default(now())
+
+  @@index([projectId])
 }
 
 enum HqFollowUpKind {

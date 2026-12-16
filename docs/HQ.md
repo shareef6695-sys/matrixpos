@@ -57,8 +57,10 @@ Both HQs. Sales staff (and anyone with the leads permissions) use it from *Sales
 
 ## Project tracker (construction projects in the market)
 
-Both HQs, under *Sales → Project tracker* (`/platform/market`), with the Leads permissions (`leads.view`,
-`leads.edit`). Like a MEED Projects list, it holds the projects HQ could sell into (`HqMarketProject`). These are not
+Both HQs, under *Sales → Project tracker* (`/platform/market`), with its own permissions (`market.view`,
+`market.edit`): owner, managers and sales use it, read-only staff can look, and the **Project tracker** staff role
+opens the tracker alone (plus the person's own leave and expenses), for staff who find and follow up projects without
+seeing clients, quotes or invoices. Making a lead from a project also needs `leads.edit`. Like a MEED Projects list, it holds the projects HQ could sell into (`HqMarketProject`). These are not
 HQ's own jobs, which are kept in *Work → Projects*.
 
 - **What a project holds.** Name, city, region, sector, stage (Planning, Design, Tender, Awarded, Construction, plus
@@ -71,13 +73,16 @@ HQ's own jobs, which are kept in *Work → Projects*.
   and a currency with no exchange rate is left out of the totals.
 - **Filters.** Search, region, sector, stage, window, status and person, all kept in the address so a view can be
   shared. The status can be changed straight from the list. Each project has its own notes timeline (`HqNote`).
-- **Link to Leads.** *Make a lead* creates an HQ lead for the MEP contractor, or the main contractor, or the owner,
-  whichever is chosen. The lead's source is "Project tracker", the project's details go into its notes, the next
+- **Contacts** (`HqMarketContact`): each project's companies with their public switchboard, general or sales email,
+  website, supplier registration page and where it was found. Company-level only. Added and removed on the project.
+- **Link to Leads.** *Make a lead* creates an HQ lead for one of the project's contacts (its phone and email go on the
+  lead) or for a company named on the project. The lead's source is "Project tracker", the project's details go into its notes, the next
   action becomes its first follow-up, and the project shows the link. One lead per project. Deleting a project leaves
   its lead in place.
 - **Starter list.** An owner or manager can load 106 researched Saudi projects (Western, Central and Eastern regions,
   December 2026, each with its source) from `src/lib/hq/market-starter.ts`. The list loads only when the button is
-  pressed, and loading it again adds only what's missing. Nothing goes into Leads or Clients until someone presses
+  pressed, and loading it again adds only what's missing. The same button adds the researched public contacts
+  (`market-starter-contacts.ts`) to starter projects that have none, including ones loaded before the contacts existed. Nothing goes into Leads or Clients until someone presses
   *Make a lead*. Only owners and managers can delete a project.
 - Code: `src/lib/hq/market.ts` (pure, tested in `tests/hq-market.test.ts`), actions in
   `src/lib/server/actions/hq-market.ts`, pages in `src/app/platform/market`. Migration `20261216090000_hq_market_projects`.

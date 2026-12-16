@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { can, ROLE_PERMISSIONS, STAFF_ROLES } from "@/lib/hq/roles";
+import { MARKET_STARTER } from "@/lib/hq/market-starter";
+import { MARKET_STARTER_CONTACTS } from "@/lib/hq/market-starter-contacts";
 import { filterMarket, leadCompanyFor, parseValueText, shortMoney, WINDOW_OF, type MarketRow } from "@/lib/hq/market";
 
 describe("reading published values", () => {
@@ -78,5 +81,35 @@ describe("who a lead is with", () => {
   it("skips placeholders that aren't a company", () => {
     expect(leadCompanyFor({ mepContractor: "In main contractor's scope", mainContractor: "Urbacon Saudi Company" })).toBe("Urbacon Saudi Company");
     expect(leadCompanyFor({ mepContractor: "In JV scope", mainContractor: "Bidders: Taqa, ACWA", owner: "Petrokemya" })).toBe("Petrokemya");
+  });
+});
+
+describe("who can use the tracker", () => {
+  it("gives the Project tracker role the tracker and their own leave and expenses, nothing else", () => {
+    expect(ROLE_PERMISSIONS.TRACKER).toEqual(["market.view", "market.edit", "self.service"]);
+    expect(can("TRACKER", "leads.view")).toBe(false);
+    expect(can("TRACKER", "clients.view")).toBe(false);
+    expect(can("TRACKER", "dashboard.view")).toBe(false);
+    expect(STAFF_ROLES).toContain("TRACKER");
+  });
+  it("keeps the tracker for sales, managers and the owner; read-only staff can look", () => {
+    for (const r of ["OWNER", "MANAGER", "SALES"] as const) expect(can(r, "market.edit"), r).toBe(true);
+    expect(can("VIEWER", "market.view")).toBe(true);
+    expect(can("VIEWER", "market.edit")).toBe(false);
+    expect(can("ACCOUNTS", "market.view")).toBe(false);
+  });
+});
+
+describe("starter contacts", () => {
+  it("belong to starter projects and each has a way to reach the company", () => {
+    const refs = new Set(MARKET_STARTER.map((p) => p.ref));
+    for (const [ref, list] of Object.entries(MARKET_STARTER_CONTACTS)) {
+      expect(refs.has(ref), ref).toBe(true);
+      for (const c of list) {
+        expect(c.company.trim(), ref).not.toBe("");
+        expect(Boolean(c.phone || c.email || c.website), `${ref} ${c.company}`).toBe(true);
+        for (const u of [c.website, c.vendorUrl, c.sourceUrl]) if (u) expect(u, `${ref} ${c.company}`).toMatch(/^https?:\/\//);
+      }
+    }
   });
 });

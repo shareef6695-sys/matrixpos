@@ -21,7 +21,7 @@ const NAV: { title: string | null; icon: IconName; items: [string, string, IconN
     ["/platform/leads", "Leads", "leads", "leads.view"],
     ["/platform/leads/follow-ups", "Follow-ups", "time", "leads.view"],
     ["/platform/leads/report", "Win rate", "reports", "leads.view"],
-    ["/platform/market", "Project tracker", "projects", "leads.view"],
+    ["/platform/market", "Project tracker", "projects", "market.view"],
     ["/platform/clients", "Clients", "clients", "clients.view"],
     ["/platform/quotes", "Quotes", "quotes", "quotes.view"],
     ["/platform/orders", "Sales orders", "quotes", "orders.view"],
