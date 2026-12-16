@@ -959,12 +959,75 @@ model HqLead {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  notesLog  HqNote[]
-  quotes    HqQuote[]
-  followUps HqFollowUp[]
+  notesLog       HqNote[]
+  quotes         HqQuote[]
+  followUps      HqFollowUp[]
+  marketProjects HqMarketProject[]
 
   @@index([stage])
   @@index([closedAt])
+}
+
+enum HqMarketStage {
+  PLANNING
+  DESIGN
+  TENDER
+  AWARDED
+  CONSTRUCTION
+  COMPLETED
+  ON_HOLD
+}
+
+enum HqMarketStatus {
+  NOT_STARTED
+  RESEARCHING
+  CONTACTED
+  APPROVED // registered as a vendor or on the approved list
+  QUOTED
+  SUPPLYING
+  LOST
+  NOT_RELEVANT
+}
+
+/**
+ * A construction project in the market that may need what HQ sells (project tracker, like a MEED Projects list):
+ * who owns it, who builds it, its stage and value as published, and HQ's own follow-up. Not one of HQ's own jobs
+ * (that's HqProject). A lead made from it links back.
+ */
+model HqMarketProject {
+  id             String         @id @default(cuid())
+  ref            String?        @unique // the starter list's key, so loading it twice adds nothing
+  name           String
+  city           String?
+  region         String? // Western, Central, Eastern, or any other area
+  sector         String?
+  stage          HqMarketStage  @default(CONSTRUCTION)
+  owner          String? // developer or client
+  mainContractor String?
+  mepContractor  String?
+  consultant     String?
+  valueText      String? // the value as published, e.g. "SR2.7bn" or "MEP subcontract $94m"
+  currency       String         @default("SAR")
+  valueMinor     BigInt         @default(0) // our reading of valueText, for totals (can be billions)
+  keyDate        String? // e.g. "Awarded Jul 2026", "Bids due 6 Jan 2027"
+  scope          String?
+  sourceUrl      String?
+  products       String[]
+  status         HqMarketStatus @default(NOT_STARTED)
+  assignedToId   String?
+  nextAction     String?
+  nextActionAt   DateTime?
+  lead           HqLead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  leadId         String?
+  createdById    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  notesLog HqNote[]
+
+  @@index([stage])
+  @@index([status])
+  @@index([leadId])
 }
 
 enum HqFollowUpKind {
@@ -1005,19 +1068,22 @@ model HqFollowUp {
  * A note, call or meeting on a client or lead's timeline.
  */
 model HqNote {
-  id        String    @id @default(cuid())
-  client    HqClient? @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  clientId  String?
-  lead      HqLead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  leadId    String?
-  kind      String    @default("NOTE") // NOTE, CALL, EMAIL, MEETING
-  body      String
-  userId    String?
-  userName  String?
-  createdAt DateTime  @default(now())
+  id              String           @id @default(cuid())
+  client          HqClient?        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId        String?
+  lead            HqLead?          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  leadId          String?
+  marketProject   HqMarketProject? @relation(fields: [marketProjectId], references: [id], onDelete: Cascade)
+  marketProjectId String?
+  kind            String           @default("NOTE") // NOTE, CALL, EMAIL, MEETING
+  body            String
+  userId          String?
+  userName        String?
+  createdAt       DateTime         @default(now())
 
   @@index([clientId, createdAt])
   @@index([leadId, createdAt])
+  @@index([marketProjectId, createdAt])
 }
 
 /**

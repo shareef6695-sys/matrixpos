@@ -55,6 +55,33 @@ Both HQs. Sales staff (and anyone with the leads permissions) use it from *Sales
 - Code: `src/lib/hq/crm.ts` (pure, tested in `tests/hq-crm.test.ts`), `src/lib/server/hq-crm.ts`,
   actions in `src/lib/server/actions/hq-crm.ts`.
 
+## Project tracker (construction projects in the market)
+
+Both HQs, under *Sales → Project tracker* (`/platform/market`), with the Leads permissions (`leads.view`,
+`leads.edit`). Like a MEED Projects list, it holds the projects HQ could sell into (`HqMarketProject`). These are not
+HQ's own jobs, which are kept in *Work → Projects*.
+
+- **What a project holds.** Name, city, region, sector, stage (Planning, Design, Tender, Awarded, Construction, plus
+  Completed and On hold), owner, consultant, main and MEP contractors, the value as published ("SR2.7bn", "$94m"),
+  a key date, scope, a source link (http/https only), the products it may buy, HQ's status (Not started, Researching,
+  Contacted, Registered / approved, Quoted, Supplying, Lost, Not relevant), who looks after it and the next action.
+- **Selling window.** Each stage maps to a window. Planning and Design are *Get specified* (get on the consultant's
+  approved list), Tender is *Quote soon*, and Awarded or Construction is *Buying now* (sell to the contractor). The
+  stage strip counts projects and totals their value in the base currency. Values are read from the published text,
+  and a currency with no exchange rate is left out of the totals.
+- **Filters.** Search, region, sector, stage, window, status and person, all kept in the address so a view can be
+  shared. The status can be changed straight from the list. Each project has its own notes timeline (`HqNote`).
+- **Link to Leads.** *Make a lead* creates an HQ lead for the MEP contractor, or the main contractor, or the owner,
+  whichever is chosen. The lead's source is "Project tracker", the project's details go into its notes, the next
+  action becomes its first follow-up, and the project shows the link. One lead per project. Deleting a project leaves
+  its lead in place.
+- **Starter list.** An owner or manager can load 106 researched Saudi projects (Western, Central and Eastern regions,
+  December 2026, each with its source) from `src/lib/hq/market-starter.ts`. The list loads only when the button is
+  pressed, and loading it again adds only what's missing. Nothing goes into Leads or Clients until someone presses
+  *Make a lead*. Only owners and managers can delete a project.
+- Code: `src/lib/hq/market.ts` (pure, tested in `tests/hq-market.test.ts`), actions in
+  `src/lib/server/actions/hq-market.ts`, pages in `src/app/platform/market`. Migration `20261216090000_hq_market_projects`.
+
 ## Bank reconciliation
 
 Both HQs, under *Money → Bank* (Accounts role).
