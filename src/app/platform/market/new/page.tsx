@@ -9,7 +9,7 @@ import { saveMarketProject } from "@/lib/server/actions/hq-market";
 export const metadata = { title: "Add a project" };
 
 export default async function NewMarketProject() {
-  await requireHq("leads.edit");
+  await requireHq("market.edit");
   const people = await hqPeople();
   return (
     <div>
