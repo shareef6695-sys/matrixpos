@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   HQ_CHART, balanceSheet, billJournal, cashFlow, creditNoteJournal, incomeKeyFor, invoiceJournal, isBalanced, profitAndLoss, receiptJournal,
-  reverse, supplierPaymentJournal, trialBalance, bankLineJournal, type Balance, type HqLineDraft,
+  reverse, supplierPaymentJournal, gatewayFeeJournal, trialBalance, bankLineJournal, type Balance, type HqLineDraft,
 } from "@/lib/hq/books";
 import { parseStatement, parseStatementDate, csvRows } from "@/lib/hq/bank-csv";
 import { addPeriod, parseBillLines } from "@/lib/hq/bill-lines";
@@ -56,6 +56,21 @@ describe("HQ journals", () => {
     const j = receiptJournal({ amountMinor: 100000, currency: "USD", invoicePerGbp: 1.25, gbpPence: 80000, bank: { id: "usd" }, bankForeignMinor: 100000 });
     expect(j.find((l) => "id" in l.account)!.foreignMinor).toBe(100000);
     expect(sum(j, "FX")).toBe(0);
+  });
+
+  it("a card fee moves the gateway balance down to what the gateway pays out", () => {
+    // £2,140.00 paid by card; Stripe keeps 1.5% + 20p = £32.30 and pays out £2,107.70.
+    const receipt = receiptJournal({ amountMinor: 214000, currency: "GBP", invoicePerGbp: 1, gbpPence: 214000, bank: { key: "PAYMENTS" }, bankForeignMinor: 214000 });
+    const fee = gatewayFeeJournal({ feePence: 3230, bank: { key: "PAYMENTS" }, bankForeignMinor: 3230 });
+    expect(isBalanced(fee)).toBe(true);
+    expect(sum(fee, "BANK_FEES")).toBe(3230);
+    expect(sum([...receipt, ...fee], "PAYMENTS")).toBe(210770);
+    expect(sum([...receipt, ...fee], "DEBTORS")).toBe(-214000); // the invoice is still paid in full
+    expect(fee.find((l) => "key" in l.account && l.account.key === "PAYMENTS")!.foreignMinor).toBe(-3230);
+  });
+
+  it("no fee, no journal", () => {
+    expect(gatewayFeeJournal({ feePence: 0, bank: { key: "PAYMENTS" }, bankForeignMinor: 0 })).toEqual([]);
   });
 
   it("a bill credits creditors; paying it clears them", () => {

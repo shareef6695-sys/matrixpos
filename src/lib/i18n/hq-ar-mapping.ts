@@ -36,6 +36,8 @@ export const HQ_AR_MAPPING: Record<string, string> = {
   "VAT owed (filed returns)": "الضريبة المستحقة (الإقرارات المقدمة)",
   "Main bank account": "الحساب البنكي الرئيسي",
   "Card and payment gateway balance": "رصيد البطاقات وبوابات الدفع",
+  "Bank and payment fees": "رسوم البنوك والدفع",
+  "Card fees the payment gateway keeps from invoices paid online": "رسوم البطاقات التي تقتطعها بوابة الدفع من الفواتير المدفوعة إلكترونيًا",
   "Exchange rate gains and losses": "أرباح وخسائر فروق العملة",
   "Suspense": "حساب معلق",
   "Employer's social security (NI or GOSI)": "التأمينات الاجتماعية على صاحب العمل (التأمينات أو NI)",

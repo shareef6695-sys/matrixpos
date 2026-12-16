@@ -23,7 +23,15 @@ export interface PayGateway {
     invoiceId: string; number: string; companyName: string; currency: string; amountMinor: number; email: string | null;
     successUrl: string; cancelUrl: string;
   }): Promise<string>;
+  /**
+   * What the gateway kept from a payment (by the ref recordOnlinePayment was given), in the currency it pays out in,
+   * read from the gateway itself rather than estimated. Null while it doesn't know yet.
+   */
+  fee(ref: string): Promise<GatewayFee | null>;
 }
+
+/** A gateway's fee on one payment, in minor units of the currency the gateway settles to the bank in. */
+export interface GatewayFee { feeMinor: number; currency: string; grossMinor: number; netMinor: number; feeRef: string }
 
 const stripeGateway: PayGateway = {
   id: "stripe",
@@ -48,6 +56,16 @@ const stripeGateway: PayGateway = {
     });
     if (!s.url) throw new Error("Stripe returned no checkout page");
     return s.url;
+  },
+  // The fee is on the charge's balance transaction, which Stripe adds once the money is in the balance (straight away
+  // for cards; it can come a moment later, with a charge.updated event).
+  async fee(ref) {
+    if (!ref.startsWith("pi_")) return null;
+    const pi = await stripe().paymentIntents.retrieve(ref, { expand: ["latest_charge.balance_transaction"] });
+    const charge = pi.latest_charge;
+    const bt = charge && typeof charge !== "string" ? charge.balance_transaction : null;
+    if (!bt || typeof bt === "string") return null;
+    return { feeMinor: bt.fee, currency: bt.currency.toUpperCase(), grossMinor: bt.amount, netMinor: bt.net, feeRef: bt.id };
   },
 };
 

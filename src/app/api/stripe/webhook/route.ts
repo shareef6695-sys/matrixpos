@@ -3,7 +3,7 @@ import { stripe, syncSubscription } from "@/lib/server/stripe-billing";
 import { audit } from "@/lib/server/till";
 import { saveStripeInvoice } from "@/lib/server/invoices";
 import { apiRoute } from "@/lib/server/errors";
-import { recordOnlinePayment } from "@/lib/server/hq-online-pay";
+import { bookGatewayFeeFor, recordOnlinePayment } from "@/lib/server/hq-online-pay";
 
 /** A client paid an HQ invoice from its payment link: record the payment once Stripe says the money is in. */
 async function invoicePaid(cs: Stripe.Checkout.Session, at: number) {
@@ -11,6 +11,19 @@ async function invoicePaid(cs: Stripe.Checkout.Session, at: number) {
   if (cs.mode !== "payment" || !invoiceId || cs.payment_status !== "paid" || !cs.amount_total || !cs.currency) return;
   const ref = typeof cs.payment_intent === "string" ? cs.payment_intent : cs.payment_intent?.id ?? cs.id;
   await recordOnlinePayment({ invoiceId, amountMinor: cs.amount_total, currency: cs.currency.toUpperCase(), ref, paidAt: new Date(at * 1000), method: "STRIPE" });
+  await bookFee(ref);
+}
+
+/**
+ * Books Stripe's fee on a recorded invoice payment, from the charge's balance transaction. A failure here is logged and
+ * left for the "Book missing card fees" button under Company details: the payment itself is already safe.
+ */
+async function bookFee(ref: string) {
+  try {
+    await bookGatewayFeeFor(ref);
+  } catch (e) {
+    console.error("Stripe fee not booked", ref, e);
+  }
 }
 
 /** Stripe tells us about subscription payments, and invoices paid from their payment link, here. Add this URL as a webhook endpoint in Stripe. */
@@ -42,6 +55,15 @@ export const POST = apiRoute("POST /api/stripe/webhook", async (req: Request) =>
     case "checkout.session.async_payment_succeeded":
       await invoicePaid(event.data.object, event.created);
       break;
+    // The charge's balance transaction (and so the fee) can arrive after the checkout completed. Charges that aren't an
+    // invoice payment (MatrixPOS plans) find no payment and are left alone.
+    case "charge.succeeded":
+    case "charge.updated": {
+      const ch = event.data.object;
+      const pi = typeof ch.payment_intent === "string" ? ch.payment_intent : ch.payment_intent?.id;
+      if (pi && ch.balance_transaction) await bookFee(pi);
+      break;
+    }
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {

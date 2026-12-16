@@ -277,6 +277,7 @@ export async function deletePayment(f: FormData) {
   if (p.creditNoteId) redirect(`/platform/invoices/${p.invoiceId}?error=${encodeURIComponent("This is a credit note. Void the credit note instead.")}`);
   const r = await guarded(() => db.$transaction(async (tx) => {
     await unpostHq(tx, "PAYMENT", p.id);
+    await unpostHq(tx, "PAYMENT_FEE", p.id);
     await tx.hqPayment.delete({ where: { id: p.id } });
     await settleInvoice(tx, p.invoiceId);
   }));
