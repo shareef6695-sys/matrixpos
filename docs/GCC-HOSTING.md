@@ -75,7 +75,7 @@ cd /opt/matrixpos-gcc && git pull && cd deploy/gcc && docker compose build app &
 ## Scheduled jobs
 
 The `cron` container calls the same jobs Vercel runs for the UK site: the daily clean-up at 03:30 UTC and ZATCA
-reporting at 21:00 UTC (midnight Riyadh time). See `docker compose logs cron`.
+reporting, here every 5 minutes. After updating `cron.sh`, restart it: `docker compose up -d --force-recreate cron`. See `docker compose logs cron`.
 
 ## Backups
 

@@ -21,7 +21,9 @@ export interface Bootstrap {
   region?: Region;
   org: { name: string; nameAr?: string | null; vatNumber: string | null; receiptFooter: string | null; brandColor: string; companyNo: string | null };
   store: { name: string; code: string; address: string; phone: string | null };
-  register: { name: string; number: number; hasStripe: boolean; hasSumUp: boolean; hasDojo: boolean };
+  register: { name: string; number: number; hasStripe: boolean; hasSumUp: boolean; hasDojo: boolean;
+    /** Registered with ZATCA: receipts need the server's signature, so this till only sells online. */
+    zatca?: boolean };
   settings: TillSettings;
   categories: { id: string; name: string; color: string }[];
   products: TillProduct[];

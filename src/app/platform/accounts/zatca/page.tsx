@@ -16,7 +16,7 @@ export const metadata = { title: "ZATCA e-invoicing" };
 
 const STATUS: Record<string, string> = {
   CLEARED: "bg-emerald-100 text-emerald-800", REPORTED: "bg-emerald-100 text-emerald-800", WARNING: "bg-amber-100 text-amber-800",
-  PENDING: "bg-slate-100 text-slate-700", FAILED: "bg-amber-100 text-amber-800", REJECTED: "bg-red-100 text-red-700",
+  PENDING: "bg-slate-100 text-slate-700", TEST: "bg-slate-100 text-slate-700", FAILED: "bg-amber-100 text-amber-800", REJECTED: "bg-red-100 text-red-700",
 };
 const LINK: Record<string, string> = { INVOICE: "/platform/invoices/", CREDIT_NOTE: "/platform/credit-notes/" };
 
@@ -27,7 +27,7 @@ export default async function HqZatca() {
     db.hqSettings.findUnique({ where: { id: "hq" } }),
     db.hqZatcaDevice.findUnique({ where: { id: "hq" }, select: { env: true, icv: true, activatedAt: true, certificate: true } }),
     hqSellerProblems(),
-    db.hqZatcaDoc.findMany({ orderBy: { icv: "desc" }, take: 50 }),
+    db.hqZatcaDoc.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
     db.hqZatcaDoc.groupBy({ by: ["status"], _count: true }),
   ]);
   const edit = h.can("accounts.edit");

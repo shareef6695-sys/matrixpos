@@ -65,6 +65,8 @@ export async function hqZatcaOn() {
   return !!(s?.zatcaEnabled && d);
 }
 
+const LIVE_HQ = "Horizon HQ is live with ZATCA, so it can't go back to testing.";
+
 export interface OnboardResult { ok: boolean; message: string; checks?: { name: string; status: string; errors: string[] }[] }
 
 /** Registers Horizon HQ with ZATCA: key, CSR, compliance CSID with the OTP, the sample checks, production CSID. */
@@ -72,6 +74,8 @@ export async function onboardHq(env: ZatcaEnv, otp: string, fetcher: typeof fetc
   const problems = await hqSellerProblems();
   if (problems.length) return { ok: false, message: problems.join(" ") };
   if (!/^\d{6}$/.test(otp)) return { ok: false, message: "The OTP is the 6-digit code from the Fatoora portal." };
+  const now = await db.hqZatcaDevice.findUnique({ where: { id: "hq" }, select: { env: true } });
+  if (now?.env === "PRODUCTION" && env !== "PRODUCTION") return { ok: false, message: LIVE_HQ };
   const seller = await hqSeller();
   const serial = randomUUID();
   const keys = generateKeys();
@@ -100,10 +104,21 @@ export async function onboardHq(env: ZatcaEnv, otp: string, fetcher: typeof fetc
       secret = prod.secret;
     }
     const data = { env, serial, privateKey: sealSecret(keys.privateKeyPem), certificate, secret: sealSecret(secret), complianceRequestId: String(compliance.requestID), activatedAt: new Date() };
-    const existing = await db.hqZatcaDevice.findUnique({ where: { id: "hq" } });
-    // A new certificate carries on the existing invoice chain.
-    if (existing) await db.hqZatcaDevice.update({ where: { id: "hq" }, data });
-    else await db.hqZatcaDevice.create({ data: { id: "hq", ...data, icv: 0, lastHash: FIRST_PIH } });
+    const saved = await db.$transaction(async (tx) => {
+      // The same lock sign() takes, so no document is signed halfway through the switch.
+      await tx.$queryRaw`SELECT id FROM "HqZatcaDevice" WHERE id = 'hq' FOR UPDATE`;
+      const existing = await tx.hqZatcaDevice.findUnique({ where: { id: "hq" }, select: { env: true } });
+      if (!existing) { await tx.hqZatcaDevice.create({ data: { id: "hq", ...data, icv: 0, lastHash: FIRST_PIH } }); return true; }
+      if (existing.env === "PRODUCTION" && env !== "PRODUCTION") return false;
+      // Renewing the certificate carries on the invoice chain.
+      if (existing.env === env) { await tx.hqZatcaDevice.update({ where: { id: "hq" }, data }); return true; }
+      // Moving on from a test environment: what was signed there must never reach the new one, which has its own chain.
+      await tx.hqZatcaDoc.updateMany({ where: { env: { not: env }, status: { in: ["PENDING", "FAILED"] } }, data: { status: "TEST" } });
+      const last = await tx.hqZatcaDoc.findFirst({ where: { env }, orderBy: { icv: "desc" }, select: { icv: true, hash: true } });
+      await tx.hqZatcaDevice.update({ where: { id: "hq" }, data: { ...data, icv: last?.icv ?? 0, lastHash: last?.hash ?? FIRST_PIH } });
+      return true;
+    });
+    if (!saved) return { ok: false, message: LIVE_HQ };
     return { ok: true, message: env === "PRODUCTION" ? "Horizon HQ is registered with ZATCA. Switch e-invoicing on when you're ready." : "Horizon HQ is registered with ZATCA for testing.", checks };
   } catch (e) {
     if (e instanceof ZatcaApiError) return { ok: false, message: e.httpStatus === 400 ? `ZATCA refused the request: ${e.message}. The OTP is valid for one hour and can only be used once.` : `ZATCA: ${e.message}` };
@@ -170,7 +185,7 @@ export async function hqDocProblems(kind: HqZatcaKind, id: string): Promise<stri
 
 /** The latest e-invoice for a document, if any. */
 export const latestHqZatca = (kind: HqZatcaKind, id: string) =>
-  db.hqZatcaDoc.findFirst({ where: { docKind: kind, docId: id }, orderBy: { icv: "desc" } });
+  db.hqZatcaDoc.findFirst({ where: { docKind: kind, docId: id }, orderBy: { createdAt: "desc" } });
 
 /** Signs a document as the next in Horizon HQ's chain. Locks the device row, so two documents never share a counter. */
 async function sign(tx: Tx, kind: HqZatcaKind, id: string): Promise<HqZatcaDoc | string> {
@@ -184,7 +199,7 @@ async function sign(tx: Tx, kind: HqZatcaKind, id: string): Promise<HqZatcaDoc |
   const icv = device.icv + 1, uuid = randomUUID();
   const input = hqZatcaInput({ ...d, uuid, icv, pih: device.lastHash, seller: await hqSeller() });
   const signed = signInvoice(input, { certificate: device.certificate, privateKeyPem: key });
-  const doc = await tx.hqZatcaDoc.create({ data: { docKind: kind, docId: id, number: d.number, profile: input.profile, uuid, icv, hash: signed.hash, qr: signed.qr, xml: signed.xml } });
+  const doc = await tx.hqZatcaDoc.create({ data: { docKind: kind, docId: id, number: d.number, profile: input.profile, env: device.env, uuid, icv, hash: signed.hash, qr: signed.qr, xml: signed.xml } });
   await tx.hqZatcaDevice.update({ where: { id: "hq" }, data: { icv, lastHash: signed.hash } });
   return doc;
 }
@@ -196,6 +211,8 @@ export async function submitHqDoc(docId: string, fetcher: typeof fetch = fetch):
   const doc = await db.hqZatcaDoc.findUniqueOrThrow({ where: { id: docId } });
   if (!["PENDING", "FAILED"].includes(doc.status)) return doc;
   const device = await db.hqZatcaDevice.findUniqueOrThrow({ where: { id: "hq" } });
+  // Signed for another environment (a test document, and Horizon is now live): never send it.
+  if (doc.env !== device.env) return db.hqZatcaDoc.update({ where: { id: doc.id }, data: { status: "TEST" } });
   const secret = openSecret(device.secret) ?? "";
   const token = Buffer.from(device.certificate).toString("base64");
   const api = zatcaApi(device.env, fetcher);

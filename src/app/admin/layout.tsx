@@ -6,6 +6,7 @@ import { db } from "@/lib/server/db";
 import { Logo } from "@/components/Logo";
 import { AdminNav } from "./AdminNav";
 import { accessFor, planById } from "@/lib/plans";
+import { zatcaAttention } from "@/lib/server/zatca";
 import { isPlatformAdmin } from "@/lib/server/billing";
 import { acceptTerms } from "@/lib/server/actions/account";
 import { ResendVerification } from "./account/ResendVerification";
@@ -24,10 +25,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const t = await getT();
   const lang = await getLang();
   const s = await requireAdmin("MANAGER", { allowLocked: true });
-  const org = await db.organization.findUnique({ where: { id: s.orgId }, select: { name: true, plan: true, billingStatus: true, trialEndsAt: true, termsVersion: true } });
+  const org = await db.organization.findUnique({ where: { id: s.orgId }, select: { name: true, country: true, plan: true, billingStatus: true, trialEndsAt: true, termsVersion: true } });
   const me = await db.user.findUnique({ where: { id: s.userId }, select: { email: true, emailVerifiedAt: true } });
   const access = org ? accessFor(org) : null;
   const platform = await isPlatformAdmin();
+  const zatca = org?.country === "SA" ? await zatcaAttention(s.orgId) : null;
   const banner = !access || platform ? null
     : access.message ? { tone: access.allowed ? "amber" : "red", text: access.message }
     : access.trialDaysLeft != null && access.trialDaysLeft <= 7
@@ -62,6 +64,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <div className={`mb-5 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm ${banner.tone === "red" ? "border-red-200 bg-red-50 text-red-900" : banner.tone === "amber" ? "border-amber-200 bg-amber-50 text-amber-900" : "border-brand-100 bg-brand-50 text-brand-900"}`}>
             <span>{banner.text}</span>
             {s.role === "OWNER" && <Link href="/admin/billing" className="font-semibold underline">{t("Plan & billing")}</Link>}
+          </div>
+        )}
+        {zatca && zatca.rejected + zatca.late > 0 && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+            <span>
+              {zatca.rejected > 0 && <>{t("E-invoices ZATCA rejected: {n}.", { n: zatca.rejected })} </>}
+              {zatca.late > 0 && t("E-invoices not sent to ZATCA for over 12 hours: {n}.", { n: zatca.late })}
+            </span>
+            <Link href="/admin/sales/zatca" className="font-semibold underline">{t("Check them")}</Link>
           </div>
         )}
         {me?.email && !me.emailVerifiedAt && (

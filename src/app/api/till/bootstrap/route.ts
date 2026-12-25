@@ -12,7 +12,7 @@ export const GET = apiRoute("GET /api/till/bootstrap", async () => {
   if (!ctx) return json({ device: null });
   const { device, register } = ctx;
   const orgId = device.orgId;
-  const [org, settings, categories, products, promotions, lastSale, tillUser] = await Promise.all([
+  const [org, settings, categories, products, promotions, lastSale, tillUser, zatca] = await Promise.all([
     db.organization.findUnique({ where: { id: orgId } }),
     db.orgSettings.findUnique({ where: { organizationId: orgId } }),
     db.category.findMany({ where: { organizationId: orgId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
@@ -24,6 +24,7 @@ export const GET = apiRoute("GET /api/till/bootstrap", async () => {
     db.promotion.findMany({ where: { organizationId: orgId, active: true, OR: [{ endsAt: null }, { endsAt: { gte: new Date() } }] }, include: { items: true } }),
     db.sale.findFirst({ where: { registerId: register.id }, orderBy: { syncedAt: "desc" }, select: { receiptNo: true } }),
     getTillUser(),
+    db.zatcaDevice.findUnique({ where: { registerId: register.id }, select: { id: true } }),
   ]);
   const user = tillUser ? await db.user.findFirst({ where: { id: tillUser.till.userId, organizationId: orgId, active: true }, select: { id: true, name: true, role: true } }) : null;
   // The price list this till sells from. The server re-prices each sale against it (see lib/pos/verify-sale.ts).
@@ -40,7 +41,7 @@ export const GET = apiRoute("GET /api/till/bootstrap", async () => {
     region,
     org: { name: org!.name, nameAr: org!.nameAr, vatNumber: org!.vatNumber, receiptFooter: org!.receiptFooter, brandColor: org!.brandColor, companyNo: org!.companyNo },
     store: { name: register.store.name, code: register.store.code, address: [register.store.addressLine1, register.store.addressLine2, register.store.town, register.store.postcode].filter(Boolean).join(", "), phone: register.store.phone },
-    register: { name: register.name, number: register.number, hasStripe: !!register.stripeReaderId, hasSumUp: !!register.sumupReaderId, hasDojo: !!register.dojoTerminalId },
+    register: { name: register.name, number: register.number, hasStripe: !!register.stripeReaderId, hasSumUp: !!register.sumupReaderId, hasDojo: !!register.dojoTerminalId, zatca: !!zatca },
     settings: {
       enableCash: s.enableCash, enableCardManual: s.enableCardManual, enableStripeTerminal: s.enableStripeTerminal, enableSumUp: s.enableSumUp, enableDojo: s.enableDojo,
       enablePromotions: s.enablePromotions, enableAgeCheck: s.enableAgeCheck, enableWeighedItems: s.enableWeighedItems, enableStockControl: s.enableStockControl,

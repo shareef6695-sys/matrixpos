@@ -14,12 +14,12 @@ const seller: ZatcaInvoiceInput["seller"] = {
 
 const invoice = (over: Partial<ZatcaInvoiceInput> = {}): ZatcaInvoiceInput => ({
   profile: "SIMPLIFIED", kind: "INVOICE", number: "RUH1-1-000001", uuid: "3cf5ee18-ee25-44ea-a444-2c37ba7f28be",
-  issuedAt: new Date("2026-12-02T09:30:12Z"), icv: 1, pih: FIRST_PIH, billingReference: "RUH1-1-000000", reason: "Customer returned goods",
+  issuedAt: new Date("2026-12-02T06:30:12Z"), icv: 1, pih: FIRST_PIH, billingReference: "RUH1-1-000000", reason: "Customer returned goods",
   seller, paymentMeans: "10", totalHalalas: 1795,
   lines: [
     { name: "Milk 1L", quantity: 2, unit: "PCE", grossHalalas: 1190, category: "S", rateBp: 1500 },
     { name: "Bananas", quantity: 0.45, unit: "KGM", grossHalalas: 405, category: "S", rateBp: 1500 },
-    { name: "Paracetamol <500mg>", quantity: 1, unit: "PCE", grossHalalas: 200, category: "Z", rateBp: 0 },
+    { name: "Paracetamol <500mg>", quantity: 1, unit: "PCE", grossHalalas: 200, category: "Z", rateBp: 0, exemption: ["VATEX-SA-35", "Medicines and medical equipment"] },
   ],
   ...over,
 });
@@ -44,7 +44,7 @@ describe("ZATCA invoice amounts", () => {
   it("works out net and VAT from VAT-inclusive prices, by category", () => {
     const t = zatcaTotals(invoice());
     expect(t.lines).toEqual([{ net: 1035, vat: 155 }, { net: 352, vat: 53 }, { net: 200, vat: 0 }]);
-    expect(t.categories).toEqual([{ category: "S", rateBp: 1500, taxable: 1387, vat: 208 }, { category: "Z", rateBp: 0, taxable: 200, vat: 0 }]);
+    expect(t.categories).toEqual([{ category: "S", rateBp: 1500, taxable: 1387, vat: 208 }, { category: "Z", rateBp: 0, taxable: 200, vat: 0, exemption: ["VATEX-SA-35", "Medicines and medical equipment"] }]);
     expect(t).toMatchObject({ lineExtension: 1587, vat: 208, taxInclusive: 1795, rounding: 0, payable: 1795 });
   });
 
@@ -97,9 +97,18 @@ describe("ZATCA invoice XML and hash", () => {
     expect(xml).toContain("<cbc:RegistrationName>Buyer Co</cbc:RegistrationName>");
   });
 
-  it("gives zero-rated lines an exemption reason", () => {
+  it("gives zero-rated lines the reason they came with, and never makes one up", () => {
     const xml = buildInvoice(invoice()).render("", "");
     expect(xml).toContain("<cbc:TaxExemptionReasonCode>VATEX-SA-35</cbc:TaxExemptionReasonCode>");
+    const lines = [{ name: "Gold bar", quantity: 1, unit: "PCE" as const, grossHalalas: 200, category: "Z" as const, rateBp: 0 }];
+    expect(buildInvoice(invoice({ lines, totalHalalas: 200 })).render("", "")).not.toContain("TaxExemptionReason");
+  });
+
+  it("is dated in Saudi time, so a sale just after midnight is on the right day", () => {
+    const xml = buildInvoice(invoice({ issuedAt: new Date("2027-01-31T21:30:00Z") })).render("", "");
+    expect(xml).toContain("<cbc:IssueDate>2027-02-01</cbc:IssueDate>");
+    expect(xml).toContain("<cbc:IssueTime>00:30:00</cbc:IssueTime>");
+    expect(xml).toContain("<cbc:ActualDeliveryDate>2027-02-01</cbc:ActualDeliveryDate>");
   });
 });
 

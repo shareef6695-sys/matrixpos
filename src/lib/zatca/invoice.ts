@@ -71,17 +71,19 @@ export interface ZatcaLine {
    * and grossHalalas is ignored.
    */
   netHalalas?: number;
-  /** Why a zero-rated or exempt line carries no VAT (VATEX-SA code and text), if not the category's default. */
+  /** Why a zero-rated or exempt line carries no VAT (VATEX-SA code and text). Required for those two categories. */
   exemption?: [string, string];
 }
 
 /** PIH of a till's first invoice: base64 of the SHA-256 of "0", as ZATCA specifies. */
 export const FIRST_PIH = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
 
-/** Exemption reasons for zero-rated and exempt supplies (ZATCA code list VATEX-SA). */
+/**
+ * Reasons that go without saying (ZATCA code list VATEX-SA). Zero-rated and exempt lines have none: the real reason
+ * depends on what was sold, so it must come with the line. Without one ZATCA rejects the invoice, which is better
+ * than declaring a wrong reason.
+ */
 const EXEMPTION: Partial<Record<ZatcaVatCategory, [string, string]>> = {
-  Z: ["VATEX-SA-35", "Medicines and medical equipment"],
-  E: ["VATEX-SA-29", "Financial services mentioned in Article 29 of the VAT Regulations"],
   O: ["VATEX-SA-OOS", "Not subject to VAT"],
 };
 
@@ -142,9 +144,10 @@ export function zatcaTotals(inv: Pick<ZatcaInvoiceInput, "lines" | "totalHalalas
   const cats = new Map<string, ZatcaTotals["categories"][number]>();
   inv.lines.forEach((l, i) => {
     // One breakdown per category and rate (ZATCA's BR-Z-08, BR-E-08 and BR-O-08 add up every line of the category).
-    // If lines give different reasons, the first line's reason goes on the breakdown.
+    // If lines give different reasons, the first one given goes on the breakdown.
     const key = `${l.category}:${l.rateBp}`;
     const c = cats.get(key) ?? { category: l.category, rateBp: l.rateBp, taxable: 0, vat: 0, ...(l.exemption ? { exemption: l.exemption } : {}) };
+    if (l.exemption && !c.exemption) c.exemption = l.exemption;
     c.taxable += lines[i].net;
     cats.set(key, c);
   });
@@ -179,9 +182,13 @@ function address(a: ZatcaAddress): El {
 
 const taxScheme = () => el("cac:TaxScheme", [el("cbc:ID", "VAT")]);
 
-/** ISO date and time in UTC, as written in the invoice and its QR code. */
+/**
+ * Issue date and time as written in the invoice and its QR code: Saudi local time (UTC+3 all year) with no zone.
+ * ZATCA reads a time without a zone as local time, so UTC here would be three hours out, and would put sales made
+ * between midnight and 3 am on the day before.
+ */
 export function issueParts(d: Date) {
-  const iso = d.toISOString();
+  const iso = new Date(d.getTime() + 3 * 3_600_000).toISOString();
   return { date: iso.slice(0, 10), time: iso.slice(11, 19) };
 }
 

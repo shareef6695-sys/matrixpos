@@ -65,7 +65,7 @@ const docs: Doc[] = [
       lines: [
         { name: "Tomatoes", quantity: 1.235, unit: "KGM", grossHalalas: 2_399, category: "S", rateBp: 1500 },
         { name: "Bread", quantity: 1, unit: "PCE", grossHalalas: 1_150, category: "S", rateBp: 1500 },
-        { name: "Medicine", quantity: 1, unit: "PCE", grossHalalas: 899, category: "Z", rateBp: 0 },
+        { name: "Medicine", quantity: 1, unit: "PCE", grossHalalas: 899, category: "Z", rateBp: 0, exemption: ["VATEX-SA-35", "Medicines and medical equipment"] },
       ],
     }),
   },
