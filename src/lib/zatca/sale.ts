@@ -8,9 +8,12 @@ import type { ZatcaInvoiceInput, ZatcaLine, ZatcaVatCategory } from "./invoice";
 const CATEGORY: Record<string, ZatcaVatCategory> = { STANDARD: "S", REDUCED: "S", ZERO: "Z", EXEMPT: "E" };
 const MEANS: Record<string, string> = { CASH: "10", CARD_MANUAL: "48", STRIPE_TERMINAL: "48", SUMUP: "48", DOJO: "48" };
 
+/** ZATCA rejects these without the buyer's national ID (rule BR-KSA-49), which the till doesn't ask for. */
+const NEEDS_BUYER_ID = ["VATEX-SA-EDU", "VATEX-SA-HEA"];
+
 /** The reasons to choose from for a product's VAT code: none unless it's zero-rated or exempt. */
 export const vatReasonsFor = (vatCode: string): SalesVatCode[] =>
-  vatCode === "ZERO" || vatCode === "EXEMPT" ? SALES_VAT_CODES.filter((c) => c.category === CATEGORY[vatCode]) : [];
+  vatCode === "ZERO" || vatCode === "EXEMPT" ? SALES_VAT_CODES.filter((c) => c.category === CATEGORY[vatCode] && !NEEDS_BUYER_ID.includes(c.code)) : [];
 
 /** The reason if it fits the VAT code (in any letter case), otherwise null. */
 export const validVatReason = (vatCode: string, reason: string | null | undefined): string | null => {

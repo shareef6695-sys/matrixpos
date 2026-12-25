@@ -38,4 +38,8 @@ describe("reasons for charging no VAT", () => {
     expect(validVatReason("ZERO", " vatex-sa-35 ")).toBe("VATEX-SA-35");
     expect(validVatReason("EXEMPT", "VATEX-SA-35")).toBeNull();
   });
+
+  it("leaves out education and healthcare, which ZATCA rejects without the buyer's national ID", () => {
+    for (const code of ["VATEX-SA-EDU", "VATEX-SA-HEA"]) expect(validVatReason("ZERO", code)).toBeNull();
+  });
 });
