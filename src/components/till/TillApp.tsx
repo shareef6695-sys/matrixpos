@@ -14,7 +14,7 @@ import { Logo } from "@/components/Logo";
 import { Keypad, Modal, beep } from "./ui";
 import { PaymentModal } from "./PaymentModal";
 import { Receipt } from "./Receipt";
-import { enqueue, flush, loadBootstrap, nextReceiptNo, queued, saveBootstrap, clearBootstrap } from "./offline";
+import { enqueue, flush, loadBootstrap, nextReceiptNo, queued, saveBootstrap, clearBootstrap, serverReachable, SIGNED } from "./offline";
 import type { Bootstrap, QueuedSale, Tender, TillProduct } from "./types";
 
 const uuid = () => crypto.randomUUID();
@@ -231,6 +231,32 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
   const s = boot.settings;
   const user = boot.user!;
   const isRefund = !!refundOf;
+  // Registered with ZATCA: every receipt must carry the signature, which only the server can make.
+  const needsSigning = !!boot.register.zatca;
+  const checking = useRef(false);
+  const [signError, setSignError] = useState("");
+
+  // Saudi tills registered with ZATCA: put the signed invoice's QR code on the receipt on screen.
+  useEffect(() => {
+    const h = (e: Event) => {
+      const qr = (e as CustomEvent<Record<string, string>>).detail;
+      setOverlay((o) => (o?.kind === "receipt" && qr[o.sale.id] ? { ...o, sale: { ...o.sale, _zatcaQr: qr[o.sale.id] } } : o));
+      // Registered since this till last loaded its settings.
+      if (!needsSigning) reload();
+    };
+    window.addEventListener(SIGNED, h);
+    return () => window.removeEventListener(SIGNED, h);
+  }, [needsSigning, reload]);
+
+  async function sync(id?: string) {
+    setSignError("");
+    try {
+      const r = await flush();
+      setPending(r.remaining);
+      const bad = r.failed.find((f) => f.id === id);
+      if (bad) setSignError(bad.error ?? t("This sale couldn't be saved"));
+    } catch { /* the sync every 15 seconds tries again */ }
+  }
 
   const index = useMemo(() => {
     const barcode = new Map<string, { p: TillProduct; pack: number }>();
@@ -340,7 +366,18 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
     if (!lines.length) return;
     if (lines.some((l) => l.unit === "PER_KG" && l.quantity === 0 && l.fixedPricePence == null)) { notify(t("Weigh all loose items first"), true); return; }
     if (!isRefund && s.enableAgeCheck && basket.requiredAge > 0 && !ageVerified) { setOverlay({ kind: "age", age: basket.requiredAge }); return; }
-    setOverlay({ kind: "pay" });
+    pay();
+  }
+
+  /** Opens the payment screen. A till registered with ZATCA checks first that it can get the receipt signed. */
+  async function pay() {
+    if (!needsSigning) { setOverlay({ kind: "pay" }); return; }
+    if (checking.current) return;
+    checking.current = true;
+    const ok = await serverReachable();
+    checking.current = false;
+    if (ok) setOverlay({ kind: "pay" });
+    else { setOverlay(null); beep(false); notify(t("No connection. This till is registered with ZATCA, so it needs the internet to issue signed receipts."), true); }
   }
 
   async function complete(tenders: Tender[], changePence: number) {
@@ -369,14 +406,9 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
       for (const l of basket.lines) if (l.productId && next[l.productId] != null) next[l.productId] = (next[l.productId] as number) - sign * l.quantity;
       return next;
     });
-    flush().then((r) => {
-      setPending(r.remaining);
-      // Saudi tills registered with ZATCA: show the signed invoice's QR code on the receipt.
-      const qr = r.qr[sale.id];
-      if (qr) setOverlay((o) => (o?.kind === "receipt" && o.sale.id === sale.id ? { ...o, sale: { ...o.sale, _zatcaQr: qr } } : o));
-    }).catch(() => {});
-    queued().then((q) => setPending(q.length));
     setOverlay({ kind: "receipt", sale });
+    sync(sale.id);
+    queued().then((q) => setPending(q.length));
     clearSale();
   }
 
@@ -486,7 +518,7 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
 
       {overlay?.kind === "age" && (
         <Modal title={t("Age check")} onClose={() => setOverlay(null)}>
-          <AgeCheck age={overlay.age} threshold={s.ageCheckThreshold} onOk={() => { setAgeVerified(true); setOverlay({ kind: "pay" }); }}
+          <AgeCheck age={overlay.age} threshold={s.ageCheckThreshold} onOk={() => { setAgeVerified(true); pay(); }}
             onRefuse={() => { setLines((p) => p.filter((l) => !l.minAge)); setOverlay(null); notify(t("Age-restricted items removed")); }} />
         </Modal>
       )}
@@ -498,9 +530,16 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
       {overlay?.kind === "receipt" && (
         <Modal title={overlay.sale.changePence > 0 ? t("Change due {amount}", { amount: money(overlay.sale.changePence) }) : overlay.sale.kind === "REFUND" ? t("Refund complete") : t("Sale complete")} onClose={() => setOverlay(null)}>
           {overlay.sale.changePence > 0 && <div className="mb-4 rounded-2xl bg-emerald-50 p-4 text-center"><div className="text-sm text-emerald-700">{t("Give change")}</div><div className="text-5xl font-extrabold text-emerald-800">{money(overlay.sale.changePence)}</div></div>}
-          <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-slate-200"><Receipt sale={overlay.sale} boot={boot} /></div>
+          {needsSigning && !overlay.sale._zatcaQr ? (
+            <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900" role="status">
+              <p className="font-semibold">{t("Waiting for the signed ZATCA receipt…")}</p>
+              <p className="mt-1">{t("The sale is saved on this till. The receipt appears here as soon as it's signed. If the customer can't wait, print it later from Sales in the back office.")}</p>
+              {signError && <p className="mt-2 font-semibold text-red-700">{t(signError)}</p>}
+              <button className="btn-secondary mt-3" onClick={() => sync(overlay.sale.id)}>{t("Try again")}</button>
+            </div>
+          ) : <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-slate-200"><Receipt sale={overlay.sale} boot={boot} /></div>}
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <button className="btn-secondary h-12" onClick={() => window.print()}>{t("Print receipt")}</button>
+            <button className="btn-secondary h-12" disabled={needsSigning && !overlay.sale._zatcaQr} onClick={() => window.print()}>{t("Print receipt")}</button>
             <button className="btn-primary h-12" onClick={() => setOverlay(null)} autoFocus>{t("Next customer")}</button>
           </div>
         </Modal>
@@ -565,7 +604,7 @@ function Selling({ boot, online, pending, setPending, notify, reload }: {
       {overlay?.kind === "lookup" && <PriceCheck products={boot.products} index={index} onClose={() => setOverlay(null)} />}
 
       {overlay?.kind === "misc" && (
-        <MiscItemModal onClose={() => setOverlay(null)} onDone={(name, pence, vatCode) => {
+        <MiscItemModal standardOnly={needsSigning} onClose={() => setOverlay(null)} onDone={(name, pence, vatCode) => {
           setLines((p) => [...p, { lineId: uuid(), productId: null, name, unit: "EACH", quantity: 1, unitPricePence: pence, vatCode }]);
           setOverlay(null);
         }} />
@@ -653,7 +692,8 @@ function DiscountModal({ line, onClose, onDone }: { line: { name: string; grossP
   );
 }
 
-function MiscItemModal({ onClose, onDone }: { onClose: () => void; onDone: (name: string, pence: number, vat: "STANDARD" | "REDUCED" | "ZERO" | "EXEMPT") => void }) {
+/** With standardOnly, just the standard rate: ZATCA needs a reason for charging no VAT, which only a product has. */
+function MiscItemModal({ standardOnly, onClose, onDone }: { standardOnly?: boolean; onClose: () => void; onDone: (name: string, pence: number, vat: "STANDARD" | "REDUCED" | "ZERO" | "EXEMPT") => void }) {
   const [v, setV] = useState("");
   const [name, setName] = useState("Miscellaneous");
   const [vat, setVat] = useState<"STANDARD" | "REDUCED" | "ZERO" | "EXEMPT">("STANDARD");
@@ -663,7 +703,7 @@ function MiscItemModal({ onClose, onDone }: { onClose: () => void; onDone: (name
     <Modal title={t("Open price item")} onClose={onClose}>
       <input className="input mb-2" value={name} onChange={(e) => setName(e.target.value)} />
       <div className="mb-3 grid grid-cols-4 gap-1">
-        {vatCodesFor(country(r.country)).map((c) => <button key={c} onClick={() => setVat(c)} className={`h-10 rounded-lg text-xs font-semibold ring-1 ${vat === c ? "bg-brand-700 text-white" : "ring-slate-200"}`}>{c === "EXEMPT" ? t("Exempt") : `${r.rates[c] / 100}%`}</button>)}
+        {vatCodesFor(country(r.country)).filter((c) => !standardOnly || c === "STANDARD").map((c) => <button key={c} onClick={() => setVat(c)} className={`h-10 rounded-lg text-xs font-semibold ring-1 ${vat === c ? "bg-brand-700 text-white" : "ring-slate-200"}`}>{c === "EXEMPT" ? t("Exempt") : `${r.rates[c] / 100}%`}</button>)}
       </div>
       <Keypad value={v} onChange={setV} decimal maxLength={7} onEnter={() => pence > 0 && onDone(name || "Miscellaneous", pence, vat)} enterLabel={t("Add {amount}", { amount: money(pence) })} />
     </Modal>

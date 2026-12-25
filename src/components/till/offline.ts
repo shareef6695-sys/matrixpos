@@ -5,6 +5,12 @@ import type { Bootstrap, QueuedSale } from "./types";
 const BOOT = "mpos:bootstrap";
 const QUEUE = "mpos:queue";
 const SEQ = "mpos:seq";
+/** Fired with { saleId: qr } when the server has signed ZATCA e-invoices. */
+export const SIGNED = "mpos:signed";
+
+/** Whether the server can be reached now. navigator.onLine only knows about the local network. */
+export const serverReachable = () =>
+  fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(5000) }).then((r) => r.ok).catch(() => false);
 
 export const saveBootstrap = (b: Bootstrap) => set(BOOT, b).catch(() => {});
 export const loadBootstrap = () => get<Bootstrap>(BOOT).catch(() => undefined);
@@ -45,10 +51,13 @@ export async function flush(): Promise<{ remaining: number; failed: { id: string
   const done = new Set(results.filter((r) => r.ok).map((r) => r.id));
   const failed = results.filter((r) => !r.ok);
   // Sales the server rejects for a data reason are kept so a manager can see them, but don't block the queue forever.
-  const rest = q.filter((s) => !done.has(s.id));
+  // Read the queue again: a sale rung up while this was sending must not be lost.
+  const rest = (await queued()).filter((s) => !done.has(s.id));
   await set(QUEUE, rest);
   // ZATCA Phase 2 QR codes for signed Saudi invoices, so the receipt on screen can show them.
   const qr = Object.fromEntries(results.filter((r) => r.zatcaQr).map((r) => [r.id, r.zatcaQr!]));
+  // Told to the receipt on screen whichever sync got it signed (the sale's own, or the one that runs every 15 seconds).
+  if (Object.keys(qr).length) window.dispatchEvent(new CustomEvent(SIGNED, { detail: qr }));
   return { remaining: rest.length, failed, qr };
 }
 

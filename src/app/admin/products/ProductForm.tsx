@@ -4,9 +4,10 @@ import Link from "next/link";
 import { saveProduct } from "@/lib/server/actions/products";
 import { country, currencyLabel, toInput, vatCodesFor, vatLabel, vatLabelAr, type Region } from "@/lib/region";
 import { useLang, useT } from "@/components/I18n";
+import { vatReasonsFor } from "@/lib/zatca/sale";
 
 type P = {
-  id?: string; name?: string; nameAr?: string | null; sku?: string | null; plu?: string | null; pricePence?: number; costPence?: number | null; vatCode?: string; unit?: string;
+  id?: string; name?: string; nameAr?: string | null; sku?: string | null; plu?: string | null; pricePence?: number; costPence?: number | null; vatCode?: string; vatReason?: string | null; unit?: string;
   categoryId?: string | null; supplierId?: string | null; minAge?: number | null; reorderLevel?: number | null; reorderQty?: number | null;
   trackStock?: boolean; quickKey?: boolean; active?: boolean; barcodes?: string[]; salesAccountId?: string | null; costAccountId?: string | null;
 };
@@ -23,6 +24,8 @@ export function ProductForm({ product = {}, categories, suppliers, region, books
   const [vat, setVat] = useState(product.vatCode ?? "STANDARD");
   const rate = (region.rates[vat as keyof Region["rates"]] ?? 0) / 10000;
   const ex = parseFloat(price) / (1 + rate);
+  // ZATCA e-invoices must say why a Saudi product carries no VAT.
+  const reasons = region.country === "SA" ? vatReasonsFor(vat) : [];
   const margin = cost && price ? ((ex - parseFloat(cost)) / ex) * 100 : null;
 
   return (
@@ -52,6 +55,14 @@ export function ProductForm({ product = {}, categories, suppliers, region, books
           <select name="minAge" className="input" defaultValue={product.minAge ?? ""}><option value="">{t("None")}</option><option value="16">{t("16+ (e.g. paracetamol, lighters)")}</option><option value="18">{t("18+ (alcohol, tobacco, knives)")}</option><option value="21">21+</option></select>
         </div>
       </div>
+      {reasons.length > 0 && (
+        <div><label className="label">{t("Why no VAT is charged (goes on ZATCA e-invoices)")}</label>
+          <select key={vat} name="vatReason" className="input" defaultValue={reasons.some((r) => r.code === product.vatReason) ? product.vatReason! : ""} required>
+            <option value="" disabled>{t("Choose a reason")}</option>
+            {reasons.map((r) => <option key={r.code} value={r.code}>{t(r.label)}</option>)}
+          </select>
+        </div>
+      )}
       <div><label className="label">{t("Barcodes (one per line or comma separated)")}</label><textarea name="barcodes" rows={2} className="input font-mono" defaultValue={product.barcodes?.join("\n")} /></div>
       <div className="grid gap-4 sm:grid-cols-4">
         <div><label className="label">{t("SKU")}</label><input name="sku" className="input" defaultValue={product.sku ?? ""} /></div>

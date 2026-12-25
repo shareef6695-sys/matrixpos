@@ -278,6 +278,7 @@ model Product {
   pricePence   Int // VAT inclusive; per kg when unit = PER_KG
   costPence    Int? // VAT exclusive cost price
   vatCode      VatCode     @default(STANDARD)
+  vatReason    String? // Saudi Arabia: ZATCA's reason (VATEX-SA code) a zero-rated or exempt product carries no VAT
   unit         PricingUnit @default(EACH)
   minAge       Int? // 16 or 18 for age-restricted goods
   trackStock   Boolean     @default(true)
@@ -444,6 +445,7 @@ model Sale {
   payments Payment[]
   vatLines SaleVat[]
   zatca    ZatcaInvoice?
+  zatcaRejected ZatcaRejected[]
 
   @@unique([organizationId, receiptNo])
   @@index([organizationId, storeId, createdAt])
@@ -1908,13 +1910,16 @@ model ZatcaInvoice {
   organizationId String
   device         ZatcaDevice @relation(fields: [deviceId], references: [id])
   deviceId       String
+  // Where the till was registered when this was signed. It is only ever sent there.
+  env            ZatcaEnv
   profile        String // SIMPLIFIED (B2C, reported) or STANDARD (B2B, cleared)
   uuid           String
   icv            Int
   hash           String
   qr             String
   xml            String
-  // PENDING, REPORTED, CLEARED, WARNING (accepted with warnings), REJECTED (needs fixing), FAILED (will retry)
+  // PENDING, REPORTED, CLEARED, WARNING (accepted with warnings), REJECTED (needs fixing), FAILED (will retry),
+  // TEST (signed while testing and never sent, because the till has moved on)
   status         String      @default("PENDING")
   messages       Json?
   attempts       Int         @default(0)
@@ -1922,9 +1927,34 @@ model ZatcaInvoice {
   sentAt         DateTime?
   createdAt      DateTime    @default(now())
 
-  @@unique([deviceId, icv])
+  @@unique([deviceId, env, icv])
   @@index([status, nextAttemptAt])
   @@index([organizationId, status])
+}
+
+/**
+ * A sale's e-invoice that ZATCA rejected and that has since been corrected and sent again as a new document.
+ * Kept because it still holds its place in the till's invoice chain.
+ */
+model ZatcaRejected {
+  id             String    @id @default(cuid())
+  sale           Sale      @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  saleId         String
+  organizationId String
+  deviceId       String
+  env            ZatcaEnv
+  uuid           String
+  icv            Int
+  hash           String
+  qr             String
+  xml            String
+  messages       Json?
+  sentAt         DateTime?
+  createdAt      DateTime
+  replacedAt     DateTime  @default(now())
+
+  @@index([saleId])
+  @@index([organizationId])
 }
 
 /**
@@ -1957,12 +1987,14 @@ model HqZatcaDoc {
   number        String
   profile       String // STANDARD or SIMPLIFIED
   uuid          String    @unique
-  icv           Int       @unique
+  // Where Horizon HQ was registered when this was signed. It is only ever sent there.
+  env           ZatcaEnv
+  icv           Int
   hash          String
   qr            String
   xml           String
   clearedXml    String? // what ZATCA sends back for a cleared standard invoice
-  // PENDING, CLEARED, REPORTED, WARNING, REJECTED, FAILED (will retry)
+  // PENDING, CLEARED, REPORTED, WARNING, REJECTED, FAILED (will retry), TEST (signed while testing, never sent)
   status        String    @default("PENDING")
   messages      Json?
   attempts      Int       @default(0)
@@ -1970,6 +2002,7 @@ model HqZatcaDoc {
   sentAt        DateTime?
   createdAt     DateTime  @default(now())
 
+  @@unique([env, icv])
   @@index([docKind, docId])
   @@index([status, nextAttemptAt])
 }

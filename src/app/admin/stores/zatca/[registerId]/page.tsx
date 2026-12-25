@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
 import { orgFormat } from "@/lib/server/region";
-import { sellerProblems } from "@/lib/server/zatca";
+import { productProblems, sellerProblems } from "@/lib/server/zatca";
 import { PageHeader } from "@/components/admin";
 import { getT } from "@/lib/i18n/server";
 import { RegisterForm } from "./RegisterForm";
@@ -21,9 +21,9 @@ export default async function ZatcaTill({ params }: { params: Promise<{ register
   });
   if (!register) notFound();
   const org = register.store.organization;
-  const problems = sellerProblems(org, register.store);
+  const problems = [...sellerProblems(org, register.store), ...await productProblems(s.orgId)];
   const counts = register.zatca
-    ? Object.fromEntries((await db.zatcaInvoice.groupBy({ by: ["status"], where: { device: { registerId } }, _count: true })).map((g) => [g.status, g._count]))
+    ? Object.fromEntries((await db.zatcaInvoice.groupBy({ by: ["status"], where: { device: { registerId }, env: register.zatca.env }, _count: true })).map((g) => [g.status, g._count]))
     : {};
 
   return (
@@ -40,7 +40,7 @@ export default async function ZatcaTill({ params }: { params: Promise<{ register
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             {Object.entries(counts).map(([k, v]) => <span key={k} className="rounded-full bg-slate-100 px-2 py-1">{k.toLowerCase()}: {v}</span>)}
           </div>
-          <p className="mt-3 text-xs text-slate-500">{t("Registering again (for example, to move from testing to production) gives the till a new certificate. Its invoice counter carries on.")}</p>
+          <p className="mt-3 text-xs text-slate-500">{t("Registering again gives the till a new certificate. Moving from testing to production starts a new invoice counter, and test invoices are never sent to production.")}</p>
         </div>
       )}
 

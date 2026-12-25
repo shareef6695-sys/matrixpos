@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/server/db";
 import { requireAdmin } from "@/lib/server/auth";
 import { audit } from "@/lib/server/till";
-import { onboardTill, sendInvoice, type OnboardResult } from "@/lib/server/zatca";
+import { onboardTill, resendCorrected, sendInvoice, type OnboardResult } from "@/lib/server/zatca";
 
 /** Registers a till with ZATCA using an OTP from the Fatoora portal. Owners only. */
 export async function registerTill(_: OnboardResult | null, f: FormData): Promise<OnboardResult> {
@@ -28,4 +28,14 @@ export async function resendZatca(f: FormData) {
   if (!inv) return;
   await sendInvoice(saleId);
   revalidatePath(`/admin/sales/${saleId}`);
+}
+
+/** Builds a rejected e-invoice again with today's business details and VAT reasons, and sends it as a new document. */
+export async function correctZatca(f: FormData) {
+  const s = await requireAdmin("MANAGER");
+  const saleId = String(f.get("saleId") ?? "");
+  const status = await resendCorrected(s.orgId, saleId);
+  if (status !== "NONE") await audit(s.orgId, s.userId, "zatca.corrected", { saleId, status });
+  revalidatePath(`/admin/sales/${saleId}`);
+  revalidatePath("/admin/sales/zatca");
 }

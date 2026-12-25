@@ -1,13 +1,14 @@
-import { resendZatca } from "@/lib/server/actions/zatca";
+import { correctZatca, resendZatca } from "@/lib/server/actions/zatca";
 import { getT } from "@/lib/i18n/server";
 
 const TONE: Record<string, string> = {
   REPORTED: "bg-emerald-50 text-emerald-800", CLEARED: "bg-emerald-50 text-emerald-800", WARNING: "bg-amber-50 text-amber-900",
-  PENDING: "bg-slate-100 text-slate-700", FAILED: "bg-amber-50 text-amber-900", REJECTED: "bg-red-50 text-red-700",
+  PENDING: "bg-slate-100 text-slate-700", TEST: "bg-slate-100 text-slate-700", FAILED: "bg-amber-50 text-amber-900", REJECTED: "bg-red-50 text-red-700",
 };
 const LABEL: Record<string, string> = {
   REPORTED: "Reported to ZATCA", CLEARED: "Cleared by ZATCA", WARNING: "Reported to ZATCA, with warnings",
-  PENDING: "Waiting to be sent to ZATCA", FAILED: "Not sent to ZATCA yet, will retry", REJECTED: "Rejected by ZATCA. Fix the cause below, then refund and ring up the sale again.",
+  PENDING: "Waiting to be sent to ZATCA", FAILED: "Not sent to ZATCA yet, will retry", REJECTED: "Rejected by ZATCA. Fix the cause below, then send a corrected invoice.",
+  TEST: "Test invoice, never sent as a real one",
 };
 
 type Msg = { code: string; message: string };
@@ -29,8 +30,12 @@ export async function ZatcaPanel({ saleId, z, when }: { saleId: string; z: { sta
           {["FAILED", "PENDING"].includes(z.status) && (
             <form action={resendZatca}><input type="hidden" name="saleId" value={saleId} /><button className="btn-secondary text-xs">{t("Send again")}</button></form>
           )}
+          {z.status === "REJECTED" && (
+            <form action={correctZatca}><input type="hidden" name="saleId" value={saleId} /><button className="btn-primary text-xs">{t("Send corrected invoice")}</button></form>
+          )}
         </div>
       </div>
+      {z.status === "REJECTED" && <p className="mt-1 text-xs">{t("The cause is usually in Settings, the store's address or the product's VAT reason. The corrected invoice keeps the sale's date. The sale, stock and accounts don't change and the customer needs no new receipt, so don't refund it.")}</p>}
       {m.error && <p className="mt-1 text-xs">{m.error}</p>}
       {notes.length > 0 && <ul className="mt-2 list-disc ps-5 text-xs">{notes.slice(0, 8).map((n, i) => <li key={i}><code>{n.code}</code> {n.message}</li>)}</ul>}
     </div>

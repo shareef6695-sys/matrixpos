@@ -282,7 +282,8 @@ Once on:
   puts it in its box (2, 3, 4 or 5; out of scope stays off). Items without a code work as before.
 - **Card invoices** (Stripe) for MatrixPOS subscriptions are e-invoiced as they're saved, like bank transfer ones.
 - **Certificate expiry.** The ZATCA page shows when Horizon's certificate runs out and warns from 30 days before.
-  Registering again with a new OTP renews it and carries on the invoice chain.
+  Registering again with a new OTP renews it and carries on the invoice chain. Moving from testing to production
+  starts a new chain, never sends the test documents, and can't be undone.
 - **Testing against ZATCA.** `npx tsx scripts/zatca-sandbox.ts` runs the whole flow against ZATCA's servers
   without touching the database: CSR, compliance CSID (sandbox OTP 123345), the compliance checks on 13 documents
   (shop and HQ, standard and simplified, invoices, credit and debit notes, exempt and out of scope lines, US

@@ -1,6 +1,6 @@
-import { signSale, sendInvoice } from "./zatca";
+import { signSale, sendAfterSale } from "./zatca";
 import "server-only";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "./db";
 import { compare, getDevice, getTillUser, orgAllowed } from "./auth";
@@ -275,8 +275,8 @@ export async function recordSale(orgId: string, storeId: string, registerId: str
     });
     return { id: s.id, duplicate: false, zatcaQr };
   });
-  // Report it to ZATCA straight away; /api/cron/zatca retries anything that didn't go.
-  if (result.zatcaQr) void sendInvoice(s.id).catch(() => {});
+  // Report it to ZATCA once the till has its answer; /api/cron/zatca retries anything that didn't go.
+  if (result.zatcaQr) after(() => sendAfterSale(orgId, s.id).catch((e) => console.error("ZATCA reporting failed", s.id, e)));
   return result;
 }
 

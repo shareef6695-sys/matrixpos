@@ -6,6 +6,7 @@ import { db } from "@/lib/server/db";
 import { requireAdmin } from "@/lib/server/auth";
 import { orgRegion } from "@/lib/server/region";
 import { country, parseMoney, vatCodesFor } from "@/lib/region";
+import { validVatReason } from "@/lib/zatca/sale";
 import type { FormState } from "./auth";
 
 const optInt = z.string().optional().transform((v) => (v ? parseInt(v, 10) || null : null));
@@ -21,6 +22,7 @@ const productSchema = z.object({
   price: z.string(),
   cost: z.string().optional(),
   vatCode: z.enum(["STANDARD", "REDUCED", "ZERO", "EXEMPT"]),
+  vatReason: optStr,
   unit: z.enum(["EACH", "PER_KG"]),
   categoryId: optStr,
   supplierId: optStr,
@@ -44,6 +46,9 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
   if (d.price == null || d.price < 0) return { error: "Enter a valid price, e.g. 1.99" };
   if (d.cost != null && d.cost < 0) return { error: "Cost price can't be negative" };
   if (!vatCodesFor(country(region.country)).includes(d.vatCode)) return { error: "That VAT rate doesn't apply in your country" };
+  // ZATCA e-invoices must say why a product carries no VAT.
+  const vatReason = region.country === "SA" ? validVatReason(d.vatCode, d.vatReason) : null;
+  if (region.country === "SA" && !vatReason && (d.vatCode === "ZERO" || d.vatCode === "EXEMPT")) return { error: "Choose why no VAT is charged on this product" };
   if (d.minAge && ![16, 18, 21].includes(d.minAge)) return { error: "Minimum age must be 16, 18 or 21" };
   // Category and supplier ids come from the form, so they must belong to this business.
   if (d.categoryId && !(await db.category.findFirst({ where: { id: d.categoryId, organizationId: s.orgId }, select: { id: true } }))) return { error: "Choose a category" };
@@ -59,7 +64,7 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
   if (clash) return { error: `Barcode ${clash.code} is already used by ${clash.product.name}` };
 
   const data = {
-    name: d.name, nameAr: d.nameAr, sku: d.sku, plu: d.plu, pricePence: d.price, costPence: d.cost, vatCode: d.vatCode, unit: d.unit,
+    name: d.name, nameAr: d.nameAr, sku: d.sku, plu: d.plu, pricePence: d.price, costPence: d.cost, vatCode: d.vatCode, vatReason, unit: d.unit,
     categoryId: d.categoryId, supplierId: d.supplierId, minAge: d.minAge, reorderLevel: d.reorderLevel, reorderQty: d.reorderQty,
     trackStock: d.trackStock, quickKey: d.quickKey, active: d.id ? d.active : true,
     ...(books ? { salesAccountId: d.salesAccountId, costAccountId: d.costAccountId } : {}),
@@ -86,7 +91,7 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
 
 /**
  * CSV import. Columns (header row required, any order):
- * name, price, barcode, sku, plu, vat (20/5/0/exempt), unit (each/kg), category, cost, min_age, stock, reorder_level
+ * name, price, barcode, sku, plu, vat (20/5/0/exempt), vat_reason (Saudi zero-rated and exempt goods, e.g. VATEX-SA-35), unit (each/kg), category, cost, min_age, stock, reorder_level
  * Rows matching an existing barcode or SKU are updated.
  */
 export async function importProducts(_: FormState, form: FormData): Promise<FormState> {
@@ -131,8 +136,9 @@ export async function importProducts(_: FormState, form: FormData): Promise<Form
       categoryId = cats.get(catName.toLowerCase()) ?? null;
       if (!categoryId) { const c = await db.category.create({ data: { organizationId: s.orgId, name: catName } }); cats.set(catName.toLowerCase(), c.id); categoryId = c.id; }
     }
+    const vatCode = vatMap[col(r, "vat").toLowerCase()] ?? "STANDARD";
     const data = {
-      name, ...(head.includes("name_ar") ? { nameAr: col(r, "name_ar").slice(0, 120) || null } : {}), pricePence: price, vatCode: vatMap[col(r, "vat").toLowerCase()] ?? "STANDARD",
+      name, ...(head.includes("name_ar") ? { nameAr: col(r, "name_ar").slice(0, 120) || null } : {}), pricePence: price, vatCode,
       unit: (/kg/i.test(col(r, "unit")) ? "PER_KG" : "EACH") as "PER_KG" | "EACH",
       sku, plu: col(r, "plu") || null, categoryId,
       costPence: cost,
@@ -143,10 +149,17 @@ export async function importProducts(_: FormState, form: FormData): Promise<Form
       const existing = barcode
         ? (await db.barcode.findUnique({ where: { organizationId_code: { organizationId: s.orgId, code: barcode } } }))?.productId
         : sku ? (await db.product.findFirst({ where: { organizationId: s.orgId, sku } }))?.id : undefined;
+      // Saudi zero-rated and exempt goods need ZATCA's reason: from the file, or the one the product already has.
+      let vatReason: string | null = null;
+      if (region.country === "SA" && (vatCode === "ZERO" || vatCode === "EXEMPT")) {
+        vatReason = validVatReason(vatCode, col(r, "vat_reason"))
+          ?? (existing && !col(r, "vat_reason") ? validVatReason(vatCode, (await db.product.findUnique({ where: { id: existing }, select: { vatReason: true } }))?.vatReason) : null);
+        if (!vatReason) { errors.push(`Row ${i + 1}: no VAT charged, so it needs a vat_reason that fits, e.g. VATEX-SA-35 for medicines`); continue; }
+      }
       let productId: string;
-      if (existing) { await db.product.update({ where: { id: existing }, data }); productId = existing; updated++; }
+      if (existing) { await db.product.update({ where: { id: existing }, data: { ...data, vatReason } }); productId = existing; updated++; }
       else {
-        const p = await db.product.create({ data: { ...data, organizationId: s.orgId, barcodes: barcode ? { create: { organizationId: s.orgId, code: barcode } } : undefined } });
+        const p = await db.product.create({ data: { ...data, vatReason, organizationId: s.orgId, barcodes: barcode ? { create: { organizationId: s.orgId, code: barcode } } : undefined } });
         productId = p.id;
         created++;
       }
